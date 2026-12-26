@@ -1,11 +1,9 @@
 package server
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
-	"os"
 	"strconv"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
@@ -90,7 +88,7 @@ func (s *Server) handlePipelineWorkspace(w http.ResponseWriter, r *http.Request)
 		writeAPIError(w, ae)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.pipelineWorkspaceDetail(r.Context(), ws))
+	writeJSON(w, http.StatusOK, s.workspace.pipelineWorkspaceDetail(r.Context(), ws))
 }
 
 func (s *Server) handleRemovePipelineWorkspace(w http.ResponseWriter, r *http.Request) {
@@ -104,12 +102,12 @@ func (s *Server) handleRemovePipelineWorkspace(w http.ResponseWriter, r *http.Re
 		writeAPIError(w, apiError(runtime.CodeValidation, "invalid JSON body"))
 		return
 	}
-	removed, ae := s.removeRunWorkspace(r.Context(), ws.WorkspaceID, body)
+	removed, ae := s.workspace.removeRunWorkspace(r.Context(), ws.WorkspaceID, body)
 	if ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.pipelineWorkspaceDetail(r.Context(), removed))
+	writeJSON(w, http.StatusOK, s.workspace.pipelineWorkspaceDetail(r.Context(), removed))
 }
 
 func (s *Server) readWorkspaceParam(r *http.Request) (state.PipelineWorkspace, *runtime.APIError) {
@@ -125,179 +123,6 @@ func (s *Server) readWorkspaceParam(r *http.Request) (state.PipelineWorkspace, *
 		return ws, apiError(runtime.CodeInternal, "pipeline workspace is unavailable")
 	}
 	return ws, nil
-}
-
-// pipelineWorkspaceDetail runs the on-demand observations for one workspace.
-func (s *Server) pipelineWorkspaceDetail(ctx context.Context, ws state.PipelineWorkspace) pipelineWorkspaceDetail {
-	out := pipelineWorkspaceDetail{PipelineWorkspace: ws}
-	if ws.SetupOK != nil && !*ws.SetupOK {
-		out.SetupOutput = clipSetupOutput(ws.SetupOutput)
-	}
-	if ws.Mode != state.PipelineWorkspaceModeNewWorktree || ws.State == state.PipelineWorkspaceRemoved {
-		out.Blocked = removalBlockedReason(ws)
-		return out
-	}
-	if _, err := os.Lstat(ws.CheckoutPath); os.IsNotExist(err) {
-		// A missing checkout holds nothing to lose.
-		out.Missing, out.DirtyKnown = true, true
-	} else if isExistingDir(ws.CheckoutPath) {
-		if dirty, err := s.worktreeGit().IsDirty(ctx, ws.CheckoutPath); err == nil {
-			out.Dirty, out.DirtyKnown = dirty, true
-		}
-	}
-	if ae := s.workspaceRemovable(ws); ae != nil {
-		out.Blocked = ae.Message
-	} else {
-		out.Removable = true
-	}
-	return out
-}
-
-func removalBlockedReason(ws state.PipelineWorkspace) string {
-	if ws.State == state.PipelineWorkspaceRemoved {
-		return "this checkout was already removed"
-	}
-	return "this run used an existing checkout; Chuck removes only checkouts it created for a run"
-}
-
-// workspaceRemovable is the removal eligibility rule: a Chuck-created checkout
-// whose run has ended (or was deleted after ending), with no conversation or
-// task start still using it (TS-12.R15).
-func (s *Server) workspaceRemovable(ws state.PipelineWorkspace) *runtime.APIError {
-	if ws.Mode != state.PipelineWorkspaceModeNewWorktree || !ws.Owned {
-		return apiError(runtime.CodeValidation, removalBlockedReason(ws))
-	}
-	run, err := s.stateStore.ReadPipelineRun(ws.RunID)
-	switch {
-	case errors.Is(err, state.ErrNotFound):
-		if !ws.RemovalEligible {
-			return apiError(runtime.CodeConflict, "the run's end could not be confirmed")
-		}
-	case err != nil:
-		return apiError(runtime.CodeInternal, "read pipeline run: "+err.Error())
-	case run.State != "completed" && run.State != "stopped":
-		return apiError(runtime.CodeConflict, "the run has not ended; stop or finish it before removing its checkout")
-	default:
-		starting, err := s.stateStore.PipelineRunHasStartingTasks(ws.RunID)
-		if err != nil {
-			return apiError(runtime.CodeInternal, err.Error())
-		}
-		if starting {
-			return apiError(runtime.CodeConflict, "a run task is still starting in this checkout")
-		}
-	}
-	// Any binding counts: an ordinary agent whose project points at the
-	// retained checkout uses it as much as the run's own conversations.
-	running, err := s.stateStore.RunningCheckouts()
-	if err != nil {
-		return apiError(runtime.CodeInternal, err.Error())
-	}
-	path := canonicalCheckoutPath(ws.CheckoutPath)
-	inUse := s.startsInCheckout(ws.CheckoutPath)
-	for _, r := range running {
-		if r.WorkspaceID == ws.WorkspaceID || (r.Cwd != "" && canonicalCheckoutPath(r.Cwd) == path) {
-			inUse++
-		}
-	}
-	if inUse > 0 {
-		return checkoutInUse(inUse)
-	}
-	return nil
-}
-
-// removeRunWorkspace is the explicit, consented removal (TS-12.R15). Under the
-// workspace claim it re-checks eligibility, the disclosed dirty state and the
-// checkout's identity, persists `removing` before the Git removal, and commits
-// the `removed` tombstone after it. The branch and its commits are kept.
-func (s *Server) removeRunWorkspace(ctx context.Context, workspaceID string, consent removeWorkspaceRequest) (state.PipelineWorkspace, *runtime.APIError) {
-	_, release, err := s.claimWorktreeRecreate(ctx, runWorkspaceClaimKey(workspaceID))
-	if err != nil {
-		return state.PipelineWorkspace{}, apiError(runtime.CodeInternal, "wait for pipeline workspace: "+err.Error())
-	}
-	defer release()
-	ws, err := s.stateStore.ReadPipelineWorkspace(workspaceID)
-	if err != nil {
-		return ws, apiError(runtime.CodeInternal, "read pipeline workspace: "+err.Error())
-	}
-	if ws.State == state.PipelineWorkspaceRemoved {
-		return ws, nil
-	}
-	if consent.Revision != ws.Revision {
-		return ws, apiError(runtime.CodeConflict, "the checkout changed since it was reviewed; review it again")
-	}
-	// From here no start may enter the checkout; one already inside refuses.
-	done, ae := s.beginCheckoutRemoval(ws.CheckoutPath)
-	if ae != nil {
-		return ws, ae
-	}
-	defer done()
-	if ae := s.workspaceRemovable(ws); ae != nil {
-		return ws, ae
-	}
-	if !consent.DirtyKnown && !consent.AcknowledgeUnknown {
-		return ws, apiError(runtime.CodeValidation, "uncommitted changes could not be checked; acknowledge that unknown changes may be lost")
-	}
-	present := true
-	if _, err := os.Lstat(ws.CheckoutPath); os.IsNotExist(err) {
-		present = false
-	}
-	if present {
-		if ae := s.verifyRunCheckout(ctx, ws); ae != nil {
-			return ws, ae
-		}
-		// A checkout disclosed as clean is rechecked; one that became dirty or
-		// unreadable needs fresh consent (R7's clean-to-dirty rule).
-		if consent.DirtyKnown && !consent.Dirty {
-			dirty, err := s.worktreeGit().IsDirty(ctx, ws.CheckoutPath)
-			if err != nil {
-				return ws, apiError(runtime.CodeConflict, "uncommitted changes can no longer be checked; review the checkout again")
-			}
-			if dirty {
-				return ws, apiError(runtime.CodeConflict, "the checkout gained uncommitted changes after review; review them and confirm again")
-			}
-		}
-	}
-	prior := ws.State
-	ws, err = s.stateStore.UpdatePipelineWorkspace(ws.WorkspaceID, state.PipelineWorkspaceUpdate{State: state.PipelineWorkspaceRemoving}, prior)
-	if err != nil {
-		return ws, apiError(runtime.CodeConflict, "the checkout changed while removing; review it again")
-	}
-	if present {
-		if err := s.worktreeGit().RemoveWorktree(ctx, ws.RepoPath, ws.CheckoutPath); err != nil {
-			message := "remove checkout: " + err.Error()
-			if reverted, rerr := s.stateStore.UpdatePipelineWorkspace(ws.WorkspaceID, state.PipelineWorkspaceUpdate{State: prior, Error: message}, state.PipelineWorkspaceRemoving); rerr == nil {
-				ws = reverted
-			}
-			s.publishWorkspace(ws)
-			return ws, apiError(runtime.CodeInternal, message)
-		}
-	}
-	ws, err = s.stateStore.UpdatePipelineWorkspace(ws.WorkspaceID, state.PipelineWorkspaceUpdate{State: state.PipelineWorkspaceRemoved}, state.PipelineWorkspaceRemoving)
-	if err != nil {
-		return ws, apiError(runtime.CodeInternal, "record checkout removal: "+err.Error())
-	}
-	s.publishWorkspace(ws)
-	return ws, nil
-}
-
-// reconcileRemovingWorkspaces finishes removals a restart interrupted: a
-// checkout already gone becomes removed; one still present needs fresh
-// validation and consent, so it returns to ready (TS-12.R15).
-func (s *Server) reconcileRemovingWorkspaces() {
-	items, err := s.stateStore.ListPipelineWorkspacesInState(state.PipelineWorkspaceRemoving, pipeline.MaxListPage)
-	if err != nil {
-		s.log.Warn("pipeline workspace: list interrupted removals", "err", err)
-		return
-	}
-	for _, ws := range items {
-		next := state.PipelineWorkspaceUpdate{State: state.PipelineWorkspaceRemoved}
-		if _, err := os.Lstat(ws.CheckoutPath); !os.IsNotExist(err) {
-			next = state.PipelineWorkspaceUpdate{State: state.PipelineWorkspaceReady, Error: "removal was interrupted; review the checkout and remove it again"}
-		}
-		if _, err := s.stateStore.UpdatePipelineWorkspace(ws.WorkspaceID, next, state.PipelineWorkspaceRemoving); err != nil {
-			s.log.Warn("pipeline workspace: reconcile removal", "workspace", ws.WorkspaceID, "err", err)
-		}
-	}
 }
 
 // publishWorkspace republishes the owning run where its record remains and the

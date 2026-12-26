@@ -293,8 +293,15 @@ Follow the selected skill. Archives are not live queues.
   Independent review of `4530cf14` closed the R84 pipeline checkpoint cleanly.
   Six focused tests passed twice shuffled in plain SQLite and under FTS5 race.
   The restart test caught both partial commits and missing judge entry provenance
-  in three independent Go overlays. Workspace remains a separate R84 checkpoint.
-  Combined Go checks stay with the operator.
+  in three independent Go overlays. The workspace checkpoint moves planning, setup,
+  verification, consented removal and restart reconciliation into a private workspace
+  owner. Project and run removal share R60's lifecycle reservation and durable owner
+  check. Restart restores surviving or uncertain checkouts to ready for fresh consent
+  and records removal only on proven absence. All 31 focused plain and FTS5 race
+  tests passed, including aliases, uncertain process identity, interrupted removal,
+  preserved history, dirty consent and missing branches. Spec checks passed.
+  Evidence is in project resources under `r84-workspace/`.
+  Combined Go suites and build stay with the operator.
   The initial R82 checkpoint moves guarded formulation publication and cleanup settlement
   into a private operation. The pre-extraction SQLite characterization passed for a current
   attempt, an active lifecycle claim, a replaced origin, cancellation, deadline and resolution.
@@ -555,6 +562,12 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **R84 workspace operations** — Review the checkpoint titled
+  "Move workspace operations behind lifecycle reservations" (TS-01.R60/R84,
+  TS-12.R7/R11–R17, INV §§5/9/15/17/23). Check exclusion in both orders,
+  durable checkout users after restart, fresh consent and the absence proof.
+  Focused verification is in project resources under `r84-workspace/`.
 
 R80 continuation settlement moved to Review findings for `/fix`.
 

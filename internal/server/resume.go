@@ -506,7 +506,7 @@ func (s *Server) composeResumeSpecContextWithSource(ctx context.Context, agent s
 	// registration side effect (TS-01.R26, TS-12.R4). Resume keeps the frozen
 	// snapshot cwd: the helper only re-materializes a missing owned checkout at
 	// that exact recorded path, and never re-derives a different one.
-	checkout, wae := s.resolveStartCheckout(ctx, agent.AgentID, agent.Project, snap.WorkspaceID, snap.Cwd)
+	checkout, wae := s.workspace.resolveStartCheckout(ctx, agent.AgentID, agent.Project, snap.WorkspaceID, snap.Cwd)
 	if wae != nil {
 		return runtime.LaunchSpec{}, wae
 	}

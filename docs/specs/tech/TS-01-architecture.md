@@ -1510,7 +1510,7 @@ It publishes recovery changes on successful runtime admission and returns the cu
 original receipt or a typed refusal. HTTP projects the reply. Send now creates no
 attachment assets and does not wake a stopped agent.
 
-**R84 (planned) — Retain run coordination and workspace ownership.** Keep the existing
+**R84 (implemented 2026-12-26) — Retain run coordination and workspace ownership.** Keep the existing
 `internal/pipeline` manager responsible for reconciliation, stage decisions and output acceptance.
 Keep stage work, tasks, optional room, frozen input references and run pointer in one state
 transaction. Consume committed judge output idempotently through stage authority, recover a
@@ -1518,7 +1518,8 @@ lost kick without rerunning the judge, and preserve pin checks on deletion. Keep
 descendant cleanup and room Stop obligations recoverable (TS-09, TS-14.R19–R21).
 
 Separate workspace preparation, consent checks, Git verification, removal and reconciliation
-from HTTP. Preserve project versus run scope, placement and admission recheck. Use R60's held
+from HTTP in a private workspace owner composed by `server.New`. Preserve project versus run
+scope, placement and admission recheck. Use R60's held
 checkout and nonblocking removal reservation. Check durable users and process identity inside
 the reservation before removal. Keep existing setup containment, rollback, missing checkout
 recovery and explicit removal semantics (TS-12.R11–R17). Reconcile an interrupted removal

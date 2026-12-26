@@ -2,9 +2,12 @@ package server
 
 import (
 	"context"
+	"fmt"
+	"path/filepath"
 	"sync"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 // lifecycleGate owns exclusive agent transitions and checkout reservations.
@@ -152,12 +155,35 @@ func (g *lifecycleGate) holdStartCheckout(agentID, cwd string) *runtime.APIError
 	return nil
 }
 
-// startsInCheckout counts claimed starts that have entered path.
-func (g *lifecycleGate) startsInCheckout(path string) int {
-	path = canonicalCheckoutPath(path)
+// checkCheckoutUsers also serves the advisory detail read. A mutation calls
+// it with a removal reservation so no start can enter between read and remove.
+func (g *lifecycleGate) checkCheckoutUsers(store *state.Store, path, workspaceID string) *runtime.APIError {
+	canonical := canonicalCheckoutPath(path)
 	g.lifecycleMu.Lock()
-	defer g.lifecycleMu.Unlock()
-	return g.startsInCheckoutLocked(path)
+	inUse := g.startsInCheckoutLocked(canonical)
+	g.lifecycleMu.Unlock()
+	running, err := store.RunningCheckouts()
+	if err != nil {
+		return apiError(runtime.CodeInternal, err.Error())
+	}
+	for _, row := range running {
+		if (workspaceID != "" && row.WorkspaceID == workspaceID) ||
+			(row.Cwd != "" && canonicalCheckoutPath(row.Cwd) == canonical) {
+			// Durable owners remain blockers until lifecycle settlement, including
+			// terminal cleanup and orphans that the live registry cannot see.
+			inUse++
+			continue
+		}
+		if row.Cwd == "" && (row.Interface == "terminal" || row.PID <= 0 ||
+			runtime.ClassifyProcess(row.PID, row.Birth) != runtime.ProcessExited ||
+			runtime.LeaderlessGroup(row.PID)) {
+			return apiError(runtime.CodeConflict, "a running agent's checkout could not be verified; stop the agent before removing this checkout")
+		}
+	}
+	if inUse > 0 {
+		return checkoutInUse(inUse)
+	}
+	return nil
 }
 
 func (g *lifecycleGate) checkoutRemovalInFlight(path string) bool {
@@ -195,4 +221,21 @@ func (g *lifecycleGate) beginCheckoutRemoval(path string) (func(), *runtime.APIE
 		delete(g.removingCheckouts, path)
 		g.lifecycleMu.Unlock()
 	}, nil
+}
+
+// canonicalCheckoutPath resolves the checkout, or its parent when the checkout
+// is missing, so aliases share the same gate before and after readiness.
+func canonicalCheckoutPath(path string) string {
+	path = filepath.Clean(path)
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return real
+	}
+	if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
+		return filepath.Join(dir, filepath.Base(path))
+	}
+	return path
+}
+
+func checkoutInUse(n int) *runtime.APIError {
+	return apiError(runtime.CodeConflict, fmt.Sprintf("%d agent(s) are still running in this checkout; stop them first", n))
 }

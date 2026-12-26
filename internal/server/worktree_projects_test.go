@@ -203,7 +203,7 @@ func TestWorktreeForkCreatesBranchCheckoutAndProject(t *testing.T) {
 	}
 	// Ownership is recorded, and the response already carries the branch so the
 	// new card can render it without a second round trip (FS-02.R60).
-	row, owned := srv.ownedWorktree(first.Project.ProjectID)
+	row, owned := srv.workspace.ownedWorktree(first.Project.ProjectID)
 	if !owned || row.Branch != "chuck/fork-one" || row.RepoPath == "" {
 		t.Fatalf("ownership row = %+v owned=%v", row, owned)
 	}
@@ -278,7 +278,7 @@ func TestWorktreeNestedForkSurvivesParentCheckoutDeletion(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &second); err != nil {
 		t.Fatalf("decode nested fork: %v", err)
 	}
-	row, owned := srv.ownedWorktree(second.Project.ProjectID)
+	row, owned := srv.workspace.ownedWorktree(second.Project.ProjectID)
 	if !owned || !sameCheckoutPath(row.RepoPath, filepath.Join(repo, ".git")) {
 		t.Fatalf("nested ownership row = %+v, want the shared Git directory", row)
 	}
@@ -296,7 +296,7 @@ func TestWorktreeNestedForkSurvivesParentCheckoutDeletion(t *testing.T) {
 	if err := os.RemoveAll(second.Project.Cwd); err != nil {
 		t.Fatalf("remove nested checkout out of band: %v", err)
 	}
-	recreated, _, ae := srv.ensureWorktreeCheckout(t.Context(), second.Project.ProjectID, second.Project.Cwd)
+	recreated, _, ae := srv.workspace.ensureWorktreeCheckout(t.Context(), second.Project.ProjectID, second.Project.Cwd)
 	if ae != nil || !recreated {
 		t.Fatalf("recreate nested checkout recreated=%v error=%v", recreated, ae)
 	}
@@ -337,7 +337,7 @@ func TestWorktreeForkFailingSetupStillCreatesTheProject(t *testing.T) {
 		t.Fatal("checkout was undone by a failing setup")
 	}
 	// The outcome survives the request on the ownership row (TS-12.R5).
-	row, _ := srv.ownedWorktree(result.Project.ProjectID)
+	row, _ := srv.workspace.ownedWorktree(result.Project.ProjectID)
 	if row.SetupOK == nil || *row.SetupOK {
 		t.Fatalf("setup_ok = %v, want false", row.SetupOK)
 	}
@@ -360,7 +360,7 @@ func TestWorktreeSetupOutputKeepsBoundedUTF8Tail(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &result); err != nil {
 		t.Fatalf("decode fork: %v", err)
 	}
-	row, owned := srv.ownedWorktree(result.Project.ProjectID)
+	row, owned := srv.workspace.ownedWorktree(result.Project.ProjectID)
 	if !owned {
 		t.Fatal("setup result has no ownership row")
 	}
@@ -457,7 +457,7 @@ func TestWorktreeCheckoutRecreationAndMissingBranch(t *testing.T) {
 	if err := os.RemoveAll(checkout); err != nil {
 		t.Fatalf("RemoveAll: %v", err)
 	}
-	recreated, warning, ae := srv.ensureWorktreeCheckout(t.Context(), forkID, checkout)
+	recreated, warning, ae := srv.workspace.ensureWorktreeCheckout(t.Context(), forkID, checkout)
 	if ae != nil {
 		t.Fatalf("ensureWorktreeCheckout: %v", ae)
 	}
@@ -475,7 +475,7 @@ func TestWorktreeCheckoutRecreationAndMissingBranch(t *testing.T) {
 		t.Fatalf("setup did not re-run on recreation: %v", err)
 	}
 	// A present checkout is left completely alone.
-	recreated, _, ae = srv.ensureWorktreeCheckout(t.Context(), forkID, checkout)
+	recreated, _, ae = srv.workspace.ensureWorktreeCheckout(t.Context(), forkID, checkout)
 	if ae != nil || recreated {
 		t.Fatalf("second call recreated=%v ae=%v, want a no-op", recreated, ae)
 	}
@@ -484,14 +484,14 @@ func TestWorktreeCheckoutRecreationAndMissingBranch(t *testing.T) {
 	if err := os.RemoveAll(checkout); err != nil {
 		t.Fatalf("RemoveAll: %v", err)
 	}
-	git := srv.worktreeGit()
+	git := srv.workspace.worktreeGit()
 	if err := git.PruneWorktrees(t.Context(), repo); err != nil {
 		t.Fatalf("PruneWorktrees: %v", err)
 	}
 	if err := git.DeleteBranch(t.Context(), repo, "chuck/recreate"); err != nil {
 		t.Fatalf("DeleteBranch: %v", err)
 	}
-	_, _, ae = srv.ensureWorktreeCheckout(t.Context(), forkID, checkout)
+	_, _, ae = srv.workspace.ensureWorktreeCheckout(t.Context(), forkID, checkout)
 	if ae == nil {
 		t.Fatal("start succeeded with the recorded branch deleted")
 	}
@@ -558,7 +558,7 @@ func TestOwnedCheckoutPathReuseIsRefused(t *testing.T) {
 	if err := os.WriteFile(marker, []byte("mine\n"), 0o600); err != nil {
 		t.Fatalf("write marker: %v", err)
 	}
-	if _, _, ae := srv.ensureWorktreeCheckout(t.Context(), forkID, checkout); ae == nil {
+	if _, _, ae := srv.workspace.ensureWorktreeCheckout(t.Context(), forkID, checkout); ae == nil {
 		t.Fatal("a plain directory at the owned path was accepted as the checkout")
 	}
 	if _, err := os.Stat(marker); err != nil {
@@ -571,7 +571,7 @@ func TestOwnedCheckoutPathReuseIsRefused(t *testing.T) {
 // message).
 func TestEnsureWorktreeCheckoutOnUnownedProject(t *testing.T) {
 	srv := testServer(t, false)
-	_, _, ae := srv.ensureWorktreeCheckout(t.Context(), "plain", "/no/such/dir")
+	_, _, ae := srv.workspace.ensureWorktreeCheckout(t.Context(), "plain", "/no/such/dir")
 	if ae == nil || !strings.Contains(ae.Message, "does not exist") {
 		t.Fatalf("ae = %v, want the missing-directory error", ae)
 	}
@@ -600,7 +600,7 @@ func TestArchiveDeletesCheckoutOnlyWithConsent(t *testing.T) {
 	if !isExistingDir(checkout) {
 		t.Fatal("archiving without consent deleted the checkout")
 	}
-	if _, owned := srv.ownedWorktree(forkID); !owned {
+	if _, owned := srv.workspace.ownedWorktree(forkID); !owned {
 		t.Fatal("ownership row was dropped without consent")
 	}
 
@@ -623,11 +623,11 @@ func TestArchiveDeletesCheckoutOnlyWithConsent(t *testing.T) {
 	if isExistingDir(checkout) {
 		t.Fatal("consented archive left the checkout in place")
 	}
-	if _, owned := srv.ownedWorktree(forkID); owned {
+	if _, owned := srv.workspace.ownedWorktree(forkID); owned {
 		t.Fatal("ownership row survived the deletion")
 	}
 	// The branch and its commits survive in the source repository.
-	exists, err := srv.worktreeGit().BranchExists(t.Context(), repo, "chuck/archive-me")
+	exists, err := srv.workspace.worktreeGit().BranchExists(t.Context(), repo, "chuck/archive-me")
 	if err != nil {
 		t.Fatalf("BranchExists: %v", err)
 	}
@@ -642,12 +642,12 @@ func TestExternalCheckoutIsNeverDeleted(t *testing.T) {
 	repo := newWorktreeTestRepo(t)
 	srv := testServer(t, false)
 	external := filepath.Join(t.TempDir(), "user-worktree")
-	if err := srv.worktreeGit().AddWorktree(t.Context(), repo, external, "mine", "main"); err != nil {
+	if err := srv.workspace.worktreeGit().AddWorktree(t.Context(), repo, external, "mine", "main"); err != nil {
 		t.Fatalf("AddWorktree: %v", err)
 	}
 	seedWorktreeSource(t, srv, "ext", external, config.Project{Title: "External"})
 
-	if _, owned := srv.ownedWorktree("ext"); owned {
+	if _, owned := srv.workspace.ownedWorktree("ext"); owned {
 		t.Fatal("an external checkout was recorded as owned")
 	}
 	rec := doRequest(t, srv.routes(), http.MethodPost, "/api/projects/ext/archive",
@@ -690,6 +690,40 @@ func TestForceDeleteRefusesOwnedCheckoutWhileAgentRuns(t *testing.T) {
 	}
 	if !isExistingDir(result.Project.Cwd) {
 		t.Fatal("force delete removed a running agent's checkout")
+	}
+}
+
+func TestProjectCheckoutRemovalRefusesAliasedStart(t *testing.T) {
+	repo := newWorktreeTestRepo(t)
+	srv := testServer(t, false)
+	seedWorktreeSource(t, srv, "app", repo, config.Project{Title: "App"})
+	rec := forkProject(t, srv, "app", map[string]any{"title": "Busy fork", "branch": "chuck/alias"})
+	var result forkResult
+	if err := json.Unmarshal(rec.Body.Bytes(), &result); rec.Code != http.StatusCreated || err != nil {
+		t.Fatalf("fork = %d %s (%v)", rec.Code, rec.Body, err)
+	}
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(result.Project.Cwd, alias); err != nil {
+		t.Fatal(err)
+	}
+	if !srv.claimLifecycle("ordinary") {
+		t.Fatal("claim ordinary start")
+	}
+	defer srv.releaseLifecycle("ordinary")
+	if _, ae := srv.workspace.resolveStartCheckout(t.Context(), "ordinary", "app", "", alias); ae != nil {
+		t.Fatal(ae)
+	}
+	rec = doRequest(t, srv.routes(), http.MethodPost, "/api/projects/"+result.Project.ProjectID+"/archive",
+		map[string]any{"delete_checkout": true, "dirty_known": true})
+	var archived archiveProjectActionResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &archived); rec.Code != http.StatusOK || err != nil {
+		t.Fatalf("archive = %d %s (%v)", rec.Code, rec.Body, err)
+	}
+	if archived.CheckoutDeleted || !strings.Contains(archived.CheckoutWarning, "still running") {
+		t.Fatalf("archive did not refuse checkout deletion: %+v", archived)
+	}
+	if _, err := os.Stat(filepath.Join(result.Project.Cwd, "README.md")); err != nil {
+		t.Fatalf("checkout content lost: %v", err)
 	}
 }
 
@@ -818,7 +852,7 @@ func TestConcurrentCheckoutRecreationClaimsOnce(t *testing.T) {
 
 	const starts = 4
 	// Hold admission until every caller has joined the same readiness cohort.
-	_, releaseClaim, err := srv.claimWorktreeRecreate(t.Context(), forkID)
+	_, releaseClaim, err := srv.workspace.claimWorktreeRecreate(t.Context(), forkID)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -834,7 +868,7 @@ func TestConcurrentCheckoutRecreationClaimsOnce(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			recreated, _, ae := srv.ensureWorktreeCheckout(context.Background(), forkID, checkout)
+			recreated, _, ae := srv.workspace.ensureWorktreeCheckout(context.Background(), forkID, checkout)
 			mu.Lock()
 			defer mu.Unlock()
 			if ae != nil {
@@ -849,9 +883,9 @@ func TestConcurrentCheckoutRecreationClaimsOnce(t *testing.T) {
 	close(start)
 	deadline := time.Now().Add(5 * time.Second)
 	for {
-		srv.worktreeMu.Lock()
-		joined := srv.worktreeLocks[forkID].refs == starts+1
-		srv.worktreeMu.Unlock()
+		srv.workspace.worktreeMu.Lock()
+		joined := srv.workspace.worktreeLocks[forkID].refs == starts+1
+		srv.workspace.worktreeMu.Unlock()
 		if joined || time.Now().After(deadline) {
 			releaseClaim()
 			if !joined {
@@ -916,7 +950,7 @@ func TestCheckoutReadinessBracketsDirectoryCreationAndSharesSetupResult(t *testi
 	})
 	ownerDone := make(chan outcome, 1)
 	go func() {
-		recreated, warning, ae := srv.ensureWorktreeCheckout(ownerCtx, forkID, checkout)
+		recreated, warning, ae := srv.workspace.ensureWorktreeCheckout(ownerCtx, forkID, checkout)
 		ownerDone <- outcome{recreated: recreated, warning: warning, ae: ae}
 	}()
 	deadline := time.Now().Add(5 * time.Second)
@@ -933,7 +967,7 @@ func TestCheckoutReadinessBracketsDirectoryCreationAndSharesSetupResult(t *testi
 	waitCtx, cancel := context.WithCancel(context.Background())
 	waiterDone := make(chan outcome, 1)
 	go func() {
-		recreated, warning, ae := srv.ensureWorktreeCheckout(waitCtx, forkID, checkout)
+		recreated, warning, ae := srv.workspace.ensureWorktreeCheckout(waitCtx, forkID, checkout)
 		waiterDone <- outcome{recreated: recreated, warning: warning, ae: ae}
 	}()
 	time.Sleep(30 * time.Millisecond)
@@ -954,7 +988,7 @@ func TestCheckoutReadinessBracketsDirectoryCreationAndSharesSetupResult(t *testi
 
 	laterDone := make(chan outcome, 1)
 	go func() {
-		recreated, warning, ae := srv.ensureWorktreeCheckout(context.Background(), forkID, checkout)
+		recreated, warning, ae := srv.workspace.ensureWorktreeCheckout(context.Background(), forkID, checkout)
 		laterDone <- outcome{recreated: recreated, warning: warning, ae: ae}
 	}()
 	select {
@@ -1025,7 +1059,7 @@ func TestProjectSetupContainsDescendantsOnCancelAndDeadline(t *testing.T) {
 			}
 
 			start := time.Now()
-			warning := srv.runProjectSetup(ctx, "app", dir)
+			warning := srv.workspace.runProjectSetup(ctx, "app", dir)
 			if elapsed := time.Since(start); elapsed > 3*time.Second {
 				t.Fatalf("setup returned after %s; descendant held it open", elapsed)
 			}
@@ -1073,7 +1107,7 @@ func TestProjectSetupBoundsInheritedOutputDrain(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	srv.runProjectSetup(context.Background(), "app", dir)
+	srv.workspace.runProjectSetup(context.Background(), "app", dir)
 	if elapsed := time.Since(start); elapsed > 3*time.Second {
 		t.Fatalf("setup returned after %s; inherited pipe held it open", elapsed)
 	}

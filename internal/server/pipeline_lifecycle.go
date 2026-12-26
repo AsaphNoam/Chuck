@@ -150,7 +150,7 @@ func (s *Server) ValidateStage(_ context.Context, execution pipeline.StageExecut
 	// through ensureWorktreeCheckout, or fails there with an actionable error
 	// (FS-19.R7, TS-12.R4).
 	if !isExistingDir(cwd) {
-		if row, owned := s.ownedWorktree(execution.Project); !owned || !sameCheckoutPath(row.CheckoutPath, cwd) {
+		if row, owned := s.workspace.ownedWorktree(execution.Project); !owned || !sameCheckoutPath(row.CheckoutPath, cwd) {
 			return fmt.Errorf("project directory does not exist")
 		}
 	}

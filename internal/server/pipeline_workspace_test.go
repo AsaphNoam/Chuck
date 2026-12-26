@@ -222,7 +222,7 @@ func TestPipelineRunWorkspacePreparationFailures(t *testing.T) {
 	// The branch appears between Start and preparation: no agent starts.
 	run := startWorkspaceRun(t, srv, "raced", "Raced", &pipeline.WorkspaceSelection{Mode: "new_worktree", Branch: "raced"})
 	gitOutput(t, repo, "branch", "raced")
-	if _, _, _, ae := srv.ensureRunWorkspace(context.Background(), run.Workspace.WorkspaceID); ae == nil {
+	if _, _, _, ae := srv.workspace.ensureRunWorkspace(context.Background(), run.Workspace.WorkspaceID); ae == nil {
 		t.Fatal("preparation adopted a branch Chuck did not create")
 	}
 	ws, _ := srv.stateStore.ReadPipelineWorkspace(run.Workspace.WorkspaceID)
@@ -286,14 +286,14 @@ func TestPipelineRunWorkspaceRecoveryAndTombstone(t *testing.T) {
 	srv, repo, _ := workspaceTestServer(t)
 	run := startWorkspaceRun(t, srv, "run", "Run", &pipeline.WorkspaceSelection{Mode: "new_worktree", Branch: "run"})
 	ctx := context.Background()
-	ws, _, _, ae := srv.ensureRunWorkspace(ctx, run.Workspace.WorkspaceID)
+	ws, _, _, ae := srv.workspace.ensureRunWorkspace(ctx, run.Workspace.WorkspaceID)
 	if ae != nil {
 		t.Fatalf("prepare: %s", ae.Message)
 	}
 	if err := os.RemoveAll(ws.CheckoutPath); err != nil {
 		t.Fatal(err)
 	}
-	if _, recreated, _, ae := srv.ensureRunWorkspace(ctx, ws.WorkspaceID); ae != nil || !recreated {
+	if _, recreated, _, ae := srv.workspace.ensureRunWorkspace(ctx, ws.WorkspaceID); ae != nil || !recreated {
 		t.Fatalf("out-of-band loss: recreated=%v err=%v", recreated, ae)
 	}
 	if branch := gitOutput(t, ws.CheckoutPath, "rev-parse", "--abbrev-ref", "HEAD"); branch != "run" {
@@ -311,11 +311,11 @@ func TestPipelineRunWorkspaceRecoveryAndTombstone(t *testing.T) {
 	if err := os.Rename(moved, ws.CheckoutPath); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, ae := srv.ensureRunWorkspace(ctx, ws.WorkspaceID); ae == nil || !strings.Contains(ae.Message, "another path") {
+	if _, _, _, ae := srv.workspace.ensureRunWorkspace(ctx, ws.WorkspaceID); ae == nil || !strings.Contains(ae.Message, "another path") {
 		t.Fatalf("stale registration accepted: %v", ae)
 	}
 	gitOutput(t, repo, "worktree", "repair", ws.CheckoutPath)
-	if _, _, _, ae := srv.ensureRunWorkspace(ctx, ws.WorkspaceID); ae != nil {
+	if _, _, _, ae := srv.workspace.ensureRunWorkspace(ctx, ws.WorkspaceID); ae != nil {
 		t.Fatalf("repaired registration: %s", ae.Message)
 	}
 
@@ -328,7 +328,7 @@ func TestPipelineRunWorkspaceRecoveryAndTombstone(t *testing.T) {
 	if err := os.WriteFile(marker, []byte("keep"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, _, ae := srv.ensureRunWorkspace(ctx, ws.WorkspaceID); ae == nil {
+	if _, _, _, ae := srv.workspace.ensureRunWorkspace(ctx, ws.WorkspaceID); ae == nil {
 		t.Fatal("a replacement directory was accepted")
 	}
 	if _, err := os.Stat(marker); err != nil {
@@ -339,7 +339,7 @@ func TestPipelineRunWorkspaceRecoveryAndTombstone(t *testing.T) {
 	}
 	gitOutput(t, repo, "worktree", "prune")
 	gitOutput(t, repo, "branch", "-D", "run")
-	if _, _, _, ae := srv.ensureRunWorkspace(ctx, ws.WorkspaceID); ae == nil || !strings.Contains(ae.Message, "no longer exists") {
+	if _, _, _, ae := srv.workspace.ensureRunWorkspace(ctx, ws.WorkspaceID); ae == nil || !strings.Contains(ae.Message, "no longer exists") {
 		t.Fatalf("missing branch = %v", ae)
 	}
 
@@ -347,7 +347,7 @@ func TestPipelineRunWorkspaceRecoveryAndTombstone(t *testing.T) {
 		t.Fatal(err)
 	}
 	gitOutput(t, repo, "branch", "run")
-	if _, _, _, ae := srv.ensureRunWorkspace(ctx, ws.WorkspaceID); ae == nil || !strings.Contains(ae.Message, "will not recreate") {
+	if _, _, _, ae := srv.workspace.ensureRunWorkspace(ctx, ws.WorkspaceID); ae == nil || !strings.Contains(ae.Message, "will not recreate") {
 		t.Fatalf("tombstone = %v", ae)
 	}
 	if _, err := os.Lstat(ws.CheckoutPath); !os.IsNotExist(err) {
@@ -512,7 +512,7 @@ func TestPipelineRunWorkspaceExplicitRemoval(t *testing.T) {
 	}
 
 	run := startWorkspaceRun(t, srv, "run", "Run", &pipeline.WorkspaceSelection{Mode: "new_worktree", Branch: "run"})
-	prepared, _, _, ae := srv.ensureRunWorkspace(ctx, run.Workspace.WorkspaceID)
+	prepared, _, _, ae := srv.workspace.ensureRunWorkspace(ctx, run.Workspace.WorkspaceID)
 	if ae != nil {
 		t.Fatal(ae.Message)
 	}
@@ -561,7 +561,7 @@ func TestPipelineRunWorkspaceExplicitRemoval(t *testing.T) {
 	}
 
 	deleted := startWorkspaceRun(t, srv, "deleted", "Deleted run", &pipeline.WorkspaceSelection{Mode: "new_worktree", Branch: "deleted"})
-	if _, _, _, ae := srv.ensureRunWorkspace(ctx, deleted.Workspace.WorkspaceID); ae != nil {
+	if _, _, _, ae := srv.workspace.ensureRunWorkspace(ctx, deleted.Workspace.WorkspaceID); ae != nil {
 		t.Fatal(ae.Message)
 	}
 	endRun(t, srv, deleted.Run.RunID)
@@ -644,7 +644,7 @@ func TestPipelineRunWorkspaceRemovalSeesEveryUser(t *testing.T) {
 	ended := func(name string) state.PipelineWorkspace {
 		t.Helper()
 		run := startWorkspaceRun(t, srv, name, name, &pipeline.WorkspaceSelection{Mode: "new_worktree", Branch: name})
-		ws, _, _, ae := srv.ensureRunWorkspace(ctx, run.Workspace.WorkspaceID)
+		ws, _, _, ae := srv.workspace.ensureRunWorkspace(ctx, run.Workspace.WorkspaceID)
 		if ae != nil {
 			t.Fatal(ae.Message)
 		}
@@ -653,7 +653,7 @@ func TestPipelineRunWorkspaceRemovalSeesEveryUser(t *testing.T) {
 	}
 	assertRefused := func(ws state.PipelineWorkspace, why string) {
 		t.Helper()
-		if _, ae := srv.removeRunWorkspace(ctx, ws.WorkspaceID, removeWorkspaceRequest{Revision: ws.Revision, DirtyKnown: true}); ae == nil {
+		if _, ae := srv.workspace.removeRunWorkspace(ctx, ws.WorkspaceID, removeWorkspaceRequest{Revision: ws.Revision, DirtyKnown: true}); ae == nil {
 			t.Fatalf("removed a checkout in use: %s", why)
 		}
 		if _, err := os.Stat(ws.CheckoutPath); err != nil {
@@ -684,7 +684,7 @@ VALUES (?, '', 'impl', 'repo', 'claude', 'sonnet', 'chat', ?, '', '2026-10-29T00
 	if !srv.claimLifecycle("starter") {
 		t.Fatal("claim")
 	}
-	if _, ae := srv.resolveStartCheckout(ctx, "starter", "repo", "", racing.CheckoutPath); ae != nil {
+	if _, ae := srv.workspace.resolveStartCheckout(ctx, "starter", "repo", "", racing.CheckoutPath); ae != nil {
 		t.Fatal(ae.Message)
 	}
 	assertRefused(racing, "start entered first")
@@ -696,7 +696,7 @@ VALUES (?, '', 'impl', 'repo', 'claude', 'sonnet', 'chat', ?, '', '2026-10-29T00
 	if !srv.claimLifecycle("late") {
 		t.Fatal("claim")
 	}
-	if _, ae := srv.resolveStartCheckout(ctx, "late", "repo", "", racing.CheckoutPath); ae == nil || ae.Code != runtime.CodeConflict {
+	if _, ae := srv.workspace.resolveStartCheckout(ctx, "late", "repo", "", racing.CheckoutPath); ae == nil || ae.Code != runtime.CodeConflict {
 		t.Fatalf("start during removal = %v", ae)
 	}
 	srv.releaseLifecycle("late")

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,35 @@ import (
 // Worktree-project orchestration (FS-19, TS-12). Everything here sits above the
 // one Git boundary in internal/worktree; no other file in this package shells
 // out to Git.
+
+// workspaceOperations owns checkout preparation, observation and explicit removal.
+type workspaceOperations struct {
+	configStore             *config.Store
+	stateStore              *state.Store
+	log                     *slog.Logger
+	writeProject            func(string, config.Project) error
+	beginProjectStart       func(string) (func(), *runtime.APIError)
+	holdStartCheckout       func(string, string) *runtime.APIError
+	checkoutRemovalInFlight func(string) bool
+	beginCheckoutRemoval    func(string) (func(), *runtime.APIError)
+	checkCheckoutUsers      func(path, workspaceID string) *runtime.APIError
+	publishWorkspace        func(state.PipelineWorkspace)
+
+	// worktreeMu guards worktreeLocks: the per-project claim on recreating a
+	// missing owned checkout through setup completion. Starts join even after
+	// the directory appears, and only one may run `git worktree add` at that path
+	// (TS-12.R4, INV §5). The locks are per project so unrelated projects still
+	// recreate in parallel.
+	worktreeMu    sync.Mutex
+	worktreeLocks map[string]*worktreeLock
+
+	// repoBackedMu guards repoBackedCache: the memoized "is this cwd inside a Git
+	// working tree" answer that keeps the projects list free of subprocesses
+	// (TS-12.R6). Entries expire on a short TTL and are dropped when a project
+	// definition is written.
+	repoBackedMu    sync.Mutex
+	repoBackedCache map[string]repoBackedEntry
+}
 
 // setupTimeout bounds the project bootstrap command (TS-12.R5). A variable
 // only so a test can exercise the deadline.
@@ -50,7 +80,7 @@ type repoBackedEntry struct {
 
 // worktreeGit returns the Git boundary. It is a method so tests and future
 // callers have one place to look, not because the value carries state.
-func (s *Server) worktreeGit() worktree.Git { return worktree.Git{} }
+func (s *workspaceOperations) worktreeGit() worktree.Git { return worktree.Git{} }
 
 // ---- Ownership and repo-backed lookups ----
 
@@ -58,7 +88,7 @@ func (s *Server) worktreeGit() worktree.Git { return worktree.Git{} }
 // project owns no checkout. A row's presence is the sole ownership test
 // (FS-19.R4): a project whose cwd merely lies inside someone else's worktree is
 // external and has no deletion path at all.
-func (s *Server) ownedWorktree(projectID string) (state.ProjectWorktree, bool) {
+func (s *workspaceOperations) ownedWorktree(projectID string) (state.ProjectWorktree, bool) {
 	row, err := s.stateStore.ReadProjectWorktree(projectID)
 	if err != nil {
 		if !errors.Is(err, state.ErrNotFound) {
@@ -69,7 +99,7 @@ func (s *Server) ownedWorktree(projectID string) (state.ProjectWorktree, bool) {
 	return row, true
 }
 
-func (s *Server) readOwnedWorktree(projectID string) (state.ProjectWorktree, bool, error) {
+func (s *workspaceOperations) readOwnedWorktree(projectID string) (state.ProjectWorktree, bool, error) {
 	row, err := s.stateStore.ReadProjectWorktree(projectID)
 	if errors.Is(err, state.ErrNotFound) {
 		return state.ProjectWorktree{}, false, nil
@@ -84,7 +114,7 @@ func (s *Server) readOwnedWorktree(projectID string) (state.ProjectWorktree, boo
 // tree, memoized per path with a short TTL so the projects list never spawns a
 // subprocess per project (TS-12.R6). A Git failure answers false rather than
 // failing the caller: action visibility degrades, the list does not (INV §7).
-func (s *Server) repoBacked(ctx context.Context, cwd string) bool {
+func (s *workspaceOperations) repoBacked(ctx context.Context, cwd string) bool {
 	if cwd == "" {
 		return false
 	}
@@ -107,43 +137,13 @@ func (s *Server) repoBacked(ctx context.Context, cwd string) bool {
 // invalidateRepoBacked drops the memoized answer for one cwd. It runs whenever
 // a project definition is written, so an edited path is re-probed instead of
 // answering from the previous directory's result.
-func (s *Server) invalidateRepoBacked(cwd string) {
+func (s *workspaceOperations) invalidateRepoBacked(cwd string) {
 	if cwd == "" {
 		return
 	}
 	s.repoBackedMu.Lock()
 	delete(s.repoBackedCache, cwd)
 	s.repoBackedMu.Unlock()
-}
-
-// enrichProjectResponse adds the read-only worktree fields to a project
-// payload. Ownership comes from the database and repo-backedness from the
-// memoized probe, so enriching a whole list spawns no subprocess per project
-// (TS-12.R6). Ownership rows are read once by the list caller and passed in;
-// a nil map makes this a single-project lookup.
-func (s *Server) enrichProjectResponse(ctx context.Context, resp projectResponse, owned map[string]state.ProjectWorktree) projectResponse {
-	cwd, err := config.ExpandTilde(resp.Cwd)
-	if err == nil {
-		resp.RepoBacked = s.repoBacked(ctx, cwd)
-	}
-	if owned == nil {
-		if row, ok := s.ownedWorktree(resp.ProjectID); ok {
-			resp.Worktree = &worktreeSummary{Owned: true, Branch: row.Branch}
-		}
-		return resp
-	}
-	if row, ok := owned[resp.ProjectID]; ok {
-		resp.Worktree = &worktreeSummary{Owned: true, Branch: row.Branch}
-	}
-	return resp
-}
-
-// invalidateProjectRepoBacked drops the memoized answer for a project's stored
-// cwd, expanding it first because the cache is keyed by the expanded path.
-func (s *Server) invalidateProjectRepoBacked(cwd string) {
-	if expanded, err := config.ExpandTilde(cwd); err == nil {
-		s.invalidateRepoBacked(expanded)
-	}
 }
 
 // ---- Shared checkout resolution (TS-01.R26, TS-12.R4) ----
@@ -158,7 +158,7 @@ func (s *Server) invalidateProjectRepoBacked(cwd string) {
 // project's setup command (FS-19.R7). It never substitutes another branch and
 // never re-derives a different path — resume and switch pass their frozen
 // snapshot cwd, and the helper only rebuilds the directory that path names.
-func (s *Server) ensureWorktreeCheckout(ctx context.Context, projectID, cwd string) (recreated bool, warning string, ae *runtime.APIError) {
+func (s *workspaceOperations) ensureWorktreeCheckout(ctx context.Context, projectID, cwd string) (recreated bool, warning string, ae *runtime.APIError) {
 	row, owned, err := s.readOwnedWorktree(projectID)
 	if err != nil {
 		return false, "", apiError(runtime.CodeInternal, "read worktree ownership: "+err.Error())
@@ -218,7 +218,7 @@ func (s *Server) ensureWorktreeCheckout(ctx context.Context, projectID, cwd stri
 // ownedCheckoutRecreatable is the read-only rule for rebuilding a missing owned
 // checkout, shared by the start path and first-chat eligibility (INV §2): the
 // recorded branch must still exist. It never creates, prunes or adds anything.
-func (s *Server) ownedCheckoutRecreatable(ctx context.Context, projectID string, row state.ProjectWorktree) *runtime.APIError {
+func (s *workspaceOperations) ownedCheckoutRecreatable(ctx context.Context, projectID string, row state.ProjectWorktree) *runtime.APIError {
 	exists, err := s.worktreeGit().BranchExists(ctx, row.RepoPath, row.Branch)
 	if err != nil {
 		return apiError(runtime.CodeValidation,
@@ -239,7 +239,7 @@ func (s *Server) ownedCheckoutRecreatable(ctx context.Context, projectID string,
 // the path can be reused by another repository's worktree or by a plain
 // directory; either would run work outside the project Chuck records
 // (FS-19.R7, TS-12.R4). The contents are never repaired or deleted here.
-func (s *Server) verifyOwnedCheckoutRepo(ctx context.Context, projectID string, row state.ProjectWorktree) *runtime.APIError {
+func (s *workspaceOperations) verifyOwnedCheckoutRepo(ctx context.Context, projectID string, row state.ProjectWorktree) *runtime.APIError {
 	repo, err := s.worktreeGit().CommonDir(ctx, row.CheckoutPath)
 	if err == nil && sameCheckoutPath(repo, row.RepoPath) {
 		return nil
@@ -252,7 +252,7 @@ func (s *Server) verifyOwnedCheckoutRepo(ctx context.Context, projectID string, 
 // claimWorktreeRecreate takes the per-project recreation claim and returns its
 // release. The lock is per project, so unrelated projects still recreate in
 // parallel.
-func (s *Server) claimWorktreeRecreate(ctx context.Context, projectID string) (*worktreeLock, func(), error) {
+func (s *workspaceOperations) claimWorktreeRecreate(ctx context.Context, projectID string) (*worktreeLock, func(), error) {
 	s.worktreeMu.Lock()
 	lock, ok := s.worktreeLocks[projectID]
 	if !ok {
@@ -291,7 +291,7 @@ func (s *Server) claimWorktreeRecreate(ctx context.Context, projectID string) (*
 // records the outcome on the ownership row. It returns a human-facing warning
 // when the command fails or times out; a failure never blocks the caller
 // (FS-19.R3).
-func (s *Server) runProjectSetup(ctx context.Context, projectID, checkout string) string {
+func (s *workspaceOperations) runProjectSetup(ctx context.Context, projectID, checkout string) string {
 	project, err := s.configStore.ReadProject(projectID)
 	if err != nil {
 		return "setup status could not be determined: " + err.Error()
@@ -304,7 +304,7 @@ func (s *Server) runProjectSetup(ctx context.Context, projectID, checkout string
 // runSetupCommand runs one checkout's setup command and records its bounded
 // outcome through record. Project and run-owned checkouts share it, so both
 // get the same containment, deadline and warning (TS-12.R5/R12).
-func (s *Server) runSetupCommand(ctx context.Context, command, checkout string, record func(ok bool, output string) error) string {
+func (s *workspaceOperations) runSetupCommand(ctx context.Context, command, checkout string, record func(ok bool, output string) error) string {
 	if strings.TrimSpace(command) == "" {
 		return ""
 	}
@@ -416,12 +416,12 @@ type forkRequest struct {
 	Base   string `json:"base"`
 }
 
-// forkResult reports what the fork created.
-type forkResult struct {
-	Project projectResponse `json:"project"`
-	Branch  string          `json:"branch"`
-	Base    string          `json:"base"`
-	Warning string          `json:"warning,omitempty"`
+type forkedWorktree struct {
+	projectID string
+	project   config.Project
+	branch    string
+	base      string
+	warning   string
 }
 
 // worktreeFork creates a branch, an owned checkout, and a copied project as one
@@ -432,101 +432,108 @@ type forkResult struct {
 // the project it belongs to exist, so every crash residue is an unrecorded —
 // therefore external and inert — checkout rather than a record authorizing the
 // deletion of something no project owns (INV §15).
-func (s *Server) worktreeFork(ctx context.Context, sourceID string, req forkRequest) (forkResult, *runtime.APIError) {
+func (s *workspaceOperations) worktreeFork(ctx context.Context, sourceID string, req forkRequest) (forkedWorktree, *runtime.APIError) {
+	// The source project must stay active until the fork has committed.
+	release, ae := s.beginProjectStart(sourceID)
+	if ae != nil {
+		return forkedWorktree{}, ae
+	}
+	defer release()
+
 	source, err := s.configStore.ReadProject(sourceID)
 	if err != nil {
 		if errors.Is(err, config.ErrNotFound) {
-			return forkResult{}, apiError(runtime.CodeNotFound, "no such project: "+sourceID)
+			return forkedWorktree{}, apiError(runtime.CodeNotFound, "no such project: "+sourceID)
 		}
-		return forkResult{}, apiError(runtime.CodeInternal, err.Error())
+		return forkedWorktree{}, apiError(runtime.CodeInternal, err.Error())
 	}
 	if source.Archived {
-		return forkResult{}, apiError(runtime.CodeValidation, "project is archived; restore it first")
+		return forkedWorktree{}, apiError(runtime.CodeValidation, "project is archived; restore it first")
 	}
 
 	title := strings.TrimSpace(req.Title)
 	if title == "" {
-		return forkResult{}, apiError(runtime.CodeValidation, "title is required")
+		return forkedWorktree{}, apiError(runtime.CodeValidation, "title is required")
 	}
 	branch := strings.TrimSpace(req.Branch)
 	if ae := validateBranchName(branch); ae != nil {
-		return forkResult{}, ae
+		return forkedWorktree{}, ae
 	}
 
 	sourceCwd, err := config.ExpandTilde(source.Cwd)
 	if err != nil {
-		return forkResult{}, apiError(runtime.CodeValidation, "bad project cwd: "+err.Error())
+		return forkedWorktree{}, apiError(runtime.CodeValidation, "bad project cwd: "+err.Error())
 	}
 	git := s.worktreeGit()
 	inside, err := git.IsInsideWorkTree(ctx, sourceCwd)
 	if err != nil {
-		return forkResult{}, apiError(runtime.CodeValidation, gitUnavailableMessage(err))
+		return forkedWorktree{}, apiError(runtime.CodeValidation, gitUnavailableMessage(err))
 	}
 	if !inside {
-		return forkResult{}, apiError(runtime.CodeValidation, notGitWorkTreeMessage(source))
+		return forkedWorktree{}, apiError(runtime.CodeValidation, notGitWorkTreeMessage(source))
 	}
 	repo, err := git.CommonDir(ctx, sourceCwd)
 	if err != nil {
-		return forkResult{}, apiError(runtime.CodeValidation, "cannot read the repository anchor: "+err.Error())
+		return forkedWorktree{}, apiError(runtime.CodeValidation, "cannot read the repository anchor: "+err.Error())
 	}
 
 	base := strings.TrimSpace(req.Base)
 	if base == "" {
 		resolved, ae := s.effectiveBase(ctx, source, sourceCwd)
 		if ae != nil {
-			return forkResult{}, ae
+			return forkedWorktree{}, ae
 		}
 		base = resolved
 	}
 	if ok, err := git.RevExists(ctx, repo, base); err != nil || !ok {
-		return forkResult{}, apiError(runtime.CodeValidation,
+		return forkedWorktree{}, apiError(runtime.CodeValidation,
 			fmt.Sprintf("base %q does not resolve to a commit in %s", base, repo))
 	}
 	if exists, err := git.BranchExists(ctx, repo, branch); err != nil {
-		return forkResult{}, apiError(runtime.CodeValidation, "cannot check branch: "+err.Error())
+		return forkedWorktree{}, apiError(runtime.CodeValidation, "cannot check branch: "+err.Error())
 	} else if exists {
-		return forkResult{}, apiError(runtime.CodeValidation, fmt.Sprintf("branch %q already exists", branch))
+		return forkedWorktree{}, apiError(runtime.CodeValidation, fmt.Sprintf("branch %q already exists", branch))
 	}
 
 	// Server-derived ids make checkout-path collisions unreachable; the path is
 	// still pre-checked and fails closed (TS-12.R10).
 	newID := config.GenerateProjectID(title, time.Now())
 	if _, err := s.configStore.ReadProject(newID); err == nil {
-		return forkResult{}, apiError(runtime.CodeConflict, "project "+newID+" already exists")
+		return forkedWorktree{}, apiError(runtime.CodeConflict, "project "+newID+" already exists")
 	}
 	checkout, err := s.configStore.EnsureWorktreeRoot(newID)
 	if err != nil {
-		return forkResult{}, apiError(runtime.CodeValidation, "cannot prepare the worktree directory: "+err.Error())
+		return forkedWorktree{}, apiError(runtime.CodeValidation, "cannot prepare the worktree directory: "+err.Error())
 	}
 	if _, err := os.Lstat(checkout); err == nil {
-		return forkResult{}, apiError(runtime.CodeConflict, "worktree path "+checkout+" already exists")
+		return forkedWorktree{}, apiError(runtime.CodeConflict, "worktree path "+checkout+" already exists")
 	}
 
 	// First external effect and atomic claim. Once CreateBranch succeeds this
 	// attempt owns the ref and may safely compensate it; a concurrent loser never
 	// deletes the winner's branch (TS-12.R10, INV §5/§15).
 	if err := git.CreateBranch(ctx, repo, branch, base); err != nil {
-		return forkResult{}, apiError(runtime.CodeValidation, "cannot create branch: "+err.Error())
+		return forkedWorktree{}, apiError(runtime.CodeValidation, "cannot create branch: "+err.Error())
 	}
 	if err := git.AddWorktreeExisting(ctx, repo, checkout, branch); err != nil {
 		if cleanupErr := s.rollbackFork(repo, checkout, branch, ""); cleanupErr != nil {
-			return forkResult{}, apiError(runtime.CodeInternal, "cannot create the worktree: "+err.Error()+"; cleanup incomplete: "+cleanupErr.Error())
+			return forkedWorktree{}, apiError(runtime.CodeInternal, "cannot create the worktree: "+err.Error()+"; cleanup incomplete: "+cleanupErr.Error())
 		}
-		return forkResult{}, apiError(runtime.CodeValidation, "cannot create the worktree: "+err.Error())
+		return forkedWorktree{}, apiError(runtime.CodeValidation, "cannot create the worktree: "+err.Error())
 	}
 
 	resourcePath, err := s.configStore.ProjectResourcesPath(newID)
 	if err != nil {
-		return forkResult{}, apiError(runtime.CodeInternal, err.Error())
+		return forkedWorktree{}, apiError(runtime.CodeInternal, err.Error())
 	}
 	_, resourceStatErr := os.Lstat(resourcePath)
 	resourceCreated := os.IsNotExist(resourceStatErr)
 	if _, err := s.configStore.EnsureProjectResources(newID); err != nil {
 		cleanupErr := s.rollbackFork(repo, checkout, branch, "")
 		if cleanupErr != nil {
-			return forkResult{}, apiError(runtime.CodeInternal, "cannot create project resources: "+err.Error()+"; cleanup incomplete: "+cleanupErr.Error())
+			return forkedWorktree{}, apiError(runtime.CodeInternal, "cannot create project resources: "+err.Error()+"; cleanup incomplete: "+cleanupErr.Error())
 		}
-		return forkResult{}, apiError(runtime.CodeValidation, "cannot create project resources: "+err.Error())
+		return forkedWorktree{}, apiError(runtime.CodeValidation, "cannot create project resources: "+err.Error())
 	}
 	if !resourceCreated {
 		resourcePath = ""
@@ -544,9 +551,9 @@ func (s *Server) worktreeFork(ctx context.Context, sourceID string, req forkRequ
 	if err := s.writeProject(newID, fork); err != nil {
 		cleanupErr := s.rollbackFork(repo, checkout, branch, resourcePath)
 		if cleanupErr != nil {
-			return forkResult{}, apiError(runtime.CodeInternal, "write project: "+err.Error()+"; cleanup incomplete: "+cleanupErr.Error())
+			return forkedWorktree{}, apiError(runtime.CodeInternal, "write project: "+err.Error()+"; cleanup incomplete: "+cleanupErr.Error())
 		}
-		return forkResult{}, apiError(runtime.CodeInternal, "write project: "+err.Error())
+		return forkedWorktree{}, apiError(runtime.CodeInternal, "write project: "+err.Error())
 	}
 	if err := s.stateStore.InsertProjectWorktree(state.ProjectWorktree{
 		Project:      newID,
@@ -559,27 +566,28 @@ func (s *Server) worktreeFork(ctx context.Context, sourceID string, req forkRequ
 		}
 		cleanupErr := s.rollbackFork(repo, checkout, branch, resourcePath)
 		if cleanupErr != nil {
-			return forkResult{}, apiError(runtime.CodeInternal, "record worktree ownership: "+err.Error()+"; cleanup incomplete: "+cleanupErr.Error())
+			return forkedWorktree{}, apiError(runtime.CodeInternal, "record worktree ownership: "+err.Error()+"; cleanup incomplete: "+cleanupErr.Error())
 		}
-		return forkResult{}, apiError(runtime.CodeInternal, "record worktree ownership: "+err.Error())
+		return forkedWorktree{}, apiError(runtime.CodeInternal, "record worktree ownership: "+err.Error())
 	}
 
 	// Setup is the only step whose failure leaves the created project in place
 	// (FS-19.R3/R10).
 	warning := s.runProjectSetup(ctx, newID, checkout)
 
-	return forkResult{
-		Project: s.enrichProjectResponse(ctx, s.toProjectResponse(newID, fork, nil), nil),
-		Branch:  branch,
-		Base:    base,
-		Warning: warning,
+	return forkedWorktree{
+		projectID: newID,
+		project:   fork,
+		branch:    branch,
+		base:      base,
+		warning:   warning,
 	}, nil
 }
 
 // rollbackFork unwinds the fork's external effects in reverse. The branch is
 // force-deleted because it was created moments ago at the base commit and
 // carries no work.
-func (s *Server) rollbackFork(repo, checkout, branch, resourcePath string) error {
+func (s *workspaceOperations) rollbackFork(repo, checkout, branch, resourcePath string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), mutateCleanupTimeout)
 	defer cancel()
 	git := s.worktreeGit()
@@ -609,7 +617,7 @@ func (s *Server) rollbackFork(repo, checkout, branch, resourcePath string) error
 // effectiveBase resolves the base a fork branches from: the project's
 // base_branch when set, else the repository's default branch (TS-12.R9). It is
 // resolved at use time and never cached durably.
-func (s *Server) effectiveBase(ctx context.Context, project config.Project, cwd string) (string, *runtime.APIError) {
+func (s *workspaceOperations) effectiveBase(ctx context.Context, project config.Project, cwd string) (string, *runtime.APIError) {
 	if b := strings.TrimSpace(project.BaseBranch); b != "" {
 		return b, nil
 	}
@@ -676,7 +684,7 @@ type setupStatus struct {
 	Output string `json:"output,omitempty"`
 }
 
-func (s *Server) worktreeStatus(ctx context.Context, projectID string, project config.Project) (worktreeStatusResponse, error) {
+func (s *workspaceOperations) worktreeStatus(ctx context.Context, projectID string, project config.Project) (worktreeStatusResponse, error) {
 	out := worktreeStatusResponse{}
 	cwd, err := config.ExpandTilde(project.Cwd)
 	if err != nil {
@@ -736,7 +744,7 @@ func (s *Server) worktreeStatus(ctx context.Context, projectID string, project c
 // to the recorded repository; any mismatch aborts rather than deletes. The row
 // is dropped only after the checkout is gone, so a crash between the two leaves
 // the recreation case, never an unrecorded owned checkout (INV §15).
-func (s *Server) deleteOwnedCheckout(ctx context.Context, projectID string, expectedDirty *bool) (bool, error) {
+func (s *workspaceOperations) deleteOwnedCheckout(ctx context.Context, projectID string, expectedDirty *bool) (bool, error) {
 	row, owned, err := s.readOwnedWorktree(projectID)
 	if err != nil {
 		return false, err
@@ -753,6 +761,14 @@ func (s *Server) deleteOwnedCheckout(ctx context.Context, projectID string, expe
 	}
 	if !sameCheckoutPath(row.CheckoutPath, canonical) {
 		return false, fmt.Errorf("worktree: recorded checkout %q is not the owned location %q", row.CheckoutPath, canonical)
+	}
+	release, ae := s.beginCheckoutRemoval(row.CheckoutPath)
+	if ae != nil {
+		return false, ae
+	}
+	defer release()
+	if ae := s.checkCheckoutUsers(row.CheckoutPath, ""); ae != nil {
+		return false, ae
 	}
 	if _, err := os.Lstat(row.CheckoutPath); err == nil {
 		if err := s.configStore.ValidateOwnedWorktreePath(projectID, row.CheckoutPath); err != nil {
@@ -803,9 +819,8 @@ func isExistingDir(path string) bool {
 	return err == nil && info.IsDir()
 }
 
-// sameCheckoutPath compares two checkout paths without touching disk. Git and
-// the config store can disagree on a trailing separator or on macOS's /private
-// prefix for temporary directories, and both are cleaned before comparison.
+// sameCheckoutPath compares cleaned checkout paths, then tries symlink
+// resolution if Git and the config store disagree on an alias such as /tmp.
 func sameCheckoutPath(a, b string) bool {
 	if a == "" || b == "" {
 		return false
@@ -824,4 +839,32 @@ type worktreeLock struct {
 	refs      int
 	recreated bool
 	warning   string
+}
+
+func (s *workspaceOperations) firstChatProjectLaunchable(ctx context.Context, projectID string, project config.Project) bool {
+	cwd, err := config.ExpandTilde(project.Cwd)
+	if err != nil || project.Archived {
+		return false
+	}
+	if s.checkoutRemovalInFlight(cwd) {
+		return false
+	}
+	owned, exists, err := s.readOwnedWorktree(projectID)
+	if err != nil {
+		return false
+	}
+	ownsPath := exists && sameCheckoutPath(owned.CheckoutPath, cwd)
+	if !isExistingDir(cwd) {
+		// A lost owned checkout is launchable when the start path would rebuild
+		// it (FS-19.R7); this check is read-only and recreates nothing.
+		if _, err := os.Lstat(cwd); !ownsPath || !os.IsNotExist(err) {
+			return false
+		}
+		leaf, err := s.configStore.WorktreePath(projectID)
+		return err == nil && sameCheckoutPath(leaf, cwd) && s.ownedCheckoutRecreatable(ctx, projectID, owned) == nil
+	}
+	if ownsPath {
+		return s.configStore.ValidateOwnedWorktreePath(projectID, cwd) == nil && s.verifyOwnedCheckoutRepo(ctx, projectID, owned) == nil
+	}
+	return true
 }

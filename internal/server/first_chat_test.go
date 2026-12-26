@@ -279,14 +279,14 @@ func TestFirstChatListsOwnedProjectWithRecreatableCheckout(t *testing.T) {
 	if _, err := os.Lstat(checkout); !os.IsNotExist(err) {
 		t.Fatalf("discovery recreated the checkout: %v", err)
 	}
-	if _, _, ae := srv.ensureWorktreeCheckout(t.Context(), forkID, checkout); ae != nil {
+	if _, _, ae := srv.workspace.ensureWorktreeCheckout(t.Context(), forkID, checkout); ae != nil {
 		t.Fatalf("start path could not recreate the listed project: %v", ae)
 	}
 
 	if err := os.RemoveAll(checkout); err != nil {
 		t.Fatal(err)
 	}
-	git := srv.worktreeGit()
+	git := srv.workspace.worktreeGit()
 	if err := git.PruneWorktrees(t.Context(), repo); err != nil {
 		t.Fatal(err)
 	}

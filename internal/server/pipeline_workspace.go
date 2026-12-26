@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
@@ -21,7 +20,12 @@ import (
 // PlanWorkspace resolves a run's selection without creating anything. Project
 // mode freezes the project's current checkout; new-worktree mode resolves the
 // repository, base commit and branch the later preparation will use.
+// PlanWorkspace connects the pipeline manager to the workspace owner.
 func (s *Server) PlanWorkspace(ctx context.Context, workspaceID, projectID string, selection pipeline.WorkspaceSelection) (state.PipelineWorkspace, error) {
+	return s.workspace.planWorkspace(ctx, workspaceID, projectID, selection)
+}
+
+func (s *workspaceOperations) planWorkspace(ctx context.Context, workspaceID, projectID string, selection pipeline.WorkspaceSelection) (state.PipelineWorkspace, error) {
 	project, err := s.configStore.ReadProject(projectID)
 	if err != nil {
 		return state.PipelineWorkspace{}, errors.New("this project is no longer configured")
@@ -94,7 +98,7 @@ func runWorkspaceClaimKey(workspaceID string) string { return "pipeline-workspac
 // R14). Under the workspace claim it prepares a new checkout, resumes an
 // interrupted preparation, verifies an existing one or recreates an owned
 // checkout lost out of band. A removed workspace is never recreated.
-func (s *Server) ensureRunWorkspace(ctx context.Context, workspaceID string) (w state.PipelineWorkspace, recreated bool, warning string, ae *runtime.APIError) {
+func (s *workspaceOperations) ensureRunWorkspace(ctx context.Context, workspaceID string) (w state.PipelineWorkspace, recreated bool, warning string, ae *runtime.APIError) {
 	_, release, err := s.claimWorktreeRecreate(ctx, runWorkspaceClaimKey(workspaceID))
 	if err != nil {
 		return w, false, "", apiError(runtime.CodeInternal, "wait for pipeline workspace: "+err.Error())
@@ -146,7 +150,7 @@ func (s *Server) ensureRunWorkspace(ctx context.Context, workspaceID string) (w 
 // prepareRunWorkspace creates the run's branch and checkout. Ownership commits
 // only after Git created and verified both; any earlier failure removes only
 // what this attempt created and records an actionable error (TS-12.R13).
-func (s *Server) prepareRunWorkspace(ctx context.Context, w state.PipelineWorkspace) (state.PipelineWorkspace, bool, string, *runtime.APIError) {
+func (s *workspaceOperations) prepareRunWorkspace(ctx context.Context, w state.PipelineWorkspace) (state.PipelineWorkspace, bool, string, *runtime.APIError) {
 	fail := func(message string) (state.PipelineWorkspace, bool, string, *runtime.APIError) {
 		if updated, err := s.stateStore.UpdatePipelineWorkspace(w.WorkspaceID, state.PipelineWorkspaceUpdate{State: state.PipelineWorkspaceError, Error: message}, state.PipelineWorkspacePreparing, state.PipelineWorkspaceError); err == nil {
 			w = updated
@@ -198,7 +202,7 @@ func (s *Server) prepareRunWorkspace(ctx context.Context, w state.PipelineWorksp
 
 // rollbackRunWorkspace undoes this attempt's checkout and still-unchanged
 // branch, returning the message to record. A branch that moved is kept.
-func (s *Server) rollbackRunWorkspace(w state.PipelineWorkspace, message string) string {
+func (s *workspaceOperations) rollbackRunWorkspace(w state.PipelineWorkspace, message string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), mutateCleanupTimeout)
 	defer cancel()
 	git := s.worktreeGit()
@@ -222,7 +226,7 @@ func (s *Server) rollbackRunWorkspace(w state.PipelineWorkspace, message string)
 // verifyRunCheckout requires the recorded path, repository, branch and Git's
 // own worktree registration to agree before ownership, launch, setup or
 // removal (TS-12.R14/R15). Mismatched contents are never repaired or removed.
-func (s *Server) verifyRunCheckout(ctx context.Context, w state.PipelineWorkspace) *runtime.APIError {
+func (s *workspaceOperations) verifyRunCheckout(ctx context.Context, w state.PipelineWorkspace) *runtime.APIError {
 	mismatch := func(detail string) *runtime.APIError {
 		return apiError(runtime.CodeValidation, fmt.Sprintf(
 			"the checkout for pipeline run %q at %s is not branch %q of %s (%s) — move that directory aside so Chuck can recreate it",
@@ -255,7 +259,7 @@ func (s *Server) verifyRunCheckout(ctx context.Context, w state.PipelineWorkspac
 
 // recreateRunCheckout restores an owned checkout lost out of band from its
 // recorded branch; a missing branch fails without substituting another.
-func (s *Server) recreateRunCheckout(ctx context.Context, w state.PipelineWorkspace) *runtime.APIError {
+func (s *workspaceOperations) recreateRunCheckout(ctx context.Context, w state.PipelineWorkspace) *runtime.APIError {
 	if _, err := os.Lstat(w.CheckoutPath); err == nil {
 		return apiError(runtime.CodeValidation, fmt.Sprintf(
 			"%s is not the checkout for pipeline run %q — move it aside so Chuck can recreate branch %q", w.CheckoutPath, w.RunName, w.Branch))
@@ -284,7 +288,7 @@ func (s *Server) recreateRunCheckout(ctx context.Context, w state.PipelineWorksp
 
 // runWorkspaceSetup runs the setup command frozen at Start, recording its
 // bounded outcome on the workspace (TS-12.R5/R12).
-func (s *Server) runWorkspaceSetup(ctx context.Context, w state.PipelineWorkspace) string {
+func (s *workspaceOperations) runWorkspaceSetup(ctx context.Context, w state.PipelineWorkspace) string {
 	return s.runSetupCommand(ctx, w.SetupCommand, w.CheckoutPath, func(ok bool, output string) error {
 		return s.stateStore.RecordPipelineWorkspaceSetup(w.WorkspaceID, ok, output)
 	})
@@ -307,9 +311,9 @@ type startCheckout struct {
 // Before readiness, the claimed start records the checkout it enters, whatever
 // its binding, so a removal either sees this start or this start sees the
 // removal (TS-12.R15). The record lasts until agentID's lifecycle claim ends.
-func (s *Server) resolveStartCheckout(ctx context.Context, agentID, projectID, workspaceID, cwd string) (startCheckout, *runtime.APIError) {
+func (s *workspaceOperations) resolveStartCheckout(ctx context.Context, agentID, projectID, workspaceID, cwd string) (startCheckout, *runtime.APIError) {
 	holdPath := cwd
-	if holdPath == "" && workspaceID != "" {
+	if workspaceID != "" {
 		w, err := s.stateStore.ReadPipelineWorkspace(workspaceID)
 		if err != nil {
 			return startCheckout{}, apiError(runtime.CodeInternal, fmt.Sprintf("read pipeline workspace %s: %v", workspaceID, err))
@@ -342,19 +346,180 @@ func (s *Server) resolveStartCheckout(ctx context.Context, agentID, projectID, w
 	return startCheckout{Cwd: cwd, Recreated: recreated, Branch: w.Branch, Warning: warning}, nil
 }
 
-// canonicalCheckoutPath resolves symlinks through the deepest existing part of
-// path, so a missing checkout and its live form compare equal.
-func canonicalCheckoutPath(path string) string {
-	path = filepath.Clean(path)
-	if real, err := filepath.EvalSymlinks(path); err == nil {
-		return real
+// pipelineWorkspaceDetail runs the on-demand observations for one workspace.
+func (s *workspaceOperations) pipelineWorkspaceDetail(ctx context.Context, ws state.PipelineWorkspace) pipelineWorkspaceDetail {
+	out := pipelineWorkspaceDetail{PipelineWorkspace: ws}
+	if ws.SetupOK != nil && !*ws.SetupOK {
+		out.SetupOutput = clipSetupOutput(ws.SetupOutput)
 	}
-	if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
-		return filepath.Join(dir, filepath.Base(path))
+	if ws.Mode != state.PipelineWorkspaceModeNewWorktree || ws.State == state.PipelineWorkspaceRemoved {
+		out.Blocked = removalBlockedReason(ws)
+		return out
 	}
-	return path
+	if _, err := os.Lstat(ws.CheckoutPath); os.IsNotExist(err) {
+		// A missing checkout holds nothing to lose.
+		out.Missing, out.DirtyKnown = true, true
+	} else if isExistingDir(ws.CheckoutPath) {
+		if dirty, err := s.worktreeGit().IsDirty(ctx, ws.CheckoutPath); err == nil {
+			out.Dirty, out.DirtyKnown = dirty, true
+		}
+	}
+	if ae := s.workspaceRemovable(ws); ae != nil {
+		out.Blocked = ae.Message
+	} else {
+		out.Removable = true
+	}
+	return out
 }
 
-func checkoutInUse(n int) *runtime.APIError {
-	return apiError(runtime.CodeConflict, fmt.Sprintf("%d agent(s) are still running in this checkout; stop them first", n))
+func removalBlockedReason(ws state.PipelineWorkspace) string {
+	if ws.State == state.PipelineWorkspaceRemoved {
+		return "this checkout was already removed"
+	}
+	return "this run used an existing checkout; Chuck removes only checkouts it created for a run"
+}
+
+// workspaceRemovable is the removal eligibility rule: a Chuck-created checkout
+// whose run has ended (or was deleted after ending), with no conversation or
+// task start still using it (TS-12.R15).
+func (s *workspaceOperations) workspaceRemovable(ws state.PipelineWorkspace) *runtime.APIError {
+	if ws.Mode != state.PipelineWorkspaceModeNewWorktree || !ws.Owned {
+		return apiError(runtime.CodeValidation, removalBlockedReason(ws))
+	}
+	run, err := s.stateStore.ReadPipelineRun(ws.RunID)
+	switch {
+	case errors.Is(err, state.ErrNotFound):
+		if !ws.RemovalEligible {
+			return apiError(runtime.CodeConflict, "the run's end could not be confirmed")
+		}
+	case err != nil:
+		return apiError(runtime.CodeInternal, "read pipeline run: "+err.Error())
+	case run.State != "completed" && run.State != "stopped":
+		return apiError(runtime.CodeConflict, "the run has not ended; stop or finish it before removing its checkout")
+	default:
+		starting, err := s.stateStore.PipelineRunHasStartingTasks(ws.RunID)
+		if err != nil {
+			return apiError(runtime.CodeInternal, err.Error())
+		}
+		if starting {
+			return apiError(runtime.CodeConflict, "a run task is still starting in this checkout")
+		}
+	}
+	return s.checkCheckoutUsers(ws.CheckoutPath, ws.WorkspaceID)
+}
+
+// removeRunWorkspace is the explicit, consented removal (TS-12.R15). Under the
+// workspace claim it re-checks eligibility, the disclosed dirty state and the
+// checkout's identity, persists `removing` before the Git removal, and commits
+// the `removed` tombstone after it. The branch and its commits are kept.
+func (s *workspaceOperations) removeRunWorkspace(ctx context.Context, workspaceID string, consent removeWorkspaceRequest) (state.PipelineWorkspace, *runtime.APIError) {
+	ws, err := s.stateStore.ReadPipelineWorkspace(workspaceID)
+	if err != nil {
+		return ws, apiError(runtime.CodeInternal, "read pipeline workspace: "+err.Error())
+	}
+	if ws.State == state.PipelineWorkspaceRemoved {
+		return ws, nil
+	}
+	if consent.Revision != ws.Revision {
+		return ws, apiError(runtime.CodeConflict, "the checkout changed since it was reviewed; review it again")
+	}
+	// Reserve before waiting for the workspace claim. A start may hold that
+	// claim during readiness and must cause an immediate removal refusal.
+	done, ae := s.beginCheckoutRemoval(ws.CheckoutPath)
+	if ae != nil {
+		return ws, ae
+	}
+	defer done()
+	_, release, err := s.claimWorktreeRecreate(ctx, runWorkspaceClaimKey(workspaceID))
+	if err != nil {
+		return ws, apiError(runtime.CodeInternal, "wait for pipeline workspace: "+err.Error())
+	}
+	defer release()
+	ws, err = s.stateStore.ReadPipelineWorkspace(workspaceID)
+	if err != nil {
+		return ws, apiError(runtime.CodeInternal, "read pipeline workspace: "+err.Error())
+	}
+	if ws.State == state.PipelineWorkspaceRemoved {
+		return ws, nil
+	}
+	if consent.Revision != ws.Revision {
+		return ws, apiError(runtime.CodeConflict, "the checkout changed since it was reviewed; review it again")
+	}
+	if ae := s.workspaceRemovable(ws); ae != nil {
+		return ws, ae
+	}
+	if !consent.DirtyKnown && !consent.AcknowledgeUnknown {
+		return ws, apiError(runtime.CodeValidation, "uncommitted changes could not be checked; acknowledge that unknown changes may be lost")
+	}
+	present := !s.runCheckoutMissing(ws)
+	if present {
+		if ae := s.verifyRunCheckout(ctx, ws); ae != nil {
+			return ws, ae
+		}
+		// A checkout disclosed as clean is rechecked; one that became dirty or
+		// unreadable needs fresh consent (R7's clean-to-dirty rule).
+		if consent.DirtyKnown && !consent.Dirty {
+			dirty, err := s.worktreeGit().IsDirty(ctx, ws.CheckoutPath)
+			if err != nil {
+				return ws, apiError(runtime.CodeConflict, "uncommitted changes can no longer be checked; review the checkout again")
+			}
+			if dirty {
+				return ws, apiError(runtime.CodeConflict, "the checkout gained uncommitted changes after review; review them and confirm again")
+			}
+		}
+	}
+	prior := ws.State
+	ws, err = s.stateStore.UpdatePipelineWorkspace(ws.WorkspaceID, state.PipelineWorkspaceUpdate{State: state.PipelineWorkspaceRemoving}, prior)
+	if err != nil {
+		return ws, apiError(runtime.CodeConflict, "the checkout changed while removing; review it again")
+	}
+	if present {
+		if err := s.worktreeGit().RemoveWorktree(ctx, ws.RepoPath, ws.CheckoutPath); err != nil {
+			message := "remove checkout: " + err.Error()
+			if reverted, rerr := s.stateStore.UpdatePipelineWorkspace(ws.WorkspaceID, state.PipelineWorkspaceUpdate{State: prior, Error: message}, state.PipelineWorkspaceRemoving); rerr == nil {
+				ws = reverted
+			}
+			s.publishWorkspace(ws)
+			return ws, apiError(runtime.CodeInternal, message)
+		}
+	}
+	ws, err = s.stateStore.UpdatePipelineWorkspace(ws.WorkspaceID, state.PipelineWorkspaceUpdate{State: state.PipelineWorkspaceRemoved}, state.PipelineWorkspaceRemoving)
+	if err != nil {
+		return ws, apiError(runtime.CodeInternal, "record checkout removal: "+err.Error())
+	}
+	s.publishWorkspace(ws)
+	return ws, nil
+}
+
+// reconcileRemovingWorkspaces finishes removals a restart interrupted: a
+// checkout already gone becomes removed; one still present needs fresh
+// validation and consent, so it returns to ready (TS-12.R15).
+func (s *workspaceOperations) reconcileRemovingWorkspaces() {
+	afterID := ""
+	for {
+		items, err := s.stateStore.ListPipelineWorkspacesInStateAfter(state.PipelineWorkspaceRemoving, afterID, pipeline.MaxListPage)
+		if err != nil {
+			s.log.Warn("pipeline workspace: list interrupted removals", "err", err)
+			return
+		}
+		for _, ws := range items {
+			afterID = ws.WorkspaceID
+			next := state.PipelineWorkspaceUpdate{State: state.PipelineWorkspaceRemoved}
+			if !s.runCheckoutMissing(ws) {
+				next = state.PipelineWorkspaceUpdate{State: state.PipelineWorkspaceReady, Error: "removal was interrupted; review the checkout and remove it again"}
+			}
+			if _, err := s.stateStore.UpdatePipelineWorkspace(ws.WorkspaceID, next, state.PipelineWorkspaceRemoving); err != nil {
+				s.log.Warn("pipeline workspace: reconcile removal", "workspace", ws.WorkspaceID, "err", err)
+			}
+		}
+		if len(items) < pipeline.MaxListPage {
+			return
+		}
+	}
+}
+
+// runCheckoutMissing requires absence in the recorded owned namespace.
+// A symlinked parent, replacement file, or unreadable path isn't proof.
+func (s *workspaceOperations) runCheckoutMissing(ws state.PipelineWorkspace) bool {
+	return errors.Is(s.configStore.ValidatePipelineWorktreePath(ws.WorkspaceID, ws.CheckoutPath), os.ErrNotExist)
 }

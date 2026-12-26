@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -555,8 +554,13 @@ func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 	if deleteCheckout {
 		// The checkout goes before the definition: the reverse order would leave an
 		// owned checkout whose project no longer exists, which nothing can reclaim.
-		if _, err := s.deleteOwnedCheckout(r.Context(), id, expectedDirty); err != nil {
+		if _, err := s.workspace.deleteOwnedCheckout(r.Context(), id, expectedDirty); err != nil {
 			s.log.Error("worktree: delete checkout on project delete", "project", id, "err", err)
+			var ae *runtime.APIError
+			if errors.As(err, &ae) {
+				writeAPIError(w, ae)
+				return
+			}
 			writeAPIError(w, apiError(runtime.CodeInternal, "delete checkout: "+err.Error()))
 			return
 		}
@@ -787,7 +791,7 @@ func (s *Server) computeOnboarding(ctx context.Context) onboardingBlock {
 	for projectID, project := range projects {
 		if !project.Archived {
 			activeProjects++
-			if ob.FirstChat && s.firstChatProjectLaunchable(ctx, projectID, project) {
+			if ob.FirstChat && s.workspace.firstChatProjectLaunchable(ctx, projectID, project) {
 				ob.LaunchableProjects = append(ob.LaunchableProjects, projectID)
 			}
 		}
@@ -838,35 +842,7 @@ func (s *Server) defaultProjectUsable(ctx context.Context, cfg config.Config) bo
 	if err != nil || project.Archived {
 		return false
 	}
-	return !(cfg.FirstChatEligible && !cfg.OnboardingComplete) || s.firstChatProjectLaunchable(ctx, cfg.DefaultProject, project)
-}
-
-func (s *Server) firstChatProjectLaunchable(ctx context.Context, projectID string, project config.Project) bool {
-	cwd, err := config.ExpandTilde(project.Cwd)
-	if err != nil || project.Archived {
-		return false
-	}
-	if s.checkoutRemovalInFlight(cwd) {
-		return false
-	}
-	owned, exists, err := s.readOwnedWorktree(projectID)
-	if err != nil {
-		return false
-	}
-	ownsPath := exists && sameCheckoutPath(owned.CheckoutPath, cwd)
-	if !isExistingDir(cwd) {
-		// A lost owned checkout is launchable when the start path would rebuild
-		// it (FS-19.R7); this check is read-only and recreates nothing.
-		if _, err := os.Lstat(cwd); !ownsPath || !os.IsNotExist(err) {
-			return false
-		}
-		leaf, err := s.configStore.WorktreePath(projectID)
-		return err == nil && sameCheckoutPath(leaf, cwd) && s.ownedCheckoutRecreatable(ctx, projectID, owned) == nil
-	}
-	if ownsPath {
-		return s.configStore.ValidateOwnedWorktreePath(projectID, cwd) == nil && s.verifyOwnedCheckoutRepo(ctx, projectID, owned) == nil
-	}
-	return true
+	return !(cfg.FirstChatEligible && !cfg.OnboardingComplete) || s.workspace.firstChatProjectLaunchable(ctx, cfg.DefaultProject, project)
 }
 
 // backfillOnboardingCompletion records onboarding_complete once for a home that

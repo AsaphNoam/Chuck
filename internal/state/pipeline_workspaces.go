@@ -312,11 +312,11 @@ func (s *Store) ListPipelineWorkspaces(project, cursor string, limit int) ([]Pip
 	return out, next, nil
 }
 
-// ListPipelineWorkspacesInState returns at most limit workspaces in one state,
-// oldest first, for bounded restart reconciliation.
-func (s *Store) ListPipelineWorkspacesInState(workspaceState string, limit int) ([]PipelineWorkspace, error) {
-	rows, err := s.db.Query(`SELECT `+pipelineWorkspaceColumns+` FROM pipeline_workspaces WHERE state = ?
-ORDER BY updated_at, workspace_id LIMIT ?`, workspaceState, limit)
+// ListPipelineWorkspacesInStateAfter pages restart reconciliation by immutable
+// ID so a failed update cannot keep later workspaces from being visited.
+func (s *Store) ListPipelineWorkspacesInStateAfter(workspaceState, afterID string, limit int) ([]PipelineWorkspace, error) {
+	rows, err := s.db.Query(`SELECT `+pipelineWorkspaceColumns+` FROM pipeline_workspaces
+WHERE state = ? AND workspace_id > ? ORDER BY workspace_id LIMIT ?`, workspaceState, afterID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("state: list pipeline workspaces: %w", err)
 	}
@@ -337,14 +337,26 @@ type RunningCheckout struct {
 	AgentID     string
 	Cwd         string
 	WorkspaceID string
+	Interface   string
+	PID         int
+	Birth       ProcessProof
 }
 
-// RunningCheckouts returns every running agent's frozen checkout, whatever its
-// binding: the processes a removal must not pull a checkout from under
-// (TS-12.R15). The set is bounded by live processes, not retained history.
+// RunningCheckouts returns the durable owners that a removal must consider.
+// Unpublished processes may have no frozen checkout yet. Read both kinds in
+// one snapshot so a candidate publishing its running row cannot be missed.
 func (s *Store) RunningCheckouts() ([]RunningCheckout, error) {
-	rows, err := s.db.Query(`SELECT r.agent_id, COALESCE(s.cwd, ''), COALESCE(s.workspace_id, '')
-FROM running r LEFT JOIN sessions s ON s.agent_id = r.agent_id ORDER BY r.agent_id`)
+	rows, err := s.db.Query(`SELECT r.agent_id, COALESCE(s.cwd, ''), COALESCE(s.workspace_id, ''),
+  r.interface, r.pid, r.process_birth_us, r.boot_id, r.start_ticks
+FROM running r LEFT JOIN sessions s ON s.agent_id = r.agent_id
+UNION ALL
+SELECT t.agent_id, COALESCE(s.cwd, ''), COALESCE(s.workspace_id, ''),
+  'terminal', t.pid, t.birth_us, t.boot_id, t.start_ticks
+FROM terminal_starts t LEFT JOIN sessions s ON s.agent_id = t.agent_id
+UNION ALL
+SELECT candidate_agent, '', '', 'chat', pid, process_birth_us, boot_id, start_ticks
+FROM antigravity_fork_attempts
+ORDER BY 1`)
 	if err != nil {
 		return nil, fmt.Errorf("state: list running checkouts: %w", err)
 	}
@@ -352,7 +364,7 @@ FROM running r LEFT JOIN sessions s ON s.agent_id = r.agent_id ORDER BY r.agent_
 	out := []RunningCheckout{}
 	for rows.Next() {
 		var c RunningCheckout
-		if err := rows.Scan(&c.AgentID, &c.Cwd, &c.WorkspaceID); err != nil {
+		if err := rows.Scan(&c.AgentID, &c.Cwd, &c.WorkspaceID, &c.Interface, &c.PID, &c.Birth.UnixUS, &c.Birth.BootID, &c.Birth.StartTicks); err != nil {
 			return nil, fmt.Errorf("state: scan running checkout: %w", err)
 		}
 		out = append(out, c)

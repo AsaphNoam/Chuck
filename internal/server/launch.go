@@ -338,7 +338,7 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 	// missing directory from failing deep in the runtime with a fork/exec ENOENT
 	// naming the adapter binary; for a worktree project it also re-materializes a
 	// missing owned checkout before anything starts (FS-19.R7).
-	checkout, ae := s.resolveStartCheckout(ctx, options.AgentID, req.Project, workspaceID, cwd)
+	checkout, ae := s.workspace.resolveStartCheckout(ctx, options.AgentID, req.Project, workspaceID, cwd)
 	if ae != nil {
 		return runtime.LaunchSpec{}, state.Agent{}, ae
 	}

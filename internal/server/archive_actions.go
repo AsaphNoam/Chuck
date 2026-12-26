@@ -222,7 +222,7 @@ func (s *Server) handleArchiveProjectAction(w http.ResponseWriter, r *http.Reque
 		if body.DirtyKnown {
 			expectedDirty = &body.Dirty
 		}
-		deleted, err := s.deleteOwnedCheckout(r.Context(), id, expectedDirty)
+		deleted, err := s.workspace.deleteOwnedCheckout(r.Context(), id, expectedDirty)
 		if err != nil {
 			s.log.Error("worktree: delete checkout on archive", "project", id, "err", err)
 			resp.CheckoutWarning = "the checkout could not be deleted: " + err.Error()
