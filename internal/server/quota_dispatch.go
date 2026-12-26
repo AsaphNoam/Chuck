@@ -17,81 +17,16 @@ func (s *Server) dispatchQuotaContinuations(ctx context.Context) {
 		return
 	}
 	s.startQuotaCleanup(ctx)
-	due, err := s.stateStore.DueQuotaIntentsAfter(time.Now().UTC(), s.quotaDueAfter, s.quotaDueAfterAgent, taskDispatchBatch)
-	if err != nil {
-		s.log.Error("read due quota continuations", "err", err)
-		return
-	}
-	for _, q := range due {
-		select {
-		case s.quotaStartSlots <- struct{}{}:
-		default:
+	s.quotaDue.dispatchDueQuota(ctx, func(ctx context.Context, q state.QuotaIntent, precheck bool) {
+		if precheck && s.postponeToSnapshotReset(q) {
 			return
 		}
-		s.quotaDueAfter, s.quotaDueAfterAgent = *q.DueAt, q.AgentID
-		claimed, ok := s.claimDueQuota(q)
-		if !ok {
-			<-s.quotaStartSlots
-			continue
+		if q.NextAction == state.QuotaActionCheck {
+			s.runQuotaCheck(ctx, q)
+			return
 		}
-		// Only admission from the schedule reads the snapshot; a deferred
-		// retry (busy, store failure) re-claims every dispatch tick and must
-		// not poll the provider (TS-04.R111, FS-09.R83).
-		precheck := q.State == state.QuotaScheduled
-		go func(q state.QuotaIntent) {
-			defer func() { <-s.quotaStartSlots }()
-			if precheck && s.postponeToSnapshotReset(q) {
-				return
-			}
-			if q.NextAction == state.QuotaActionCheck {
-				s.runQuotaCheck(ctx, q)
-				return
-			}
-			s.startQuotaContinuation(ctx, q)
-		}(claimed)
-	}
-	if len(due) < taskDispatchBatch {
-		s.quotaDueAfter, s.quotaDueAfterAgent = time.Time{}, ""
-	}
-}
-
-// Claims follow the indexed due order; provider/resume work uses bounded worker
-// slots after this short admission, as ordinary task dispatch does.
-func (s *Server) claimDueQuota(q state.QuotaIntent) (state.QuotaIntent, bool) {
-	keys, err := s.quotaAdmissionKeys(q)
-	if err != nil {
-		s.log.Error("read quota admission owner", "err", err)
-		if errors.Is(err, state.ErrNotFound) {
-			if err := s.stateStore.HoldDueQuotaWithoutOwner(q); err == nil {
-				_, _ = s.stateMgr.Touch(q.AgentID)
-			} else if !errors.Is(err, state.ErrQuotaConflict) {
-				s.log.Error("hold due quota continuation with unavailable owner", "err", err)
-			}
-		}
-		return state.QuotaIntent{}, false
-	}
-	release, ok := s.claimQuotaActions(keys)
-	if !ok {
-		return state.QuotaIntent{}, false
-	}
-	defer release()
-	s.quotaControlMu.Lock()
-	defer s.quotaControlMu.Unlock()
-	s.configMu.Lock()
-	defer s.configMu.Unlock()
-	cfg, err := s.configStore.ReadConfig()
-	if err != nil || !cfg.AutoContinue {
-		return state.QuotaIntent{}, false
-	}
-	if err := s.stateStore.ClaimQuota(q.AgentID, q.EpisodeID, q.Revision, mintHookToken()); err != nil {
-		return state.QuotaIntent{}, false
-	}
-	fresh, err := s.stateStore.GetQuota(q.AgentID)
-	if err != nil {
-		s.log.Error("read admitted quota continuation", "err", err)
-		return state.QuotaIntent{}, false
-	}
-	return fresh, true
+		s.startQuotaContinuation(ctx, q)
+	})
 }
 
 // deferQuotaPolicyFailure returns an unstarted claim to the due sweep with a
@@ -120,7 +55,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 	if q.NextAction == state.QuotaActionCheck {
 		return // a check never wakes the interrupted conversation
 	}
-	keys, err := s.quotaAdmissionKeys(q)
+	keys, err := s.quotaDue.quotaAdmissionKeys(q)
 	if err != nil {
 		if q.State == state.QuotaClaimed && errors.Is(err, state.ErrNotFound) {
 			s.log.Error("read quota admission owner", "err", err)

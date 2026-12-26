@@ -46,7 +46,7 @@ func TestQuotaCheckDefersAtTaskCapacity(t *testing.T) {
 	}
 	admit := func(q state.QuotaIntent) bool {
 		t.Helper()
-		claimed, ok := s.claimDueQuota(q)
+		claimed, ok := s.quotaDue.claimDueQuota(q)
 		if !ok {
 			t.Fatal("claim due check")
 		}
@@ -90,7 +90,7 @@ func TestQuotaCheckDefersDuringLifecycleAction(t *testing.T) {
 	s, ts, log := activationTestServer(t)
 	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	q := observeUnknownQuota(t, s, id)
-	q, ok := s.claimDueQuota(q)
+	q, ok := s.quotaDue.claimDueQuota(q)
 	if !ok {
 		t.Fatal("claim due check")
 	}

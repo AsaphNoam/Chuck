@@ -30,7 +30,8 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 		{"project a room phase onto its run", "server.startThinkTanks", "server.syncPipelineRoomPhases", "SyncRoomPhase", "roomPhaseAfter"},
 		{"accept a published synthesis after a missed kick", "server.startThinkTanks", "pipeline.AcceptRoomOutputs", "PendingThinkTankStageOutputs", ""},
 		{"release a runtime after a reported or yielded turn", "server.runTaskDispatcher", "server.reconcileTaskCleanup", "DueTaskCleanup", ""},
-		{"continue a due quota intent", "server.runTaskDispatcher", "server.dispatchQuotaContinuations", "DueQuotaIntentsAfter", "quotaDueAfter"},
+		{"visit due quota intents on the task tick", "server.runTaskDispatcher", "server.dispatchQuotaContinuations", "", ""},
+		{"advance the quota admission cursor", "server.dispatchQuotaContinuations", "server.dispatchDueQuota", "DueQuotaIntentsAfter", "quotaDueAfter"},
 		{"start a ready task", "server.runTaskDispatcher", "server.dispatchReadyTasks", "", "taskSweepAfter"},
 		{"recover a missed stage stall", "server.runTaskDispatcher", "server.recoverMissedStageStalls", "", "pipelineRecoveryAfter"},
 	} {

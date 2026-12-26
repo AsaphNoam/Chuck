@@ -389,7 +389,7 @@ func TestQuotaPolicyReadFailureDefersClaim(t *testing.T) {
 				t.Fatal(err)
 			}
 			q, _ = s.stateStore.GetQuota(q.AgentID)
-			claimed, ok := s.claimDueQuota(q)
+			claimed, ok := s.quotaDue.claimDueQuota(q)
 			if !ok {
 				t.Fatal("claim refused")
 			}
@@ -441,7 +441,7 @@ func TestQuotaOwnerReadFailureDefersClaim(t *testing.T) {
 	if err != nil || q.Owner.Kind != "task" {
 		t.Fatalf("seed owner: %+v %v", q, err)
 	}
-	claimed, ok := s.claimDueQuota(q)
+	claimed, ok := s.quotaDue.claimDueQuota(q)
 	if !ok {
 		t.Fatal("claim refused")
 	}
@@ -472,7 +472,7 @@ func TestQuotaOwnerReadFailureDefersClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh, _ = s.stateStore.GetQuota(q.AgentID)
-	if again, ok := s.claimDueQuota(fresh); !ok || again.State != state.QuotaClaimed {
+	if again, ok := s.quotaDue.claimDueQuota(fresh); !ok || again.State != state.QuotaClaimed {
 		t.Fatalf("re-admission = %+v ok=%v; want claimed", again, ok)
 	}
 }

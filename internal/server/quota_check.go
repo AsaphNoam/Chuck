@@ -219,7 +219,7 @@ func (s *Server) resolveQuotaCleanup(agentID, sessionID string) {
 }
 
 func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpec, specErr error) (state.QuotaIntent, bool) {
-	keys, err := s.quotaAdmissionKeys(q)
+	keys, err := s.quotaDue.quotaAdmissionKeys(q)
 	if err != nil {
 		_ = s.stateStore.HoldQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, "owner_unavailable")
 		return state.QuotaIntent{}, false

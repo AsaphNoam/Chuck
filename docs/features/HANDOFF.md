@@ -118,6 +118,15 @@ Follow the selected skill. Archives are not live queues.
   Spec checks passed.
   Review of `ccf18fc9` found R79-JUDGE-STOP-1. Next is `/fix` followed by combined
   Go suites and build on the shared coordinator's pin.
+  The initial R80 checkpoint moves the due cursor, start cap, owner action keys
+  and claim into private quota dispatch. The old path passed the SQLite contention
+  and missing-owner characterization on `1992435c`, alongside running and stopped
+  continuation, superseded wake cleanup and R79 room continuation and refusal.
+  Focused shuffled plain SQLite and FTS5 race checks passed on `8cc9e9e4` plus
+  this checkpoint, including the dispatch inventory, snapshot precheck and notice repair.
+  Spec checks passed. Removing cursor advancement failed the contention test.
+  Next, characterize check and continuation revalidation before moving their
+  settlement policy. Broad checks stay with the shared coordinator.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -387,6 +396,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- [Application services R80 due quota admission](../ready-changes/application-services-and-server-composition.md) —
+  review the checkpoint titled `Extract due quota admission` for TS-01.R63/R76/R80 and
+  TS-10.R40/R43. Check cursor progress past contended rows, missing-owner holds,
+  policy lock ordering, and the distinct scheduled and deferred dispatch paths.
 
 - [Application services R83 typed Steer](../ready-changes/application-services-and-server-composition.md) —
   review the checkpoint titled `Extract typed Steer submission` for TS-01.R83,

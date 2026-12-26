@@ -108,9 +108,7 @@ type Server struct {
 	pipelineRecoveryAfter string
 	parkedTaskAfter       string // task dispatcher cursor
 	roomPhaseAfter        string // room dispatcher cursor
-	quotaStartSlots       chan struct{}
-	quotaDueAfter         time.Time // task dispatcher cursor, advanced for each visited intent
-	quotaDueAfterAgent    string
+	quotaDue              quotaDueDispatch
 	quotaControlMu        sync.Mutex
 	quotaActionMu         sync.Mutex
 	quotaActions          map[string]bool
@@ -388,7 +386,6 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		activationCh:              activationCh,
 		activationSlots:           make(chan struct{}, messaging.ActivationBatch),
 		taskStartSlots:            make(chan struct{}, taskDispatchBatch),
-		quotaStartSlots:           make(chan struct{}, taskDispatchBatch),
 		thinkTankKick:             make(chan struct{}, 1),
 		thinkTankSlots:            make(chan struct{}, thinkTankProgressBatch),
 		thinkTankRooms:            map[string]struct{}{},
@@ -414,6 +411,22 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		primerSummarizer:          defaultPrimerSummarizer,
 		worktreeLocks:             map[string]*worktreeLock{},
 		repoBackedCache:           map[string]repoBackedEntry{},
+	}
+	s.quotaDue = quotaDueDispatch{
+		store:        stateStore,
+		log:          log,
+		touch:        func(agentID string) { _, _ = stateMgr.Touch(agentID) },
+		claimActions: s.claimQuotaActions,
+		slots:        make(chan struct{}, state.MaxQuotaDueBatch),
+		lockAutomaticPolicy: func() (bool, func()) {
+			s.quotaControlMu.Lock()
+			s.configMu.Lock()
+			cfg, err := cfgStore.ReadConfig()
+			return err == nil && cfg.AutoContinue, func() {
+				s.configMu.Unlock()
+				s.quotaControlMu.Unlock()
+			}
+		},
 	}
 	s.roomTurns = newRoomTurnService(stateStore, log, msg.ToolNames(),
 		func(activity state.ThinkTankActivity) {

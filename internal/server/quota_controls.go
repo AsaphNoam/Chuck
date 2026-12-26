@@ -114,31 +114,6 @@ func quotaOwnerKeys(owner state.QuotaOwner) []string {
 	return keys
 }
 
-func (s *Server) quotaAdmissionKeys(q state.QuotaIntent) ([]string, error) {
-	keys := append(quotaAgentKeys([]string{q.AgentID}), quotaOwnerKeys(q.Owner)...)
-	// A pipeline Stop also owns its borrowed tasks and room-backed stage.
-	// Include that durable parent even before it has a cancellable snapshot.
-	if q.Owner.Kind == "task" {
-		lineage, err := s.stateStore.ReadTaskLineage(q.Owner.TaskID)
-		if err != nil && !errors.Is(err, state.ErrNotFound) {
-			return nil, err
-		}
-		if lineage.PipelineRunID != "" {
-			keys = append(keys, "pipeline:"+lineage.PipelineRunID)
-		}
-	}
-	if q.Owner.Kind == "room" {
-		detail, err := s.stateStore.ReadThinkTank(q.Owner.RoomID)
-		if err != nil {
-			return nil, err
-		}
-		if detail.Room.PipelineRunID != "" {
-			keys = append(keys, "pipeline:"+detail.Room.PipelineRunID)
-		}
-	}
-	return keys, nil
-}
-
 func (s *Server) quotaControlHandler(capture quotaControlCapture, next http.Handler, ownerScope ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		key := "agent:" + r.PathValue("id")

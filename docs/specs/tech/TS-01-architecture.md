@@ -1405,6 +1405,15 @@ After committed admission, a refused start without a turn ending must take the e
 hold path. Only corroborated continuation progress or successful completion authorizes its
 notice. A check, available quota or successful synchronous return cannot establish delivery.
 
+The first checkpoint keeps due ordering, the cursor, the shared worker cap and the
+durable claim in a private quota operation. Advance past each visited intent,
+including contended and unavailable owners. Resolve the owner and its action keys
+before taking the nonblocking action claim, then read policy and commit the exact
+claim under the existing policy and configuration locks. Server invokes the pass
+after starting quota cleanup and supplies post-claim execution. Only a scheduled
+intent offers a fresh snapshot precheck. Check and continuation keep their own
+execution gates, including the room owner's admission.
+
 **R81 (planned) — Share task controls without sharing authority.** Extend TS-10.R1–R6,
 R15, R17–R20, R26–R29, R38, R54–R60 and R63–R65. REST and agent tools call one operation per
 Cancel, Retry and Re-arm. Retain stage restrictions and creator or managed-work scoping,
