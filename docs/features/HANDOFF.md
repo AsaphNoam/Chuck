@@ -246,9 +246,14 @@ Follow the selected skill. Archives are not live queues.
   cleanup. A SQLite test without Server verifies that a missed park notification
   reaches a transitive dependent and wakes its yielded watcher once. Removing
   recursive propagation in a disposable overlay failed that test. Spec checks passed.
-  Review of `8dcdb44b` found R81-PARK-1 below. Repair it before grouping ready admission,
-  startup retry state and guarded runtime cleanup around this operation.
-  The coordinator owns the combined Go suites and build.
+  Independent check `tk_bca978ee7ae11f4c` closed R81-PARK-1 from review `8dcdb44b`
+  on repair `88b99af9` (FS-16.R8/R23/R33, TS-01.R81, TS-10.R29/R49, INV §§5/15/17/18/23).
+  The repair re-evaluates the durable prerequisite and checks the current watch and source
+  in the wake write. Both assertions failed against the parent: the old park blocked a child
+  created after Retry and woke a waiter registered at the retried revision. Focused plain
+  SQLite and shuffled FTS5 race checks passed. The shared coordinator `a_30fa7a` owns
+  combined Go verification and the build on `5aa5052d`. The next checkpoint groups ready
+  admission, startup retry state and guarded runtime cleanup around dispatch progression.
   The initial R82 checkpoint moves guarded formulation publication and cleanup settlement
   into a private operation. The pre-extraction SQLite characterization passed for a current
   attempt, an active lifecycle claim, a replaced origin, cancellation, deadline and resolution.
@@ -1582,31 +1587,6 @@ interval before admitting formulations. The SQLite write-lock regression failed
 before repair with the original claim still running. Focused plain SQLite and
 two shuffled FTS5 race runs passed, including exact-allocation restart cleanup.
 Spec checks passed. The shared coordinator owns the full Go suites and build.
-
-### Application services R81 dispatch progression (`8dcdb44b`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-**Must fix — R81-PARK-1.** In `internal/server/task_progression.go`,
-`publishUnsuccessfulStart` publishes the park before `propagateTaskFailure` acts
-on the old snapshot. Retry can commit in between. `MarkSourceUnsatisfiable`
-and `NotifyTaskWaiters` then use only the source ID. The old park can block
-new work until manual Re-arm and resume an agent with no watched change.
-This ordering predates extraction (FS-16.R8/R23/R33, TS-01.R81, TS-10.R29/R49,
-INV §§5/15/18/23).
-
-Twelve focused shuffled FTS5 race checks passed. A separate SQLite race-build
-probe failed both assertions on this pin. In the third failed start's publish
-callback, Retry the launch task, create a success-dependent child and register
-a wait at the retried revision. Return and complete yield. The child became
-`dependency_failed` instead of `armed` and the waiter became `ready` instead of
-`waiting`. Fence propagation and wake writes against superseded source and
-watch versions atomically. Keep valid transitive failure and missed-hint recovery.
-
-Repair implemented. Dependency propagation uses the same durable source evaluation as the
-parked-source sweep. The wake write checks the current watch and actionable source together.
-The Retry-in-publication regression failed both assertions before the repair. Focused plain
-SQLite and shuffled FTS5 race checks passed across server, state and messaging. The unit stays
-open pending an independent medium-band check of the stale notification, transitive recovery
-and the regression. The shared coordinator owns the combined Go suites and build.
 
 ### Installed Antigravity restore test (`06726ad5`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
