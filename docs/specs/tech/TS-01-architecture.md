@@ -1427,6 +1427,13 @@ transcript writers and publishes state changes. After acknowledgement, repair
 uses only the original episode and attempt with its matching generation, turn
 and notice key. A replacement remains with its own dispatcher or turn.
 
+For a refused start after durable admission, Server passes the exact admitted
+generation and turn to continuation settlement after any room compensation.
+Settlement holds only the matching claimed episode and attempt at its current
+revision. Preserve the start path's reason and resume cleanup. Restart retains
+the recorded hold and cannot readmit that work. Startup continues to order
+claim recovery and notice repair explicitly under R76.
+
 **R81 (planned) — Share task controls without sharing authority.** Extend TS-10.R1–R6,
 R15, R17–R20, R26–R29, R38, R54–R60 and R63–R65. REST and agent tools call one operation per
 Cancel, Retry and Re-arm. Retain stage restrictions and creator or managed-work scoping,

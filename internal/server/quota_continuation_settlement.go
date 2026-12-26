@@ -28,6 +28,23 @@ type quotaContinuationSettlement struct {
 // receipt repair from racing the event-sink append.
 var quotaNoticeAppendMu sync.Mutex
 
+// holdRefusedStart settles admission when StartActivation did not hand off a
+// turn and no terminal callback will do so. Admission advanced the revision.
+func (c *quotaContinuationSettlement) holdRefusedStart(q state.QuotaIntent, generation, turn, reason string) error {
+	current, err := c.store.GetQuota(q.AgentID)
+	if errors.Is(err, state.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if current.EpisodeID != q.EpisodeID || current.AttemptToken != q.AttemptToken ||
+		!quotaNoticeClaimMatches(current, generation, turn) {
+		return nil
+	}
+	return c.store.HoldQuota(current.AgentID, current.EpisodeID, current.Revision, current.AttemptToken, reason)
+}
+
 func (c *quotaContinuationSettlement) confirmProgress(ev runtime.Event) error {
 	if !qualifyingQuotaProgress(ev) || c.store == nil {
 		return nil

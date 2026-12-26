@@ -97,7 +97,14 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		return
 	}
 	defer func() { _, _ = s.stateMgr.Touch(q.AgentID) }()
+	var reservationGeneration, admittedTurn string
 	hold := func(reason string) {
+		if admittedTurn != "" {
+			if err := s.quotaContinuation.holdRefusedStart(q, reservationGeneration, admittedTurn, reason); err != nil {
+				s.log.Error("hold refused quota continuation", "agent", q.AgentID, "err", err)
+			}
+			return
+		}
 		fresh, err := s.stateStore.GetQuota(q.AgentID)
 		if err == nil && fresh.EpisodeID == q.EpisodeID && fresh.AttemptToken == q.AttemptToken {
 			if err := s.stateStore.HoldQuota(q.AgentID, q.EpisodeID, fresh.Revision, q.AttemptToken, reason); err != nil {
@@ -127,8 +134,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		s.deferQuotaBusy(q)
 		return
 	}
-	started, passSettled, admitted := false, false, false
-	var reservationGeneration string
+	started, passSettled := false, false
 	defer func() {
 		if !started && reservationGeneration != "" {
 			unlockPolicy()
@@ -165,7 +171,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			if err := s.stateStore.AdmitQuotaTurn(q, reservationGeneration, turn); err != nil {
 				return err
 			}
-			admitted = true
+			admittedTurn = turn
 			if s.afterQuotaAdmission != nil {
 				s.afterQuotaAdmission(q.AgentID)
 			}
@@ -184,7 +190,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 				if err != nil {
 					return err
 				}
-				begun, admitted = &a, true
+				begun, admittedTurn = &a, turn
 				if s.afterQuotaAdmission != nil {
 					s.afterQuotaAdmission(q.AgentID)
 				}
@@ -320,7 +326,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		return
 	}
 	if !started && !passSettled {
-		if admitted {
+		if admittedTurn != "" {
 			// The provider boundary committed but the runtime refused the turn
 			// before any frame: the claim's revision moved on, so deferral can
 			// no longer win, and no turn end will settle it (INV §18).

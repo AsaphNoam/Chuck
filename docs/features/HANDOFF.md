@@ -185,7 +185,14 @@ Follow the selected skill. Archives are not live queues.
   and FTS5 race checks passed, including live progress, append and index repair,
   interrupted input, refusal, room continuation and task restart. The operator
   coordinates both full Go suites and the build on the next combined pin.
-  R80 continues with the remaining post-admission and restart decisions.
+  The R80 post-admission refusal checkpoint moves the hold into continuation
+  settlement and fences it by the admitted generation and turn. The SQLite
+  restart test preserves the hold and caught a mutation that accepted stale
+  execution evidence. Focused plain SQLite and FTS5 race checks passed for
+  refusal, room compensation, task restart, notice repair and startup order.
+  Spec checks passed. The operator owns both full Go suites and the build
+  on the next combined pin. Remaining R80 work includes moving startup
+  orchestration with the composition inventory and terminal evidence settlement.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -575,6 +582,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **Application services R80 post-admission refusal** — commit
+  `Fence quota start refusal by admitted execution` (TS-01.R75/R80,
+  TS-10.R43–R44, INV §§5/17/18/23). Review the exact admitted tuple,
+  room compensation, and preservation of the hold across restart.
 
 R80 continuation settlement moved to Review findings for `/fix`.
 
