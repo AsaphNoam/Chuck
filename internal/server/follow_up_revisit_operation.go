@@ -95,7 +95,7 @@ func (op *followUpRevisitOperation) advance(ctx context.Context, r state.FollowU
 				return r, err
 			}
 		case state.RevisitSending:
-			if err := op.reconcileSourcePrompt(r); err != nil {
+			if err := op.reconcileSourcePrompt(r, false); err != nil {
 				return r, err
 			}
 		default:
@@ -164,7 +164,8 @@ func (op *followUpRevisitOperation) sendSourcePrompt(ctx context.Context, r stat
 // when the call took no effect. It is found by the identity of the chat that
 // accepted it, including after assignment handoff moved it to another agent,
 // and classified by the same rule as every other recovered chat input.
-func (op *followUpRevisitOperation) reconcileSourcePrompt(r state.FollowUpRevisit) error {
+// Explicit discard settles an unconfirmed outcome in the same transition.
+func (op *followUpRevisitOperation) reconcileSourcePrompt(r state.FollowUpRevisit, discard bool) error {
 	id := revisitPromptID(r.CollectionID, r.RequestID)
 	in, err := op.store.AcceptedAttachmentReceipt(r.TargetAgentID, id)
 	next, delivery, effect := state.RevisitPrepared, "", ""
@@ -180,6 +181,9 @@ func (op *followUpRevisitOperation) reconcileSourcePrompt(r state.FollowUpRevisi
 			next, effect = state.RevisitUncertain, id
 		}
 	}
+	if discard && next != state.RevisitDelivered {
+		next, effect = state.RevisitDiscarded, ""
+	}
 	_, err = op.store.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, next, delivery, effect, "", state.RevisitSending)
 	return err
 }
@@ -192,9 +196,25 @@ func (op *followUpRevisitOperation) discard(collectionID, requestID string) (sta
 		return state.FollowUpRevisit{}, fmt.Errorf("%w: this revisit is being sent", state.ErrFollowUpInvalid)
 	}
 	defer op.release(key)
-	if _, err := op.store.AdvanceFollowUpRevisit(collectionID, requestID, state.RevisitDiscarded, "", "", "",
-		state.RevisitPrepared, state.RevisitLaunching, state.RevisitLaunched, state.RevisitUncertain); err != nil {
-		return state.FollowUpRevisit{}, err
+	r, err := op.store.FollowUpRevisit(collectionID, requestID)
+	if err != nil {
+		return r, err
 	}
-	return op.store.FollowUpRevisit(collectionID, requestID)
+	switch r.State {
+	case state.RevisitDelivered, state.RevisitDiscarded:
+		return r, nil
+	case state.RevisitSending:
+		err = op.reconcileSourcePrompt(r, true)
+	default:
+		_, err = op.store.AdvanceFollowUpRevisit(collectionID, requestID, state.RevisitDiscarded, "", "", "",
+			state.RevisitPrepared, state.RevisitLaunching, state.RevisitLaunched, state.RevisitUncertain)
+	}
+	if err != nil {
+		return r, err
+	}
+	r, err = op.store.FollowUpRevisit(collectionID, requestID)
+	if err == nil && r.State != state.RevisitDelivered && r.State != state.RevisitDiscarded {
+		err = fmt.Errorf("follow-ups: discard left revisit unsettled in state %q", r.State)
+	}
+	return r, err
 }

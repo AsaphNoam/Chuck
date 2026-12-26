@@ -1,5 +1,5 @@
 import React from "react";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
@@ -484,6 +484,22 @@ describe("Revisit", () => {
     fireEvent.click(screen.getByRole("button", { name: "Discard revisit" }));
     await waitFor(() => expect(discarded).toEqual(["rv-unsure"]));
     expect(await screen.findByRole("button", { name: "Send" })).toBeInTheDocument();
+    expect(revisits).toHaveLength(0);
+  });
+
+  it("shows a confirmed delivery recovered by discarding a stranded revisit", async () => {
+    useAgentStore.setState({ agents: { a1: agent("a1", "Alpha") } });
+    const sending = receipt({ request_id: "rv-stranded", state: "sending", target_kind: "source", target_agent_id: "a1" });
+    const delivered = { ...sending, state: "delivered" as const, delivery: "sent", effect_id: "accepted-prompt" };
+    unsettled = [sending];
+    server.use(http.delete("*/api/follow-ups/revisits/rv-stranded", () => {
+      unsettled = [];
+      return HttpResponse.json(delivered);
+    }));
+    const onClose = vi.fn();
+    wrap(<FollowUpRevisitDialog project="proj" items={[item({})]} onClose={onClose} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Discard revisit" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith(true, delivered));
     expect(revisits).toHaveLength(0);
   });
 

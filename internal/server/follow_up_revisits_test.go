@@ -404,6 +404,81 @@ func TestFollowUpRevisitSourceDeliversOnce(t *testing.T) {
 	}
 }
 
+// R82-DISCARD-1 (TS-16.R11): DELETE settles a stranded send from durable
+// input evidence. Its success releases overlap and never dispatches a prompt.
+func TestFollowUpRevisitDiscardSettlesStrandedSource(t *testing.T) {
+	srv, h, agentID, before := followUpServer(t, nil)
+	for _, tc := range []struct {
+		name, inputDelivery, state, delivery string
+	}{
+		{"submitted", "submitted", state.RevisitDelivered, "sent"},
+		{"missing", "", state.RevisitDiscarded, ""},
+		{"uncertain", "unknown", state.RevisitDiscarded, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			item := agentItem(t, srv, agentID, tc.name)
+			items := []state.FollowUp{item}
+			r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest(tc.name, items, "source", "")))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if moved, err := srv.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitSending, "", "", "", state.RevisitPrepared); err != nil || !moved {
+				t.Fatalf("stage stranded send = %v (%v)", moved, err)
+			}
+			promptID := revisitPromptID(r.CollectionID, r.RequestID)
+			if tc.inputDelivery != "" {
+				if err := srv.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{
+					AgentID: agentID, RequestID: promptID, MessageJSON: "{}", Action: "prompt",
+				}); err != nil {
+					t.Fatal(err)
+				}
+				if err := srv.stateStore.SetAttachmentDelivery(agentID, promptID, tc.inputDelivery); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path := "/api/follow-ups/revisits/" + r.RequestID + "?collection=" + r.CollectionID
+			if _, err := srv.stateStore.DB().Exec(`CREATE TRIGGER fail_revisit_discard BEFORE UPDATE ON follow_up_revisits
+				WHEN OLD.state = 'sending' BEGIN SELECT RAISE(ABORT, 'discard write failed'); END`); err != nil {
+				t.Fatal(err)
+			}
+			code, body := sendJSON(t, h, http.MethodDelete, path, nil)
+			if _, err := srv.stateStore.DB().Exec(`DROP TRIGGER fail_revisit_discard`); err != nil {
+				t.Fatal(err)
+			}
+			if code != http.StatusInternalServerError {
+				t.Errorf("discard with failed write = %d %s", code, body)
+			}
+			wantEffect := ""
+			if tc.state == state.RevisitDelivered {
+				wantEffect = promptID
+			}
+			for range 2 {
+				code, body := sendJSON(t, h, http.MethodDelete, path, nil)
+				var got state.FollowUpRevisit
+				if err := json.Unmarshal(body, &got); err != nil || code != http.StatusOK ||
+					got.State != tc.state || got.Delivery != tc.delivery || got.EffectID != wantEffect || got.TargetAgentID != agentID {
+					t.Fatalf("discard = %d %s (%v)", code, body, err)
+				}
+			}
+			next, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest(tc.name+"-next", items, "source", "")))
+			if err != nil || next.RequestID != tc.name+"-next" {
+				t.Fatalf("admit fresh overlapping command = %+v (%v)", next, err)
+			}
+			input, err := srv.stateStore.AcceptedAttachmentReceipt(agentID, promptID)
+			if tc.inputDelivery == "" {
+				if !errors.Is(err, state.ErrNotFound) {
+					t.Fatalf("discard admitted a prompt: %+v (%v)", input, err)
+				}
+			} else if err != nil || input.Delivery != tc.inputDelivery {
+				t.Fatalf("discard changed accepted input: %+v (%v)", input, err)
+			}
+			if got := promptCount(t, os.Getenv("FAKEACP_PROMPT_LOG")); got != *before {
+				t.Fatalf("discard dispatched %d provider prompts", got-*before)
+			}
+		})
+	}
+}
+
 func TestFollowUpRevisitWakesStoppedSourceAndRefusesArchivedSource(t *testing.T) {
 	srv, h, agentID, _ := followUpServer(t, nil)
 	f := agentItem(t, srv, agentID, "stopped-source")

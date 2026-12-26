@@ -167,8 +167,13 @@ export function FollowUpRevisitDialog({ project, items: selection, onClose }: {
     setSending(true);
     setError("");
     try {
-      await discardFollowUpRevisit(receipt.collection_id, receipt.request_id);
-      resetSubmission();
+      const settled = await discardFollowUpRevisit(receipt.collection_id, receipt.request_id);
+      if (settled.state === "delivered") {
+        acknowledge();
+        onClose(true, settled);
+      } else {
+        resetSubmission();
+      }
     } catch (err) {
       setError((err as Error).message);
     } finally {

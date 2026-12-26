@@ -205,9 +205,14 @@ uncertain launch never authorizes launching a second agent. Preserve the launche
 before delivery; retry never launches another recipient. Keep uncertain
 external effects explicit and reconcile them before replay.
 A source delivery whose outcome was lost is reconciled from the chat-input receipt the recipient accepted.
-This includes input that assignment handoff later moved to another agent. The ordinary chat-input recovery rule classifies it, and a retry
-never admits the prompt again. Cancelling launch preserves selection
-and instructions. Delivery and later recipient replies never change follow-up status or prose.
+This includes input that assignment handoff later moved to another agent. The ordinary chat-input
+recovery rule classifies it, and a retry never admits an accepted prompt again. Discard refuses
+while the command is active. For a stranded source send, it checks the same input receipt under
+the command claim without dispatching. Confirmed acceptance settles as delivered with the
+original effect ID and is shown as delivery in the composer. An unconfirmed command settles as
+discarded. Either terminal outcome frees overlapping selections. Read or settlement failures
+surface to the caller. Cancelling launch preserves selection and instructions. Delivery and later
+recipient replies never change follow-up status or prose.
 
 ## 6. Verification
 
@@ -216,8 +221,10 @@ same-key/different-payload conflict, concurrent revision edits, delayed generati
 resolve/reopen, interrupted attempts and manual/agent create without a provider. Verify project
 delete/recreate with the same slug, missing incarnation tokens, unauthorized ID/source access and
 ambiguous legacy binding. Exercise mixed-origin same-project revisit, failed delivery after launch,
-lost acknowledgements and uncertain self delivery with exactly one known effect. Desktop rendered
-journeys must cover zero-file/zero-count capture, menu cancellation and keyboard focus, held
+lost acknowledgements and uncertain self delivery with exactly one known effect. Verify discard
+of stranded source sends with and without accepted input, live-send exclusion, and settlement
+write failure. Desktop rendered journeys must cover zero-file/zero-count capture, menu
+cancellation and keyboard focus, held
 generation/reload, cross-view count agreement, retained archived-source fallback, launch cancellation
 and retry, and no task form. Trace these checks to FS-23.A1–A4 and the applicable invariant classes.
 

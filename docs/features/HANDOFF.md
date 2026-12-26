@@ -1578,6 +1578,16 @@ Preserve confirmed delivery and its effect ID, allow deliberate discard when
 unconfirmed, and surface read or write failures. Verify both cases release
 overlap without another prompt and live sends still exclude discard.
 
+Repair pending independent check. DELETE reconciles durable chat input under
+the command claim and returns a terminal receipt without dispatch. The composer
+reports recovered delivery. The HTTP and composer regressions failed before
+repair. The shuffled Revisit group passed with plain SQLite and twice with
+FTS5 race, including live-send exclusion and assignment-handoff recovery.
+All 33 focused Follow-ups UI tests passed. The independent reviewer should
+check the real DELETE boundary, retained input across handoff and the regression
+oracles. The shared coordinator owns full Go verification and build. Full UI
+verification and embed are owed on the coordinated pin.
+
 ### Application services R81 startup recovery (`d91d496e`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 **Must fix — R81-INTERRUPT-1.** In `internal/server/task_start_recovery.go`,
