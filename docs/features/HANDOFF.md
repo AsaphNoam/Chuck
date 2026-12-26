@@ -192,6 +192,16 @@ Follow the selected skill. Archives are not live queues.
   Stop. The combined-pin Go suites and build remain with the coordinator.
   Independent review of `18ed3bc1` reproduced two request-ID collisions.
   See R83-NOW-ID-1 in Review findings for the submission repair.
+  R81 Cancel (`3cc92e37`) shares the task-start-locked commit and post-commit
+  cleanup, evaluation, publication and reread for REST and MCP. The operator
+  route keeps its stage guard. Agent ownership is checked under the start lock.
+  REST cleanup uses the request context and MCP cleanup has an independent context.
+  The contention characterization passed before extraction. The focused plain
+  SQLite and FTS5 race checks and `make check-specs` passed on `cf15c397` plus
+  the three R81 files. Moving agent authorization ahead of the lock failed the
+  contention test in that disposable snapshot.
+  Retry and Re-arm are the next R81 checkpoints. Dispatch and its recovery,
+  failure, waiter and cleanup cycle still move together after the controls.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -416,6 +426,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- [Application services R81 Cancel](../ready-changes/application-services-and-server-composition.md)
+  (`3cc92e37`, TS-01.R81, TS-10.R19/R20/R26). Review authority under start
+  contention, stage refusals, cleanup context and post-commit ordering.
+  The combined full Go suites and build remain with the coordinator.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
