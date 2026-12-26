@@ -677,8 +677,8 @@ func TestFollowUpRevisitReplaysSettledReceiptAfterLaterChanges(t *testing.T) {
 // sends to either agent again.
 func TestFollowUpRevisitReconcilesInputMovedByAssignmentHandoff(t *testing.T) {
 	srv, h, agentID, before := followUpServer(t, nil)
-	for i := 0; i < cap(srv.taskStartSlots); i++ {
-		srv.taskStartSlots <- struct{}{}
+	for i := 0; i < cap(srv.taskAdmission.slots); i++ {
+		srv.taskAdmission.slots <- struct{}{}
 	}
 	f := agentItem(t, srv, agentID, "handoff")
 	r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-handoff", []state.FollowUp{f}, "source", "")))

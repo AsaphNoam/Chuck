@@ -372,7 +372,7 @@ func TestQueuedDispatchPassAdmitsNothingAfterShutdownBegins(t *testing.T) {
 		t.Fatalf("new task = %s, want ready", task.State)
 	}
 	// Stand in for shutdown holding the sweep while the pass queues behind it.
-	srv.taskSweepMu.Lock()
+	srv.taskAdmission.mu.Lock()
 	passed := make(chan struct{})
 	go func() {
 		defer close(passed)
@@ -380,7 +380,7 @@ func TestQueuedDispatchPassAdmitsNothingAfterShutdownBegins(t *testing.T) {
 	}()
 	time.Sleep(100 * time.Millisecond)
 	srv.cancelLifetime()
-	srv.taskSweepMu.Unlock()
+	srv.taskAdmission.mu.Unlock()
 	<-passed
 	got, err := srv.stateStore.ReadTask(task.TaskID)
 	if err != nil || got.State != state.TaskReady || got.Revision != task.Revision {
@@ -401,15 +401,15 @@ func TestShutdownWaitsForTheDispatchPassInProgress(t *testing.T) {
 	go func() { stopped <- srv.Start(ctx) }()
 	<-published
 
-	srv.taskSweepMu.Lock()
+	srv.taskAdmission.mu.Lock()
 	cancel()
 	select {
 	case <-srv.lifetime.Done():
-		srv.taskSweepMu.Unlock()
+		srv.taskAdmission.mu.Unlock()
 		t.Fatal("shutdown began while a pass was admitting")
 	case <-time.After(200 * time.Millisecond):
 	}
-	srv.taskSweepMu.Unlock()
+	srv.taskAdmission.mu.Unlock()
 	select {
 	case err := <-stopped:
 		if err != nil {

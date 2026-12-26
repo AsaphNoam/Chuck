@@ -432,7 +432,7 @@ func TestTaskAdmissionUsesPublishedBudget(t *testing.T) {
 				srv.beforeTaskAdmission = func() { save(4) }
 			}
 			srv.dispatchReadyTasks(context.Background())
-			srv.taskStarts.Wait()
+			srv.taskAdmission.workers.Wait()
 			srv.beforeTaskAdmission = nil
 			task, err := srv.stateStore.ReadTask(fifth.TaskID)
 			if err != nil || task.State != state.TaskReady || task.Revision != fifth.Revision {
@@ -446,7 +446,7 @@ func TestTaskAdmissionUsesPublishedBudget(t *testing.T) {
 			}
 			save(5)
 			srv.dispatchReadyTasks(context.Background())
-			srv.taskStarts.Wait()
+			srv.taskAdmission.workers.Wait()
 			waitTaskState(t, srv, fifth.TaskID, state.TaskRunning)
 		})
 	}

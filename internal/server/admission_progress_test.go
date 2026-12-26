@@ -18,7 +18,7 @@ func TestBorrowedPageCannotPassOlderTaskForSameAgent(t *testing.T) {
 		newAgentTask(t, s, id, fmt.Sprintf("later %d", i))
 	}
 	s.dispatchReadyTasks(context.Background())
-	waitFor(t, func() bool { return len(s.taskStartSlots) == 0 })
+	waitFor(t, func() bool { return len(s.taskAdmission.slots) == 0 })
 	release()
 	waitStatus(t, s, id, "idle")
 	waitFor(t, func() bool {
@@ -54,7 +54,7 @@ func TestBusyBorrowedPageDoesNotHideIdleTask(t *testing.T) {
 	ninth := newAgentTask(t, s, idle, "idle")
 	for range 3 {
 		s.dispatchReadyTasks(ctx)
-		waitFor(t, func() bool { return len(s.taskStartSlots) == 0 })
+		waitFor(t, func() bool { return len(s.taskAdmission.slots) == 0 })
 	}
 	waitTaskState(t, s, ninth.TaskID, state.TaskRunning)
 	for _, task := range page {

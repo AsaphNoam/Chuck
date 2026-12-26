@@ -67,98 +67,22 @@ func (s *Server) dispatchCommittedTasks() {
 	s.dispatchReadyTasks(s.lifetime)
 }
 
-// beginShutdown ends the server's lifetime between dispatch passes. A pass
-// already admitting finishes its bounded batch first, and a queued one then sees
-// the ended lifetime, so no start is reserved after shutdown begins and charged
-// an attempt at the next startup (TS-10.R17, FS-16.R25, INV §5).
+// beginShutdown ends the server lifetime between admission batches.
 func (s *Server) beginShutdown() {
-	s.taskSweepMu.Lock()
-	defer s.taskSweepMu.Unlock()
-	s.cancelLifetime()
+	s.taskAdmission.stop(s.cancelLifetime)
 }
 
-// dispatchReadyTasks admits ready work in the order it became ready, up to the
-// budget. Admission is serial and the effect is not: the admitting statement is
-// one fast write whose order is the promise (FS-16.R7), while a launch takes
-// seconds and must not hold the pass behind it. ctx must outlive those launches.
 func (s *Server) dispatchReadyTasks(ctx context.Context) {
 	if s.recovering.Load() || s.registry == nil {
 		return
 	}
-	s.taskSweepMu.Lock()
-	defer s.taskSweepMu.Unlock()
-	// Checked under the lock beginShutdown takes, so it holds for the whole pass.
-	if ctx.Err() != nil {
-		return
-	}
-	capacityBlocked := s.taskSweepCapacityBlocked
-	if capacityBlocked {
-		free, err := s.stateStore.TaskRuntimeCapacityFree(s.taskConcurrencyBudget())
-		if err != nil {
-			s.log.Debug("task dispatch read runtime capacity failed", "err", err)
-			return
-		}
-		if free {
-			// Older work was passed over while capacity was full. Start there
-			// when a runtime slot opens instead of admitting from the tail.
-			s.taskSweepAfter = state.ReadyTaskCursor{}
-			s.taskSweepCapacityBlocked = false
-			capacityBlocked = false
-		}
-	}
-	ready, err := s.stateStore.ReadyTasksAfter(taskDispatchBatch, s.taskSweepAfter)
-	if err != nil {
-		s.log.Debug("task dispatch list ready failed", "err", err)
-		return
-	}
-	// An admission is provisional. Even a whole page of admitted starts
-	// can defer back to ready while one borrowed chat is busy.
-	for i, task := range ready {
-		plan, ok := s.planTaskStart(task)
-		if !ok || (capacityBlocked && plan.Claim != state.ClaimBorrowed) {
-			continue
-		}
-		// Take the worker slot before admitting, so a full worker pool leaves the
-		// task untouched and still ready rather than starting-with-nobody-working.
-		select {
-		case s.taskStartSlots <- struct{}{}:
-		default:
-			if i > 0 {
-				s.taskSweepAfter = ready[i-1].ReadyCursor()
-			}
-			s.taskSweepCapacityBlocked = capacityBlocked
-			return
-		}
-		if s.beforeTaskAdmission != nil {
-			s.beforeTaskAdmission()
-		}
-		admitted, ok, full, err := s.admitReadyTask(task.TaskID, plan)
-		capacityBlocked = capacityBlocked || full
-		if err != nil {
-			s.log.Debug("task admission failed", "task", task.TaskID, "err", err)
-		}
-		if err != nil || !ok {
-			// Not admitted: no capacity, another task holds this agent, or the row
-			// is no longer ready. None of those spends an attempt (FS-16.R25).
-			<-s.taskStartSlots
-			continue
-		}
-		s.publishTaskUpdate(admitted)
-		s.taskStarts.Go(func() {
-			defer func() { <-s.taskStartSlots }()
-			s.startAdmittedTask(ctx, admitted)
-		})
-	}
-	if len(ready) < taskDispatchBatch {
-		s.taskSweepAfter = state.ReadyTaskCursor{}
-		s.taskSweepCapacityBlocked = false
-	} else {
-		s.taskSweepAfter = ready[len(ready)-1].ReadyCursor()
-		s.taskSweepCapacityBlocked = capacityBlocked
-	}
+	s.taskAdmission.dispatchReady(ctx)
 }
 
 func (s *Server) admitReadyTask(taskID string, plan state.TaskReservation) (state.Task, bool, bool, error) {
+	if s.beforeTaskAdmission != nil {
+		s.beforeTaskAdmission()
+	}
 	if plan.Claim == state.ClaimBorrowed {
 		return s.stateStore.AdmitReadyTask(taskID, plan, 0)
 	}

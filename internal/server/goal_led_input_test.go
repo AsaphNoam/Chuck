@@ -457,8 +457,8 @@ func TestMovedInputReplayDoesNotSendAnotherProviderTurn(t *testing.T) {
 	oldID := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	newID := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	// Keep the queued assignment out of unrelated automatic admission.
-	for i := 0; i < cap(srv.taskStartSlots); i++ {
-		srv.taskStartSlots <- struct{}{}
+	for i := 0; i < cap(srv.taskAdmission.slots); i++ {
+		srv.taskAdmission.slots <- struct{}{}
 	}
 	task := createPipelineSnapshotTask(t, srv, "pr_replay", "tk_replay", inputSnapshot)
 	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state='waiting', assigned_agent_id=? WHERE task_id=?`, oldID, task.TaskID); err != nil {
@@ -554,8 +554,8 @@ func TestMovedInputCannotReplayOverSuccessorsSendNow(t *testing.T) {
 	waitPrompts(t, promptLog, 1)
 	waitTurnReleased(t, srv, successor)
 
-	for i := 0; i < cap(srv.taskStartSlots); i++ {
-		srv.taskStartSlots <- struct{}{}
+	for i := 0; i < cap(srv.taskAdmission.slots); i++ {
+		srv.taskAdmission.slots <- struct{}{}
 	}
 	task := createPipelineSnapshotTask(t, srv, "pr_successor_collision", "tk_successor_collision", inputSnapshot)
 	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state='waiting', assigned_agent_id=? WHERE task_id=?`, source, task.TaskID); err != nil {

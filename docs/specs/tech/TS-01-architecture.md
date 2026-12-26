@@ -1451,6 +1451,12 @@ watch and yield decision. A watched change cannot resume the assignment before y
 releases capacity. A borrowed execution and a task-owned launch or resume retain distinct
 cleanup. Keep time and schedule work on R76.
 
+The private ready admission operation owns the bounded scan, capacity cursor and worker
+slots. Server supplies reservation planning, the charged reservation ordered against
+settings publication, post-commit publication and the guarded start effect. Shutdown
+serializes lifetime cancellation with the admission batch and drains its workers before
+returning ownership of the state store.
+
 **R82 (planned) — Keep follow-up publication guarded through commit.** Extend TS-16.R1–R11.
 The scoped service owns capture, generation scheduling, origin selection, bounded sidecar work,
 retry, result application and Revisit. Keep provider execution isolated under TS-15. Retain

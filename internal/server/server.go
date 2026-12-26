@@ -95,12 +95,7 @@ type Server struct {
 	activationCh      chan string
 	// activationSlots bounds mail activations in flight across sweeps (TS-01.R20).
 	activationSlots chan struct{}
-	// taskStartSlots bounds task starts in flight across dispatch passes. The
-	// budget bounds runtimes; this bounds workers (TS-10.R3, R17).
-	taskStartSlots chan struct{}
-	// taskStarts keeps the state store owned until admitted workers settle.
-	// Registration is serialized with beginShutdown by taskSweepMu.
-	taskStarts sync.WaitGroup
+	taskAdmission   taskAdmission
 	// ownerStallNudgeOff lets fixtures whose fake owners never report keep a
 	// stage open; production always continues stalled owners (TS-09.R70).
 	ownerStallNudgeOff bool
@@ -133,13 +128,10 @@ type Server struct {
 	taskStartLocks map[string]*taskStartLock
 	// Recovery can wake waiters and request immediate dispatch before
 	// the periodic dispatcher starts. Leave those rows ready until publication.
-	recovering               atomic.Bool
-	taskSweepMu              sync.Mutex
-	taskSweepAfter           state.ReadyTaskCursor
-	taskSweepCapacityBlocked bool
-	mailSweepMu              sync.Mutex
-	mailSweepAfter           state.Activation
-	taskStartRecovery        taskStartRecovery
+	recovering        atomic.Bool
+	mailSweepMu       sync.Mutex
+	mailSweepAfter    state.Activation
+	taskStartRecovery taskStartRecovery
 
 	hookMu             sync.Mutex
 	hookTokens         map[string]string // agent_id -> per-launch hook token (Phase 2 persists these)
@@ -359,7 +351,6 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		sourceMgr:                 sourceMgr,
 		activationCh:              activationCh,
 		activationSlots:           make(chan struct{}, messaging.ActivationBatch),
-		taskStartSlots:            make(chan struct{}, taskDispatchBatch),
 		thinkTankKick:             make(chan struct{}, 1),
 		thinkTankSlots:            make(chan struct{}, thinkTankProgressBatch),
 		thinkTankRooms:            map[string]struct{}{},
@@ -502,6 +493,16 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 	// gets no runtime, bus, or lifecycle handle, so no context operation can
 	// start a model turn (TS-01.R22, FS-15.R10).
 	msg.SetContextService(contextref.New(stateStore, cfgStore.Home()))
+	s.taskAdmission = taskAdmission{
+		store:   stateStore,
+		log:     log,
+		budget:  s.taskConcurrencyBudget,
+		plan:    s.planTaskStart,
+		admit:   s.admitReadyTask,
+		publish: s.publishTaskUpdate,
+		start:   s.startAdmittedTask,
+		slots:   make(chan struct{}, taskDispatchBatch),
+	}
 	s.taskProgress = taskProgression{
 		store:              stateStore,
 		log:                log,
@@ -780,7 +781,7 @@ func (s *Server) Start(ctx context.Context) error {
 	sweepCtx, stopSweep := s.lifetime, s.beginShutdown
 	// Even if graceful agent or HTTP shutdown times out, do not return the
 	// store to its caller while an admitted worker can still roll back a start.
-	defer s.taskStarts.Wait()
+	defer s.taskAdmission.workers.Wait()
 	defer stopSweep()
 	defer context.AfterFunc(ctx, stopSweep)()
 	if err := s.recoverAndPublish(sweepCtx); err != nil {

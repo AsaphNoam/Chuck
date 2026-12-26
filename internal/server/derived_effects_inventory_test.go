@@ -33,7 +33,8 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 		{"visit due quota intents on the task tick", "server.runTaskDispatcher", "server.dispatchQuotaContinuations", "", ""},
 		{"advance the quota admission cursor", "server.dispatchQuotaContinuations", "server.dispatchDueQuota", "DueQuotaIntentsAfter", "quotaDueAfter"},
 		{"repair quota continuation receipts", "server.runTaskDispatcher", "server.repair", "PendingQuotaNotices", "repairAfter"},
-		{"start a ready task", "server.runTaskDispatcher", "server.dispatchReadyTasks", "", "taskSweepAfter"},
+		{"visit ready tasks on the task tick", "server.runTaskDispatcher", "server.dispatchReadyTasks", "", ""},
+		{"start a ready task", "server.dispatchReadyTasks", "server.dispatchReady", "ReadyTasksAfter", "after"},
 		{"recover a missed stage stall", "server.runTaskDispatcher", "server.recoverMissedStageStalls", "", "pipelineRecoveryAfter"},
 	} {
 		t.Run(tc.effect, func(t *testing.T) {
