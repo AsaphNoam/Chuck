@@ -2,7 +2,9 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
 
@@ -32,6 +34,21 @@ type roomProgression struct {
 	wakeCandidate  func(string) (bool, *runtime.APIError)
 	resume         func(context.Context, string, func() error) *runtime.APIError
 	activate       func(context.Context, string, roomTurnAdmission) (bool, error)
+	cancelTurn     func(ctx context.Context, agentID, generation, turnID string) (bool, error)
+	stopOwned      func(ctx context.Context, agentID, generation string) error
+}
+
+// progress requests another dispatch pass after recording a launch.
+func (p roomProgression) progress(ctx context.Context, d state.ThinkTankDetail) bool {
+	r := d.Room
+	if r.Phase == state.ThinkTankPhaseSetup && r.Hold == "" && r.Control == state.ThinkTankRunning {
+		return p.launchSetup(ctx, d)
+	}
+	if r.Phase == state.ThinkTankPhaseEnded && r.JudgeStatus == state.ThinkTankJudgeReady {
+		return p.launchJudge(ctx, d)
+	}
+	p.progressTurns(ctx, d)
+	return false
 }
 
 func (p roomProgression) progressTurns(ctx context.Context, d state.ThinkTankDetail) {
@@ -269,6 +286,81 @@ func (p roomProgression) launchSetup(ctx context.Context, d state.ThinkTankDetai
 		launched = true
 	}
 	return launched
+}
+
+// launchJudge commits the fresh judge's reservation before ordinary launch.
+func (p roomProgression) launchJudge(ctx context.Context, d state.ThinkTankDetail) bool {
+	room := d.Room
+	var req launchRequest
+	if err := json.Unmarshal([]byte(room.JudgeConfig), &req); err != nil {
+		p.log.Debug("think tank judge config", "room", room.RoomID, "err", err)
+		return false
+	}
+	agentID, err := p.store.NewAgentID()
+	if err != nil {
+		p.log.Debug("reserve think tank judge id", "err", err)
+		return false
+	}
+	generation := mintHookToken()
+	reserved, err := p.store.ReserveThinkTankJudge(room.RoomID, agentID, req.Name, req.Project, generation)
+	if err != nil {
+		p.log.Debug("reserve think tank judge", "room", room.RoomID, "err", err)
+		return false
+	}
+	p.publish(reserved)
+	name, launchErr := "", ""
+	if placement, err := p.placement(room); err != nil {
+		launchErr = "the pipeline run workspace could not be read: " + err.Error()
+	} else {
+		name, launchErr = p.launchReserved(ctx, agentID, room.JudgeConfig, placement, generation)
+	}
+	updated, err := p.store.MarkThinkTankJudgeLaunched(room.RoomID, name, launchErr, generation)
+	if err != nil {
+		p.log.Debug("mark think tank judge", "room", room.RoomID, "err", err)
+		return false
+	}
+	p.publish(updated)
+	return true
+}
+
+// stopPipelineRoom closes the room before canceling its captured turns and
+// settling marked launches through generation-scoped teardown.
+func (p roomProgression) stopPipelineRoom(ctx context.Context, roomID string) error {
+	prior, err := p.store.ReadThinkTank(roomID)
+	if err != nil {
+		return err
+	}
+	d, err := p.store.ClosePipelineThinkTank(roomID)
+	if err != nil {
+		return err
+	}
+	if d.Room.Revision != prior.Room.Revision {
+		p.publish(d)
+	}
+	for _, a := range d.Running {
+		if a.TurnID == "" {
+			continue
+		}
+		if _, err := p.cancelTurn(ctx, a.AgentID, a.Generation, a.TurnID); err != nil && !errors.Is(err, runtime.ErrNoHandle) {
+			return fmt.Errorf("cancel pipeline room turn: %w", err)
+		}
+	}
+	for _, member := range d.Members {
+		if !member.StopTeardown || member.LaunchGeneration == "" {
+			continue
+		}
+		if member.SetupState == state.ThinkTankSetupLaunching ||
+			(member.Role == state.ThinkTankRoleJudge && d.Room.JudgeStatus == state.ThinkTankJudgeLaunching) {
+			continue
+		}
+		if err := p.stopOwned(ctx, member.AgentID, member.LaunchGeneration); err != nil {
+			return fmt.Errorf("stop pipeline room agent %s: %w", member.AgentID, err)
+		}
+		if err := p.store.ClearThinkTankStopTeardown(roomID, member.AgentID, member.LaunchGeneration); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // roomPlacement identifies the group and optional checkout for a fresh room

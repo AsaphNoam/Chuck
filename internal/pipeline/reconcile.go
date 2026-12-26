@@ -100,7 +100,7 @@ func (m *Manager) roomSettled(runID string) (bool, error) {
 		return false, nil
 	}
 	for _, member := range room.Members {
-		if member.SetupState == state.ThinkTankSetupLaunching {
+		if member.SetupState == state.ThinkTankSetupLaunching || member.StopTeardown {
 			return false, nil
 		}
 	}

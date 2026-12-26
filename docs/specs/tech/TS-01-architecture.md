@@ -1385,9 +1385,12 @@ Private room progression also owns bounded opening starts, opportunity selection
 and attempt admission. Server supplies lifecycle claims, ordinary resume and guarded activation.
 Admission uses the execution's generation and actual turn ID and opens capture before prompt
 start. It compensates a committed attempt on start refusal. A changed room can leave the
-resumed agent idle. Pipeline Stop closes the room durably before targeting matching turns and
-marked owned launches. Preserve late-launch cleanup, private successors and pending teardown
-on failure. Keep progression local if the trial needs registry internals or teardown authority.
+resumed agent idle. Private room progression reserves and publishes the fresh judge before
+ordinary launch, then records and publishes its outcome. It also closes pipeline rooms durably
+before targeting matching turns and marked owned launches. Server supplies exact-turn cancellation
+and guarded owned-generation stop. Pipeline reconciliation waits for marked teardown even when
+the launch outcome lands after the cleanup pass reads the room. Keep progression local while
+server owns the execution and teardown authority.
 
 **R80 (planned) — Keep quota policy with its episode.** Extend TS-10.R39–R47 and R62.
 Consume normalized provider evidence, applicable snapshots and check outcomes. Keep provider

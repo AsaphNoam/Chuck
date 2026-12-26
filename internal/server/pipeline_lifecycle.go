@@ -9,7 +9,6 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/pipeline"
-	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -113,41 +112,7 @@ func (s *Server) RoomLaunchConfig(_ context.Context, execution pipeline.StageExe
 // own running turns through the guarded generation/turn seam, so a newer
 // private turn is never killed (TS-09.R54, FS-21.R42).
 func (s *Server) StopRoom(ctx context.Context, roomID string) error {
-	prior, err := s.stateStore.ReadThinkTank(roomID)
-	if err != nil {
-		return err
-	}
-	d, err := s.stateStore.ClosePipelineThinkTank(roomID)
-	if err != nil {
-		return err
-	}
-	if d.Room.Revision != prior.Room.Revision {
-		s.publishThinkTankUpdate(d)
-	}
-	for _, a := range d.Running {
-		if a.TurnID == "" {
-			continue
-		}
-		if _, err := s.registry.CancelGuarded(ctx, a.AgentID, a.Generation, a.TurnID); err != nil && !errors.Is(err, runtime.ErrNoHandle) {
-			return fmt.Errorf("cancel pipeline room turn: %w", err)
-		}
-	}
-	for _, member := range d.Members {
-		if !member.StopTeardown || member.LaunchGeneration == "" {
-			continue
-		}
-		if member.SetupState == state.ThinkTankSetupLaunching ||
-			(member.Role == state.ThinkTankRoleJudge && d.Room.JudgeStatus == state.ThinkTankJudgeLaunching) {
-			continue
-		}
-		if err := s.stopRoomOwnedGeneration(ctx, member.AgentID, member.LaunchGeneration); err != nil {
-			return fmt.Errorf("stop pipeline room agent %s: %w", member.AgentID, err)
-		}
-		if err := s.stateStore.ClearThinkTankStopTeardown(roomID, member.AgentID, member.LaunchGeneration); err != nil {
-			return err
-		}
-	}
-	return nil
+	return s.roomProgression.stopPipelineRoom(ctx, roomID)
 }
 
 // A room may finish launching after Stop. The lifecycle claim serializes this

@@ -435,7 +435,9 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		resume: func(ctx context.Context, agentID string, after func() error) *runtime.APIError {
 			return s.resumeSessionWithHooks(ctx, agentID, resumeOverride{}, nil, after)
 		},
-		activate: s.activateThinkTankTurn,
+		activate:   s.activateThinkTankTurn,
+		cancelTurn: s.registry.CancelGuarded,
+		stopOwned:  s.stopRoomOwnedGeneration,
 	}
 	s.newRemoteNode = func() (remote.Node, error) {
 		return remote.NewTSNetNode(filepath.Join(cfgStore.Home(), "remote", "tailscale"), remoteHostname, log)

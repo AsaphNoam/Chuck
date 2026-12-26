@@ -680,6 +680,24 @@ func TestRoomStopRetainsFailedLaunchGenerationForCleanup(t *testing.T) {
 			if err := manager.store.DB().QueryRow(`SELECT launch_generation, stop_teardown FROM think_tank_members WHERE room_id = ? AND agent_id = ?`, room.RoomID, agent).Scan(&generation, &teardown); err != nil || generation != "claimed_gen" || !teardown {
 				t.Fatalf("failed %s lost stop obligation: gen=%q teardown=%v err=%v", kind, generation, teardown, err)
 			}
+			// The cleanup effect can have read the room while launch was still
+			// pending, leaving the marker when the manager checks convergence.
+			if err := manager.Reconcile(context.Background(), run.RunID); err != nil {
+				t.Fatal(err)
+			}
+			pending := readRun(t, manager, run.RunID)
+			if pending.State != "stopping" || pending.PendingAction != "cleanup_run" {
+				t.Fatalf("marked %s launch left run %s with action %q", kind, pending.State, pending.PendingAction)
+			}
+			if err := manager.store.ClearThinkTankStopTeardown(room.RoomID, agent, generation); err != nil {
+				t.Fatal(err)
+			}
+			if err := manager.Reconcile(context.Background(), run.RunID); err != nil {
+				t.Fatal(err)
+			}
+			if stopped := readRun(t, manager, run.RunID); stopped.State != "stopped" {
+				t.Fatalf("run after %s teardown = %s", kind, stopped.State)
+			}
 		})
 	}
 }

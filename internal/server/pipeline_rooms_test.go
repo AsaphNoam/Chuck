@@ -195,9 +195,27 @@ func TestPipelineStopRoomPreservesPrivateTurnOnSameGeneration(t *testing.T) {
 	if _, err := srv.stateStore.DB().Exec(`UPDATE think_tank_members SET stop_teardown = 1 WHERE room_id = ? AND agent_id = ?`, room, agent); err != nil {
 		t.Fatal(err)
 	}
+	assertTeardown := func(want bool) {
+		t.Helper()
+		var marked bool
+		err := srv.stateStore.DB().QueryRow(`SELECT stop_teardown FROM think_tank_members WHERE room_id = ? AND agent_id = ?`, room, agent).Scan(&marked)
+		if err != nil || marked != want {
+			t.Fatalf("teardown marker = %v, want %v, err=%v", marked, want, err)
+		}
+	}
+	if !srv.claimLifecycle(agent) {
+		t.Fatal("could not claim lifecycle for the blocked teardown")
+	}
+	stopErr := srv.StopRoom(context.Background(), room)
+	srv.releaseLifecycle(agent)
+	if stopErr == nil {
+		t.Fatal("teardown reported success while the lifecycle was claimed")
+	}
+	assertTeardown(true)
 	if err := srv.StopRoom(context.Background(), room); err != nil {
 		t.Fatal(err)
 	}
+	assertTeardown(false)
 	if _, err := srv.stateStore.ReadRunning(agent); err != nil {
 		t.Fatalf("private same-generation turn stopped: %v", err)
 	}

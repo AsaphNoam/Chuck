@@ -107,7 +107,14 @@ Follow the selected skill. Archives are not live queues.
   on `1e766b79` (TS-01.R62–R63/R79, TS-14.R2/R6/R20/R23, FS-21.R32,
   INV §§4/5/15/17/18). Both regressions failed with the prior progression file.
   Committed refusals settle before resume releases the claim. Pre-admission holds
-  check opportunity and pipeline ownership atomically. Next is judge and teardown proof.
+  check opportunity and pipeline ownership atomically. The R79 judge and teardown checkpoint
+  moves judge reservation, launch outcome, and pipeline room closure into private room
+  progression. Server supplies the guarded cancellation and owned-generation stop. Pipeline
+  reconciliation retains `cleanup_run` until marked launches are settled. Before the fix the
+  regression reached `stopped` with the teardown marker still set for both judge and participant.
+  Focused shuffled plain SQLite and FTS5 race tests passed in server, pipeline and state.
+  Spec checks passed.
+  The next action is independent review and combined Go suites and build on the shared pin.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -365,6 +372,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **Application services R79 judge and teardown** — checkpoint after `a44f3b23`.
+  Review judge reservation/publication order, exact cancellation and guarded teardown,
+  and the late-launch Stop fence (TS-01.R79, TS-09.R54, TS-14.R13/R20–R22, FS-21.R42,
+  INV §§4/5/15/17/18/23). The shared coordinator owns the full Go variants and build.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native

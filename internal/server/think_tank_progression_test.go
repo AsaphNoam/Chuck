@@ -72,6 +72,71 @@ func TestRoomSetupRecordsReservationAndRefusalInOrder(t *testing.T) {
 	}
 }
 
+func TestRoomJudgePublishesReservationAndRefusalInOrder(t *testing.T) {
+	store, err := state.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	const settings = `{"name":"Judge","project":"alpha"}`
+	room, err := store.CreateThinkTank(state.ThinkTankCreate{
+		CommandID: "room-judge", Title: "Proposal", Goal: "Choose", OriginProject: "alpha",
+		JudgeConfig: settings,
+		Members: []state.ThinkTankMember{
+			{AgentID: "a_first", Project: "alpha", Cap: 1},
+			{AgentID: "a_second", Project: "alpha", Cap: 1},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var published []string
+	var launches int
+	const refusal = "judge launch refused"
+	progression := roomProgression{
+		store: store, log: slog.New(slog.DiscardHandler),
+		publish: func(update state.ThinkTankDetail) {
+			detail, err := store.ReadThinkTank(room.Room.RoomID)
+			if err != nil || detail.Room.Revision != update.Room.Revision || detail.Room.JudgeStatus != update.Room.JudgeStatus {
+				t.Fatalf("judge publication differs from committed state: published=%s stored=%s err=%v",
+					update.Room.JudgeStatus, detail.Room.JudgeStatus, err)
+			}
+			published = append(published, update.Room.JudgeStatus)
+		},
+		launchReserved: func(_ context.Context, agentID, config string, placement roomPlacement, generation string) (string, string) {
+			launches++
+			detail, err := store.ReadThinkTank(room.Room.RoomID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			judge := detail.Members[len(detail.Members)-1]
+			if len(published) != 1 || published[0] != state.ThinkTankJudgeLaunching ||
+				detail.Room.JudgeAgentID != agentID || judge.AgentID != agentID || judge.Role != state.ThinkTankRoleJudge ||
+				judge.AgentName != "Judge" || judge.Project != "alpha" || generation == "" || judge.LaunchGeneration != generation ||
+				config != settings || placement != (roomPlacement{Group: "Proposal"}) {
+				t.Fatalf("launch lacks matching published reservation: judge=%+v published=%v", judge, published)
+			}
+			return "", refusal
+		},
+	}
+	if progression.progress(t.Context(), room) || launches != 0 {
+		t.Fatal("judge launched before discussion ended")
+	}
+	ended, err := store.EndThinkTank(room.Room.RoomID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	published = nil // Observe publication from the final step.
+	if !progression.progress(t.Context(), ended) || progression.progress(t.Context(), ended) {
+		t.Fatal("judge outcome did not kick or a stale snapshot launched again")
+	}
+	detail, err := store.ReadThinkTank(room.Room.RoomID)
+	if err != nil || launches != 1 || len(published) != 2 || published[1] != state.ThinkTankJudgeFailed ||
+		detail.Room.JudgeError != refusal || detail.Room.Phase != state.ThinkTankPhaseEnded || len(detail.Attempts) != 0 {
+		t.Fatalf("judge refusal: launches=%d published=%v room=%+v err=%v", launches, published, detail.Room, err)
+	}
+}
+
 // TS-14.R3/R6: an activation that refuses after admission must leave the
 // exact attempt failed and publish the hold before releasing the start lease.
 func TestRoomProgressionCompensatesRefusedActivationUnderClaim(t *testing.T) {

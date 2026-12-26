@@ -159,18 +159,9 @@ func (s *Server) progressThinkTank(ctx context.Context, roomID string) {
 		}
 		return
 	}
-	r := d.Room
-	if r.Phase == state.ThinkTankPhaseSetup && r.Hold == "" && r.Control == state.ThinkTankRunning {
-		if s.roomProgression.launchSetup(ctx, d) {
-			s.kickThinkTanks()
-		}
-		return
+	if s.roomProgression.progress(ctx, d) {
+		s.kickThinkTanks()
 	}
-	if r.Phase == state.ThinkTankPhaseEnded && r.JudgeStatus == state.ThinkTankJudgeReady {
-		s.launchThinkTankJudge(ctx, d)
-		return
-	}
-	s.roomProgression.progressTurns(ctx, d)
 }
 
 // activateThinkTankTurn supplies the concrete execution identity from within
@@ -228,41 +219,6 @@ func (s *Server) launchReservedThinkTankAgent(ctx context.Context, agentID, conf
 		return "", ae.Message
 	}
 	return resp.Agent.Name, ""
-}
-
-// launchThinkTankJudge launches the configured fresh judge after discussion
-// ends. Its identity is reserved durably before the launch effect (R13).
-func (s *Server) launchThinkTankJudge(ctx context.Context, d state.ThinkTankDetail) {
-	var req launchRequest
-	if err := json.Unmarshal([]byte(d.Room.JudgeConfig), &req); err != nil {
-		s.log.Debug("think tank judge config", "room", d.Room.RoomID, "err", err)
-		return
-	}
-	agentID, err := s.stateStore.NewAgentID()
-	if err != nil {
-		s.log.Debug("reserve think tank judge id", "err", err)
-		return
-	}
-	generation := mintHookToken()
-	reserved, err := s.stateStore.ReserveThinkTankJudge(d.Room.RoomID, agentID, req.Name, req.Project, generation)
-	if err != nil {
-		s.log.Debug("reserve think tank judge", "room", d.Room.RoomID, "err", err)
-		return
-	}
-	s.publishThinkTankUpdate(reserved)
-	name, launchErr := "", ""
-	if placement, err := s.roomProgression.placement(d.Room); err != nil {
-		launchErr = "the pipeline run workspace could not be read: " + err.Error()
-	} else {
-		name, launchErr = s.launchReservedThinkTankAgent(ctx, agentID, d.Room.JudgeConfig, placement, generation)
-	}
-	updated, err := s.stateStore.MarkThinkTankJudgeLaunched(d.Room.RoomID, name, launchErr, generation)
-	if err != nil {
-		s.log.Debug("mark think tank judge", "room", d.Room.RoomID, "err", err)
-		return
-	}
-	s.publishThinkTankUpdate(updated)
-	s.kickThinkTanks()
 }
 
 // finishThinkTankTurn settles synchronously before the runtime can release a
