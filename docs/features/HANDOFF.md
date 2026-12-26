@@ -281,8 +281,8 @@ Follow the selected skill. Archives are not live queues.
   restart settlement, park propagation and waiter wake. A SQLite test without
   Server caught an obsolete retry reaping a replacement attempt when the
   attempt-ID guard was removed in a disposable overlay. Spec checks passed.
-  Independent review of `d91d496e` found R81-INTERRUPT-1. See Review findings
-  for the startup interruption repair and verification owed by `/fix`.
+  Independent check `tk_47a38c07483b58f2` closed R81-INTERRUPT-1 after nine
+  focused tests passed. The watcher regression failed on `c47afff0`.
   Ready admission and guarded runtime cleanup are the remaining checkpoints.
   The operator coordinates combined Go suites and the build.
   The initial R82 checkpoint moves guarded formulation publication and cleanup settlement
@@ -1572,60 +1572,17 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### Application services R82 Revisit receipt (`940751cd`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Application services R81 startup recovery (`d91d496e`) — closed
 
-**Must fix — R82-DISCARD-1.** After a crash or failed settlement write leaves a
-source command in `sending`, `followUpRevisitOperation.discard` in
-`internal/server/follow_up_revisit_operation.go` claims the idle command but
-excludes `sending` from its update and ignores the missed transition. DELETE
-returns 200. The dialog clears the submission, then refresh brings it back.
-Overlapping selections remain blocked. Retry can send an unaccepted prompt
-that the operator chose to abandon (FS-23.R5, TS-01.R75/R82, TS-16.R10–R11,
-INV §§5/15/18/19).
-
-A disposable SQLite overlay extended the settlement-write regression to discard
-before retry. With a submitted input and again with no retained input, discard
-returned `sending` and admission under a fresh ID returned the old command.
-The existing Revisit group passed shuffled plain SQLite and twice under FTS5 race.
-
-`/fix` should reconcile a stranded send under the same claim without dispatch.
-Preserve confirmed delivery and its effect ID, allow deliberate discard when
-unconfirmed, and surface read or write failures. Verify both cases release
-overlap without another prompt and live sends still exclude discard.
-
-Repair pending independent check. DELETE reconciles durable chat input under
-the command claim and returns a terminal receipt without dispatch. The composer
-reports recovered delivery. The HTTP and composer regressions failed before
-repair. The shuffled Revisit group passed with plain SQLite and twice with
-FTS5 race, including live-send exclusion and assignment-handoff recovery.
-All 33 focused Follow-ups UI tests passed. The independent reviewer should
-check the real DELETE boundary, retained input across handoff and the regression
-oracles. The shared coordinator owns full Go verification and build. Full UI
-verification and embed are owed on the coordinated pin.
-
-### Application services R81 startup recovery (`d91d496e`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-**Must fix — R81-INTERRUPT-1.** In `internal/server/task_start_recovery.go`,
-`settle` treats every borrowed interruption as complete. The shared
-`interruptTask` in `internal/server/task_dispatcher.go` only logs a failed
-write. Inventory both callers together. A borrowed start and a non-quota-held
-running assignment can each retain their exclusive claim without a live owner,
-an actionable interruption for waiters or an automatic retry in this process
-(FS-16.R4/R17/R33, TS-01.R75/R81, TS-10.R15/R29, INV §§7/15/18/23).
-
-A disposable SQLite probe on `940751cd` and the parent of `d91d496e` admitted
-a borrowed task, confirming it for the running case. A BEFORE UPDATE OF state
-trigger raised ABORT for `NEW.state='interrupted'`. Startup returned success.
-After dropping the trigger, three rounds of start recovery, wait reconciliation
-and ready dispatch left each original state and claim intact. Both controls
-without the trigger reached interrupted. Focused shuffled server tests passed
-in plain SQLite and FTS5 race mode, including replacement, contention, rotation,
-restart, park propagation and waiter wake.
-
-`/fix` should retain failed interruptions for bounded recovery, rechecking the
-original assignment, quota holds and current state before acting. Verify a
-watcher wakes after settlement, a replacement stays untouched and no borrowed
-runtime is stopped. Distinguish a failed write from a failed post-commit read.
+R81-INTERRUPT-1 closed after independent check `tk_47a38c07483b58f2`
+(FS-16.R4/R17/R33, TS-01.R75/R81, TS-10.R15/R29, INV §§5/7/15/16/17/18/23).
+The bounded startup pass retains failed interruptions for borrowed starts
+and running assignments. It checks assignment identity and running quota
+holds before releasing claims. Watchers wake after commit even when the
+detail read fails. Both startup states reproduced stranded claims before
+the repair. The independent watcher regression failed on `c47afff0`.
+Nine independent focused tests passed, alongside shuffled plain SQLite,
+FTS5 race, spec and whitespace checks. Combined verification is in progress.
 
 ### Installed Antigravity restore test (`06726ad5`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

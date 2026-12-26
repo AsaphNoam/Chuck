@@ -507,7 +507,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		log:                      log,
 		tryLockStart:             s.tryLockTaskStart,
 		reap:                     s.StopStage,
-		interrupt:                s.interruptTask,
+		publishInterruption:      s.publishRestartInterruption,
 		publishUnsuccessfulStart: s.taskProgress.publishUnsuccessfulStart,
 	}
 	// An accepted task result releases the arms waiting on it. The registration is

@@ -730,7 +730,10 @@ Each names the verification that demonstrates it.
   turns a `running` task into `interrupted`, and completes a stop and release its reporting turn never
   finished; deleting a task parks only dependents whose arm was still waiting, while
   leaving its agent, transcript, canonical reference, and direct grants intact; and an archived target
-  parks rather than retries: UI tests plus restart and deletion integration tests.
+  parks rather than retries. When a restart interruption write fails, a later dispatcher pass
+  interrupts the original assignment and wakes its watchers. A replacement or quota-held assignment
+  stays intact, and a borrowed runtime is left running. Verify with UI, restart and deletion tests,
+  including SQLite interruption write and post-commit detail read failures.
 - **A9** (R7, R21) — Fifteen tasks becoming ready with the budget set to four produce
   fifteen ready tasks and four running runtimes; each finish admits exactly one more in the order they
   became ready; a borrowed-runtime task starts regardless of the budget; lowering the budget below the

@@ -55,6 +55,7 @@ func (s *Server) runTaskDispatcher(ctx context.Context) {
 }
 
 func (s *Server) recoverStartingTasks(ctx context.Context) {
+	// The startup queue also retains failed interruptions of running tasks.
 	s.taskStartRecovery.retry(ctx)
 }
 
@@ -776,19 +777,6 @@ func (s *Server) recoverTasks(ctx context.Context) error {
 		if task.TargetKind == state.TargetThinkTank {
 			continue
 		}
-		if task.State == state.TaskRunning {
-			quotaHeld, err := s.stateStore.QuotaHoldsTask(task)
-			if err != nil {
-				return err
-			}
-			if quotaHeld {
-				continue
-			}
-			// Its agent is an unowned orphan now, which the ordinary reconciliation
-			// sweep reaps. Nothing is resumed on a guess and no outcome is invented.
-			s.interruptTask(task, "the server restarted while this task was running")
-			continue
-		}
 		s.taskStartRecovery.recover(ctx, task)
 	}
 	// Arms may have been satisfied by a result committed just before the crash.
@@ -825,14 +813,14 @@ func (s *Server) finishInterruptedRelease(ctx context.Context, task state.Task) 
 	s.finishTaskCleanup(ctx, task)
 }
 
-func (s *Server) interruptTask(task state.Task, reason string) {
-	if interrupted, ok, err := s.stateStore.InterruptPipelineOwner(task.TaskID, "", reason, "restart_interrupted"); err != nil {
-		s.log.Warn("interrupt task failed", "task", task.TaskID, "err", err)
-	} else if ok {
+func (s *Server) publishRestartInterruption(taskID string) {
+	if interrupted, err := s.stateStore.ReadTask(taskID); err != nil {
+		s.log.Warn("read committed restart interruption", "task", taskID, "err", err)
+	} else if interrupted.State == state.TaskInterrupted {
 		s.publishTaskUpdate(interrupted)
-		s.taskProgress.notifyTaskWaiters(interrupted.TaskID)
-		s.recoverStageTask(interrupted.TaskID, "restart_interrupted", false)
 	}
+	s.taskProgress.notifyTaskWaiters(taskID)
+	s.recoverStageTask(taskID, "restart_interrupted", false)
 }
 
 // interruptTaskOnExit is the runtime-exit half of FS-16.R16: an assignee that

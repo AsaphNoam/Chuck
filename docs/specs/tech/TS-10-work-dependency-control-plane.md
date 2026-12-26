@@ -165,10 +165,14 @@ parallel copy of them.
   a `created` or `woke` reservation has its leftover agent reaped through the ordinary stop seam and
   returns the task to `ready` within its attempt limit, while a `borrowed` reservation is never
   reaped, because that runtime belongs to someone else (FS-16.R4), and its task becomes `interrupted`
-  since whether the assignment reached that conversation cannot be known; moves every `running` task to `interrupted` (FS-16.R16–R17); completes any
+  since whether the assignment reached that conversation cannot be known; moves `running` tasks
+  without a quota hold or pending cleanup to `interrupted` (FS-16.R16–R17); completes any
   release and stop a reporting turn never finished (R19); recomputes slot accounting from surviving
-  claims; and releases claims that no live work owns. A per-task failure is isolated and parks that
-  task rather than aborting the sweep (INV §7). Recovery failing as a whole is fatal to startup for
+  claims; and releases claims that no live work owns. A failed interruption write is isolated.
+  The dispatcher retries it in bounded batches, checking the original assignment, current state
+  and quota hold before releasing the claim. A successful interruption wakes task watchers from
+  the durable change even if reading the task detail fails (R29, R49). Other per-task recovery
+  failures stay isolated from the sweep (INV §7). Recovery failing as a whole is fatal to startup for
   the same reason it is for mail activations (TS-01.R20).
 - **R16** — **Storage is forward-only and does not cascade across domains.** Task, arm,
   attachment, and result rows arrive in one forward-only migration recorded in `schema_migrations`

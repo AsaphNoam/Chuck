@@ -2111,16 +2111,42 @@ func (s *Store) InterruptPipelineOwner(taskID, generation, reason, recoveryKind 
 	return s.interrupt(reason, recoveryKind, `task_id = ? AND assigned_generation = ? AND pending_release = 0`+taskRunOpenClause, taskID, generation)
 }
 
+// InterruptTaskAtRestart settles only the observed assignment. The quota
+// decision and interruption share a transaction so a hold cannot appear
+// between the check and claim release. The return value reports the commit
+// independently of any later detail read.
+func (s *Store) InterruptTaskAtRestart(task Task, reason string) (bool, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	// Quota continuation owns only confirmed running assignments.
+	if task.State == TaskRunning {
+		decision, err := decideTurnAdmission(tx, TurnAdmissionRequest{Check: AdmitTaskRestart, Task: task})
+		if err != nil || !decision.Allowed {
+			return false, err
+		}
+	}
+	_, err = interruptTaskRow(tx, reason, "restart_interrupted",
+		`task_id = ? AND state = ? AND start_attempt_id = ? AND execution_handle = ?
+AND COALESCE(assigned_agent_id, '') = ? AND assigned_generation = ? AND runtime_claim = ?
+AND pending_release = 0`, task.TaskID, task.State, task.StartAttemptID, task.ExecutionHandle,
+		task.AssignedAgentID, task.AssignedGeneration, task.RuntimeClaim)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("state: interrupt task at restart: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("state: commit restart interruption: %w", err)
+	}
+	return true, nil
+}
+
 func (s *Store) interrupt(reason, recoveryKind, predicate string, identity ...any) (Task, bool, error) {
-	args := append([]any{TaskInterrupted, reason, recoveryKind, formatTime(timeNow()), TaskStarting, TaskRunning}, identity...)
-	var taskID string
-	err := s.db.QueryRow(`
-UPDATE tasks SET state = ?, attention_reason = ?, assigned_generation = '', pending_yield = 0,
-  continuation_pending = 0, resume_needed = 0,
-  runtime_claim = '', execution_turn = '', start_attempt_id = '', start_claimed_at = NULL,
-  pipeline_recovery_kind = ?, revision = revision + 1, updated_at = ?
-WHERE pending_yield = 0 AND state IN (?, ?) AND `+predicate+`
-RETURNING task_id`, args...).Scan(&taskID)
+	taskID, err := interruptTaskRow(s.db, reason, recoveryKind, predicate, identity...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Task{}, false, nil
 	}
@@ -2129,6 +2155,19 @@ RETURNING task_id`, args...).Scan(&taskID)
 	}
 	task, err := s.ReadTask(taskID)
 	return task, err == nil, err
+}
+
+func interruptTaskRow(db rowQuerier, reason, recoveryKind, predicate string, identity ...any) (string, error) {
+	args := append([]any{TaskInterrupted, reason, recoveryKind, formatTime(timeNow()), TaskStarting, TaskRunning}, identity...)
+	var taskID string
+	err := db.QueryRow(`
+UPDATE tasks SET state = ?, attention_reason = ?, assigned_generation = '', pending_yield = 0,
+  continuation_pending = 0, resume_needed = 0,
+  runtime_claim = '', execution_turn = '', start_attempt_id = '', start_claimed_at = NULL,
+  pipeline_recovery_kind = ?, revision = revision + 1, updated_at = ?
+WHERE pending_yield = 0 AND state IN (?, ?) AND `+predicate+`
+RETURNING task_id`, args...).Scan(&taskID)
+	return taskID, err
 }
 
 // TasksInStates lists every task in one of the given states, oldest first. It is
