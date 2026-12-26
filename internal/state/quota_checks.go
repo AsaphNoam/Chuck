@@ -103,12 +103,12 @@ func (s *Store) ResolveQuotaCheckCleanup(agentID, session string) error {
 	}
 	// The active Antigravity attempt still needs its creating provider for
 	// receipt validation after the exact cleanup reference is cleared.
-	// A cleanup that wins during check admission invalidates the worker's
-	// revision. Leave that unstarted check due so another worker can claim it.
-	const unstartedCheck = `state='claimed' AND next_action='check' AND check_started=0 AND provider_started=0`
+	// Clearing a probe receipt invalidates the worker's revision. Return
+	// unstarted checks and continuations to the due sweep in the same write.
+	const unstartedClaim = `state='claimed' AND check_started=0 AND provider_started=0`
 	_, err := s.db.Exec(`UPDATE quota_intents SET revision=revision+1, check_session='',
-state=CASE WHEN `+unstartedCheck+` THEN 'deferred' ELSE state END,
-reason_code=CASE WHEN `+unstartedCheck+` THEN 'busy' ELSE reason_code END,
+state=CASE WHEN `+unstartedClaim+` THEN 'deferred' ELSE state END,
+reason_code=CASE WHEN `+unstartedClaim+` THEN 'busy' ELSE reason_code END,
 check_backend=CASE WHEN state='claimed' AND check_started=1 AND check_backend='antigravity-acp' THEN check_backend ELSE '' END,
 updated_at=? WHERE agent_id=? AND check_session=?`,
 		formatTime(timeNow()), agentID, session)

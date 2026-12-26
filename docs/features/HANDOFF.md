@@ -1484,6 +1484,13 @@ retains host integration, live Codex and paired-phone verification for implement
   and refusal. Leave the finding open pending the independent fix check.
   Full Go and build stay with the shared coordinator.
 
+  Independent check `tk_21fdc83d02c307ae` on `6156902a` reproduced a stranded
+  continuation when old probe cleanup advanced the claim revision. The follow-up
+  atomically returns either kind of unstarted claim to the due sweep and preserves
+  started checks and provider turns for settlement. The continuation regression
+  failed before the follow-up, and the started-provider case checks against replay.
+  Independent confirmation of the follow-up remains owed.
+
 ### [Application services R79 judge and teardown](../ready-changes/application-services-and-server-composition.md) (`ccf18fc9`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** R79-JUDGE-STOP-1 (FS-21.R42, TS-01.R79, TS-09.R54, TS-14.R20,

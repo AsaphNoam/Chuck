@@ -635,8 +635,10 @@ supply a verified reset time, so due-time dispatch has no provider-driven schedu
   with no automatic replay. Child-process stdin closure and normal adapter disposal plus the
   active check's cancellation/timeout teardown close process resources; never equate bare PID
   existence with ownership. Cleanup references remain after cancellation until resolved, without
-  reviving the cancelled intent. A cleanup that invalidates an unstarted check's revision leaves
-  it due for a new claim. Independent records continue dispatching when one cleanup fails.
+  reviving the cancelled intent. Clearing an old probe reference from an unstarted claim returns
+  that check or continuation to the due sweep in the same write. If the check or provider turn
+  has already started, cleanup preserves its claim for settlement. Independent records continue
+  dispatching when one cleanup fails.
   Each bounded cleanup sweep advances a stable agent-key cursor past every selected row,
   including in-flight, cooldown and failed references, and wraps after reaching the end.
   Per-reference backoff remains in force; later references cannot starve behind a failed batch.

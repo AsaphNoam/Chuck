@@ -183,11 +183,20 @@ func TestQuotaDueRejectsReplacementAfterClaim(t *testing.T) {
 	}
 }
 
-func TestQuotaCheckCleanupReturnsInvalidatedClaimToDueSweep(t *testing.T) {
+func TestQuotaCleanupReturnsInvalidatedClaimToDueSweep(t *testing.T) {
+	for _, action := range []string{state.QuotaActionCheck, state.QuotaActionContinue} {
+		t.Run(action, func(t *testing.T) {
+			testQuotaCleanupInvalidation(t, action)
+		})
+	}
+}
+
+func testQuotaCleanupInvalidation(t *testing.T, action string) {
+	t.Helper()
 	s := testServer(t, true)
 	q := seedQuotaHTTP(t, s, "cleanup-before-admission")
-	if _, err := s.stateStore.DB().Exec(`UPDATE quota_intents SET next_action='check',
-		check_session='old-probe', check_backend='codex-acp' WHERE agent_id=?`, q.AgentID); err != nil {
+	if _, err := s.stateStore.DB().Exec(`UPDATE quota_intents SET next_action=?,
+		check_session='old-probe', check_backend='codex-acp' WHERE agent_id=?`, action, q.AgentID); err != nil {
 		t.Fatal(err)
 	}
 	claimed, ok := s.quotaDue.claimDueQuota(q)
@@ -198,18 +207,50 @@ func TestQuotaCheckCleanupReturnsInvalidatedClaimToDueSweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	spec := runtime.QuotaCheckSpec{BackendType: "codex-acp"}
-	if _, ok := s.admitQuotaCheck(claimed, spec, nil); ok {
+	if action == state.QuotaActionContinue {
+		s.startQuotaContinuation(t.Context(), claimed)
+	} else if _, ok := s.admitQuotaCheck(claimed, spec, nil); ok {
 		t.Fatal("invalidated worker admitted a check")
 	}
 	due, err := s.stateStore.DueQuotaIntents(time.Now().UTC(), 8)
-	if err != nil || len(due) != 1 || due[0].CheckSession != "" || due[0].ChecksStarted != 0 {
-		t.Fatalf("cleanup did not leave an uncharged due check: %+v, %v", due, err)
+	if err != nil || len(due) != 1 || due[0].State != state.QuotaDeferred ||
+		due[0].Revision != claimed.Revision+1 || due[0].NextAction != action ||
+		due[0].CheckSession != "" || due[0].ChecksStarted != 0 || due[0].ProviderStarted {
+		t.Fatalf("cleanup did not leave the unstarted %s claim due: %+v, %v", action, due, err)
 	}
 	retry, ok := s.quotaDue.claimDueQuota(due[0])
 	if !ok || retry.EpisodeID != claimed.EpisodeID || retry.AttemptToken == claimed.AttemptToken {
 		t.Fatalf("retry did not reclaim the episode: %+v", retry)
 	}
-	if started, ok := s.admitQuotaCheck(retry, spec, nil); !ok || started.ChecksStarted != 1 {
-		t.Fatalf("retry did not charge exactly one check: %+v", started)
+	if action == state.QuotaActionCheck {
+		if started, ok := s.admitQuotaCheck(retry, spec, nil); !ok || started.ChecksStarted != 1 {
+			t.Fatalf("retry did not charge exactly one check: %+v", started)
+		}
+	}
+}
+
+func TestQuotaCleanupPreservesStartedContinuation(t *testing.T) {
+	s := testServer(t, true)
+	q := seedQuotaHTTP(t, s, "cleanup-after-provider-start")
+	if _, err := s.stateStore.DB().Exec(`UPDATE quota_intents SET check_session='old-probe',
+		check_backend='codex-acp' WHERE agent_id=?`, q.AgentID); err != nil {
+		t.Fatal(err)
+	}
+	claimed, ok := s.quotaDue.claimDueQuota(q)
+	if !ok {
+		t.Fatal("initial claim refused")
+	}
+	if err := s.stateStore.MarkQuotaProviderStarted(q.AgentID, q.EpisodeID, claimed.Revision,
+		claimed.AttemptToken, "continued-generation", "continued-turn"); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.stateStore.ResolveQuotaCheckCleanup(q.AgentID, "old-probe"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.stateStore.GetQuota(q.AgentID)
+	if err != nil || got.CheckSession != "" || got.State != state.QuotaClaimed ||
+		got.AttemptToken != claimed.AttemptToken || !got.ProviderStarted ||
+		got.ContinuedGeneration != "continued-generation" || got.ContinuedTurn != "continued-turn" {
+		t.Fatalf("cleanup changed the started continuation: %+v, %v", got, err)
 	}
 }
