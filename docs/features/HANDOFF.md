@@ -292,7 +292,8 @@ Follow the selected skill. Archives are not live queues.
   failure after input acceptance and checks recovery of the same effect and recipient.
   Focused shuffled plain SQLite and FTS5 race checks passed. Changing the input receipt
   lookup to miss the accepted prompt failed the regression. Spec checks passed.
-  Independent review of the receipt checkpoint comes next. The operator coordinates
+  Review of `940751cd` found R82-DISCARD-1. See Review findings for the
+  recovery case blocking discard. The operator coordinates
   combined Go verification and build. Selection admission remains a separate slice.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
@@ -519,10 +520,7 @@ chooses a look.
 
 ## Review queue
 
-- **Application services and server composition, R82 Revisit receipt** — review the
-  checkpoint commit titled “Isolate follow-up Revisit receipt progression”
-  (FS-23.R5, TS-01.R75/R82, TS-16.R10–R11). Check launch and delivery replay,
-  project binding, shared send and discard exclusion, and settlement after a lost write.
+No units awaiting review.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1548,6 +1546,27 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Application services R82 Revisit receipt (`940751cd`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix — R82-DISCARD-1.** After a crash or failed settlement write leaves a
+source command in `sending`, `followUpRevisitOperation.discard` in
+`internal/server/follow_up_revisit_operation.go` claims the idle command but
+excludes `sending` from its update and ignores the missed transition. DELETE
+returns 200. The dialog clears the submission, then refresh brings it back.
+Overlapping selections remain blocked. Retry can send an unaccepted prompt
+that the operator chose to abandon (FS-23.R5, TS-01.R75/R82, TS-16.R10–R11,
+INV §§5/15/18/19).
+
+A disposable SQLite overlay extended the settlement-write regression to discard
+before retry. With a submitted input and again with no retained input, discard
+returned `sending` and admission under a fresh ID returned the old command.
+The existing Revisit group passed shuffled plain SQLite and twice under FTS5 race.
+
+`/fix` should reconcile a stranded send under the same claim without dispatch.
+Preserve confirmed delivery and its effect ID, allow deliberate discard when
+unconfirmed, and surface read or write failures. Verify both cases release
+overlap without another prompt and live sends still exclude discard.
 
 ### Application services R81 startup recovery (`d91d496e`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
