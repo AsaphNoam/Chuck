@@ -168,7 +168,11 @@ parallel copy of them.
   since whether the assignment reached that conversation cannot be known; moves `running` tasks
   without a quota hold or pending cleanup to `interrupted` (FS-16.R16–R17); completes any
   release and stop a reporting turn never finished (R19); recomputes slot accounting from surviving
-  claims; and releases claims that no live work owns. A failed interruption write is isolated.
+  claims; and releases claims that no live work owns. A `created` or `woke` reservation records the
+  generation its launch or resume runs under before any process starts, so its reap ends only that
+  generation, checked under the lifecycle claim. A retry never ends an execution a person started
+  since. An orphan of a wake begun before Chuck bound that generation stays visible until someone
+  stops it. A failed interruption write is isolated.
   The dispatcher retries it in bounded batches, checking the original assignment, current state
   and quota hold before releasing the claim. A successful interruption wakes task watchers from
   the durable change even if reading the task detail fails (R29, R49). Other per-task recovery

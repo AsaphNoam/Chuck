@@ -228,7 +228,7 @@ func (s *Server) startStoppedMailActivation(ctx context.Context, activation stat
 	}
 	// Mail spends its opportunity at the boundary: a resume that failed afterwards
 	// is not replayed, which is what at-most-once means for it.
-	if attempted, _ := s.wakeForActivation(ctx, state.ActivationKindMail, activation, token); attempted {
+	if attempted, _ := s.wakeForActivation(ctx, state.ActivationKindMail, activation, token, ""); attempted {
 		if err := s.stateStore.RetireActivation(state.ActivationKindMail, activation.ActivationID, token); err != nil {
 			s.log.Debug("retire stopped mail activation failed", "activation", activation.ActivationID, "err", err)
 		}
@@ -239,8 +239,9 @@ func (s *Server) startStoppedMailActivation(ctx context.Context, activation stat
 
 // wakeForActivation reports the durable attempt and runtime handoff separately.
 // A resume can fail after spending the opportunity and before starting a turn.
-func (s *Server) wakeForActivation(ctx context.Context, kind string, activation state.Activation, token string) (attempted, started bool) {
-	ae := s.resumeSessionWithHooks(ctx, activation.AgentID, resumeOverride{}, func() error {
+// A nonempty generation is the one the caller durably reserved for this resume.
+func (s *Server) wakeForActivation(ctx context.Context, kind string, activation state.Activation, token, generation string) (attempted, started bool) {
+	ae := s.resumeSessionWithHooks(ctx, activation.AgentID, resumeOverride{generation: generation}, func() error {
 		if kind == state.ActivationKindMail {
 			if blocked, err := s.assignmentNeedsAdmission(activation.AgentID); err != nil {
 				return err

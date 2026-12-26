@@ -57,6 +57,7 @@ func (s *Server) runTaskDispatcher(ctx context.Context) {
 func (s *Server) recoverStartingTasks(ctx context.Context) {
 	// The startup queue also retains failed interruptions of running tasks.
 	s.taskStartRecovery.retry(ctx)
+	s.taskProgress.retryTaskStarts(ctx)
 }
 
 // dispatchCommittedTasks starts work a caller has just committed without waiting
@@ -161,6 +162,10 @@ func (s *Server) startAdmittedTask(ctx context.Context, task state.Task) {
 	// finish in between. Re-read under the same server claim cancel takes before
 	// launching, resuming, or prompting (TS-10.R4, INV §5).
 	fresh, err := s.stateStore.ReadTask(task.TaskID)
+	if err != nil && !errors.Is(err, state.ErrNotFound) {
+		s.taskProgress.deferTaskStart(task, "read admitted task")
+		return
+	}
 	if err != nil || fresh.State != state.TaskStarting || fresh.StartAttemptID != task.StartAttemptID {
 		return
 	}
@@ -273,7 +278,9 @@ func (s *Server) startLaunchedTask(ctx context.Context, task state.Task) {
 		if stopErr := s.stopRuntimeClaimed(ctx, task.AssignedAgentID); stopErr != nil {
 			s.log.Debug("stop failed task runtime failed", "agent", task.AssignedAgentID, "err", stopErr)
 			// The starting reservation is the only durable ownership of this
-			// runtime. Keep it until recovery can stop the runtime (INV §4/§15).
+			// runtime. Keep it until a retry stops the runtime (INV §4/§15).
+			s.taskProgress.retainTaskStart(taskStartSettlement{task: task, outcome: startFailed,
+				reason: "assignment was not delivered: " + err.Error(), stopRuntime: true})
 			return
 		}
 		s.taskProgress.failTaskStart(task, "assignment was not delivered: "+err.Error())
@@ -383,7 +390,9 @@ func (s *Server) startExistingAgentTask(ctx context.Context, task state.Task) {
 	}
 	// The woken generation and its turn are bound by the turn's own confirmation,
 	// before the provider can act (TS-10.R64).
-	attempted, started := s.wakeForActivation(ctx, state.ActivationKindDependency, activation, token)
+	// The resume runs under the generation this attempt already reserved, so a
+	// crash before that binding still names the process it started (TS-10.R15).
+	attempted, started := s.wakeForActivation(ctx, state.ActivationKindDependency, activation, token, task.AssignedGeneration)
 	s.settleActivationStart(task, activation, token, attempted, started)
 }
 

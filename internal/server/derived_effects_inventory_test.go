@@ -29,12 +29,17 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 		{"retry retained room failures", "server.dispatchThinkTanks", "server.retryThinkTankFailures", "failThinkTankAttempt", ""},
 		{"project a room phase onto its run", "server.startThinkTanks", "server.syncPipelineRoomPhases", "SyncRoomPhase", "roomPhaseAfter"},
 		{"accept a published synthesis after a missed kick", "server.startThinkTanks", "pipeline.AcceptRoomOutputs", "PendingThinkTankStageOutputs", ""},
-		{"release a runtime after a reported or yielded turn", "server.runTaskDispatcher", "server.reconcileDueTaskCleanup", "DueTaskCleanup", ""},
+		{"release a runtime after a reported or yielded turn", "server.runTaskDispatcher", "server.reconcileDueTaskCleanup", "DueTaskCleanup", "dueAfter"},
 		{"visit due quota intents on the task tick", "server.runTaskDispatcher", "server.dispatchQuotaContinuations", "", ""},
 		{"advance the quota admission cursor", "server.dispatchQuotaContinuations", "server.dispatchDueQuota", "DueQuotaIntentsAfter", "quotaDueAfter"},
 		{"repair quota continuation receipts", "server.runTaskDispatcher", "server.repair", "PendingQuotaNotices", "repairAfter"},
 		{"visit ready tasks on the task tick", "server.runTaskDispatcher", "server.dispatchReadyTasks", "", ""},
 		{"start a ready task", "server.dispatchReadyTasks", "server.dispatchReady", "ReadyTasksAfter", "after"},
+		{"visit pending formulations on the follow-up tick", "server.startFollowUpWorker", "server.dispatchFollowUpGenerations", "", ""},
+		{"formulate a pending follow-up", "server.dispatchFollowUpGenerations", "server.dispatch", "PendingFollowUpGenerations", "pendingAfter"},
+		{"make an abandoned formulation retryable", "server.dispatch", "server.retryAbandoned", "abandon", ""},
+		{"settle a refused unstarted quota claim", "server.dispatchQuotaContinuations", "server.retryUnstarted", "resettleUnstarted", ""},
+		{"settle a refused live task start", "server.recoverStartingTasks", "server.retryTaskStarts", "retryTaskStart", ""},
 		{"recover a missed stage stall", "server.runTaskDispatcher", "server.recoverMissedStageStalls", "", "pipelineRecoveryAfter"},
 	} {
 		t.Run(tc.effect, func(t *testing.T) {

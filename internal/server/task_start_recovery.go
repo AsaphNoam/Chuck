@@ -16,7 +16,7 @@ type taskStartRecovery struct {
 	store                    *state.Store
 	log                      *slog.Logger
 	tryLockStart             func(string) (func(), bool)
-	reap                     func(context.Context, string) error
+	reap                     func(ctx context.Context, agentID, generation string) error
 	publishInterruption      func(string)
 	publishUnsuccessfulStart func(state.Task)
 
@@ -112,8 +112,9 @@ func (r *taskStartRecovery) finishRetry(start startupAssignment, retain bool) {
 
 // A borrowed conversation stays up. Its interrupted assignment needs human
 // attention because recovery cannot tell whether delivery happened. A task
-// that owns its runtime retains the reservation until reaping succeeds
-// (FS-16.R4/R17, TS-10.R15).
+// that owns its runtime retains the reservation until reaping succeeds. Only
+// the generation it reserved is its own: a person can resume the conversation
+// between retries (FS-16.R4/R17, TS-10.R15, INV §23).
 func (r *taskStartRecovery) settle(ctx context.Context, task state.Task) (retain, interrupted bool) {
 	if task.State == state.TaskRunning || task.RuntimeClaim == state.ClaimBorrowed {
 		reason := "the server restarted while this task was running"
@@ -127,7 +128,7 @@ func (r *taskStartRecovery) settle(ctx context.Context, task state.Task) (retain
 		return err != nil, committed
 	}
 	if task.AssignedAgentID != "" {
-		if err := r.reap(ctx, task.AssignedAgentID); err != nil {
+		if err := r.reap(ctx, task.AssignedAgentID, task.AssignedGeneration); err != nil {
 			r.log.Warn("reap interrupted task runtime failed", "task", task.TaskID, "err", err)
 			return true, false
 		}

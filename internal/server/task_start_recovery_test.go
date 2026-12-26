@@ -41,7 +41,7 @@ func TestStartingTaskRecoveryDoesNotReapReplacementAttempt(t *testing.T) {
 		tryLockStart: func(string) (func(), bool) {
 			return func() {}, true
 		},
-		reap: func(_ context.Context, agentID string) error {
+		reap: func(_ context.Context, agentID, _ string) error {
 			reaped = append(reaped, agentID)
 			return errors.New("lifecycle busy")
 		},
@@ -82,7 +82,7 @@ func TestRestartInterruptionRetriesAndWakesWaiter(t *testing.T) {
 			srv := testServer(t, true)
 			store := srv.stateStore
 			srv.recovering.Store(true)
-			srv.taskStartRecovery.reap = func(context.Context, string) error {
+			srv.taskStartRecovery.reap = func(context.Context, string, string) error {
 				t.Error("startup tried to reap a borrowed runtime")
 				return nil
 			}

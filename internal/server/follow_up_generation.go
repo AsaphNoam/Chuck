@@ -19,7 +19,14 @@ type followUpGeneration struct {
 	running  map[string]context.CancelFunc // attempt -> cancel
 	byOrigin map[string]bool
 	wake     chan struct{}
+	// pendingAfter is where the next pass resumes; mu guards it.
+	pendingAfter state.PendingFollowUp
+	// abandoned maps an attempt without a worker to its item until the store
+	// records that it ended; mu guards it.
+	abandoned map[string]string
 }
+
+const followUpDispatchBatch = followUpHostConcurrency * 8
 
 func (g *followUpGeneration) poke() {
 	select {
@@ -95,25 +102,66 @@ func (g *followUpGeneration) admitSidecar(claimed state.FollowUp, matchesOrigin 
 	return effect()
 }
 
-// dispatch runs one bounded pass on the server's worker loop.
+// abandon makes an attempt nobody runs retryable, or remembers it until the
+// store accepts that. Without this the item would claim to be running, and
+// refuse Retry, until a restart (TS-16.R7, INV §18). Nothing is run again.
+func (g *followUpGeneration) abandon(itemID, attempt string) {
+	err := g.store.AbandonFollowUpGeneration(itemID, attempt)
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if err == nil {
+		delete(g.abandoned, attempt)
+		return
+	}
+	g.log.Error("follow-ups: end abandoned formulation; will retry", "item", itemID, "attempt", attempt, "err", err)
+	if g.abandoned == nil {
+		g.abandoned = map[string]string{}
+	}
+	g.abandoned[attempt] = itemID
+}
+
+// retryAbandoned makes one bounded pass. Map order varies between passes, so a
+// lasting refusal cannot hide the rest.
+func (g *followUpGeneration) retryAbandoned() {
+	batch := map[string]string{}
+	g.mu.Lock()
+	for attempt, itemID := range g.abandoned {
+		if len(batch) == followUpDispatchBatch {
+			break
+		}
+		batch[attempt] = itemID
+	}
+	g.mu.Unlock()
+	for attempt, itemID := range batch {
+		g.abandon(itemID, attempt)
+	}
+}
+
+// dispatch runs one bounded pass on the server's worker loop. The cursor moves
+// only past a page visited in full: a pass that fills its slots took rows out of
+// that page, so the next one makes progress from the same place, and rows that
+// keep being skipped cannot hold back the page after them (TS-01.R49).
 func (g *followUpGeneration) dispatch(ctx context.Context, run func(context.Context, state.FollowUp)) {
+	g.retryAbandoned()
 	g.mu.Lock()
 	free := followUpHostConcurrency - len(g.running)
+	after := g.pendingAfter
 	g.mu.Unlock()
 	if free <= 0 || ctx.Err() != nil {
 		return
 	}
-	pending, err := g.store.PendingFollowUpGenerations(followUpHostConcurrency * 8)
+	pending, err := g.store.PendingFollowUpGenerations(followUpDispatchBatch, after)
 	if err != nil {
 		g.log.Error("follow-ups: list pending formulations", "err", err)
 		return
 	}
-	for _, itemID := range pending {
+	for _, item := range pending {
 		if free == 0 {
 			return
 		}
-		f, err := g.store.ReadFollowUp(itemID)
+		f, err := g.store.ReadFollowUp(item.ItemID)
 		if err != nil {
+			g.log.Error("follow-ups: read pending formulation", "item", item.ItemID, "err", err)
 			continue
 		}
 		g.mu.Lock()
@@ -122,14 +170,30 @@ func (g *followUpGeneration) dispatch(ctx context.Context, run func(context.Cont
 		if busy {
 			continue // one attempt per origin at a time; the item stays pending
 		}
-		claimed, ok, err := g.store.ClaimFollowUpGeneration(itemID)
-		if err != nil || !ok {
+		claimed, ok, err := g.store.ClaimFollowUpGeneration(item.ItemID)
+		if err != nil {
+			g.log.Error("follow-ups: claim formulation", "item", item.ItemID, "err", err)
+			if claimed.Generation.Attempt != "" {
+				g.abandon(claimed.ItemID, claimed.Generation.Attempt)
+			}
+			continue
+		}
+		if !ok {
 			continue
 		}
 		if g.startClaimed(ctx, claimed, run) {
 			free--
+		} else {
+			g.abandon(claimed.ItemID, claimed.Generation.Attempt)
 		}
 	}
+	next := state.PendingFollowUp{}
+	if len(pending) == followUpDispatchBatch {
+		next = pending[len(pending)-1]
+	}
+	g.mu.Lock()
+	g.pendingAfter = next
+	g.mu.Unlock()
 }
 
 // Register against the durable claim under the same lock used by mutations.
@@ -152,6 +216,8 @@ func (g *followUpGeneration) startClaimed(ctx context.Context, claimed state.Fol
 	go func() {
 		defer func() {
 			cancel()
+			// A no-op unless the attempt's own settlement was lost.
+			g.abandon(claimed.ItemID, attempt)
 			g.mu.Lock()
 			delete(g.running, attempt)
 			delete(g.byOrigin, claimed.OriginAgentID)

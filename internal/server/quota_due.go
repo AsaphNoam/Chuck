@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
+	"sync"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -18,23 +20,41 @@ type quotaDueDispatch struct {
 	claimActions        func([]string) (func(), bool)
 	lockAutomaticPolicy func() (bool, error, func())
 	slots               chan struct{}
-	quotaDueAfter       time.Time
-	quotaDueAfterAgent  string
+	quotaDueAfter       state.DueQuotaCursor
+
+	unsettledMu sync.Mutex
+	unsettled   []quotaUnstarted
+}
+
+// quotaUnstarted is the settlement owed to one claim that started nothing: a
+// hold, or without one a return to the due sweep after delay.
+type quotaUnstarted struct {
+	agentID, episode, token string
+	revision                int64
+	hold                    bool
+	reason                  string
+	delay                   time.Duration
 }
 
 func (d *quotaDueDispatch) dispatchDueQuota(ctx context.Context, run func(ctx context.Context, claimed state.QuotaIntent, precheck bool)) {
-	due, err := d.store.DueQuotaIntentsAfter(time.Now().UTC(), d.quotaDueAfter, d.quotaDueAfterAgent, state.MaxQuotaDueBatch)
+	due, err := d.store.DueQuotaIntentsAfter(time.Now().UTC(), d.quotaDueAfter, state.MaxQuotaDueBatch)
 	if err != nil {
 		d.log.Error("read due quota continuations", "err", err)
 		return
 	}
-	for _, q := range due {
+	for _, row := range due {
+		if row.Err != nil {
+			d.quotaDueAfter = row.Cursor
+			d.log.Error("skip unreadable due quota intent", "err", row.Err)
+			continue
+		}
+		q := row.Intent
 		select {
 		case d.slots <- struct{}{}:
 		default:
 			return
 		}
-		d.quotaDueAfter, d.quotaDueAfterAgent = *q.DueAt, q.AgentID
+		d.quotaDueAfter = row.Cursor
 		claimed, ok := d.claimDueQuota(q)
 		if !ok {
 			<-d.slots
@@ -50,7 +70,7 @@ func (d *quotaDueDispatch) dispatchDueQuota(ctx context.Context, run func(ctx co
 		}(claimed)
 	}
 	if len(due) < state.MaxQuotaDueBatch {
-		d.quotaDueAfter, d.quotaDueAfterAgent = time.Time{}, ""
+		d.quotaDueAfter = state.DueQuotaCursor{}
 	}
 }
 
@@ -114,18 +134,93 @@ func (d *quotaDueDispatch) readUnstartedClaim(q state.QuotaIntent, operation str
 	return fresh, true
 }
 
-// Return an unstarted claim to the due sweep. The original tuple fences the
-// deferral from cancellation, replacement and provider admission.
+// Return an unstarted claim to the due sweep after a store or policy failure.
 func (d *quotaDueDispatch) deferQuotaStoreFailure(q state.QuotaIntent, operation string, err error) {
 	d.log.Error(operation, "agent", q.AgentID, "err", err)
-	if q.State != state.QuotaClaimed {
+	if q.State == state.QuotaClaimed {
+		d.deferUnstarted(q, "store_failure", taskDispatchInterval)
+	}
+}
+
+// deferUnstarted gives a claim that started nothing back to the due sweep.
+func (d *quotaDueDispatch) deferUnstarted(q state.QuotaIntent, reason string, delay time.Duration) {
+	d.settleUnstarted(quotaUnstarted{agentID: q.AgentID, episode: q.EpisodeID, token: q.AttemptToken,
+		revision: q.Revision, reason: reason, delay: delay})
+}
+
+// holdUnstarted ends a claim that started nothing with a reason a person can act on.
+func (d *quotaDueDispatch) holdUnstarted(q state.QuotaIntent, reason string) {
+	d.settleUnstarted(quotaUnstarted{agentID: q.AgentID, episode: q.EpisodeID, token: q.AttemptToken,
+		revision: q.Revision, hold: true, reason: reason})
+}
+
+// settleUnstarted keeps a settlement the store refused. Neither the due query
+// nor admitted-refusal repair reaches an unstarted claim, so dropping it would
+// strand the claim until restart (TS-01.R49, INV §18).
+func (d *quotaDueDispatch) settleUnstarted(u quotaUnstarted) {
+	err := d.writeUnstarted(u, u.revision)
+	if errors.Is(err, state.ErrQuotaConflict) {
+		err = d.resettleUnstarted(u)
+	}
+	if err == nil {
+		d.touch(u.agentID)
 		return
 	}
-	if err := d.store.DeferQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, time.Now().UTC().Add(taskDispatchInterval), "store_failure"); err == nil {
-		d.touch(q.AgentID)
-	} else if !errors.Is(err, state.ErrQuotaConflict) {
-		d.log.Error("defer quota claim after store failure", "operation", operation, "agent", q.AgentID, "err", err)
+	d.log.Error("settle unstarted quota claim; will retry", "agent", u.agentID, "reason", u.reason, "err", err)
+	d.unsettledMu.Lock()
+	d.unsettled = append(d.unsettled, u)
+	d.unsettledMu.Unlock()
+}
+
+func (d *quotaDueDispatch) writeUnstarted(u quotaUnstarted, revision int64) error {
+	if u.hold {
+		return d.store.HoldQuota(u.agentID, u.episode, revision, u.token, u.reason)
 	}
+	return d.store.DeferQuota(u.agentID, u.episode, revision, u.token, time.Now().UTC().Add(u.delay), u.reason)
+}
+
+// resettleUnstarted rereads the claim before writing. The attempt token names
+// one claim, so a replacement, a disabled policy's cancellation or an admitted
+// start ends the obligation, while a probe receipt only moves its revision.
+func (d *quotaDueDispatch) resettleUnstarted(u quotaUnstarted) error {
+	current, err := d.store.GetQuota(u.agentID)
+	if errors.Is(err, state.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if current.State != state.QuotaClaimed || current.EpisodeID != u.episode || current.AttemptToken != u.token ||
+		current.ProviderStarted || current.CheckStarted {
+		return nil
+	}
+	return d.writeUnstarted(u, current.Revision)
+}
+
+// retryUnstarted makes one bounded pass over refused settlements. Failures go
+// behind unvisited ones so a lasting refusal cannot starve the rest.
+func (d *quotaDueDispatch) retryUnstarted(ctx context.Context) {
+	d.unsettledMu.Lock()
+	n := min(len(d.unsettled), state.MaxQuotaDueBatch)
+	batch := slices.Clone(d.unsettled[:n])
+	d.unsettled = slices.Delete(d.unsettled, 0, n)
+	d.unsettledMu.Unlock()
+	var pending []quotaUnstarted
+	for i, u := range batch {
+		if ctx.Err() != nil {
+			pending = append(pending, batch[i:]...)
+			break
+		}
+		if err := d.resettleUnstarted(u); err != nil {
+			d.log.Error("retry unstarted quota settlement", "agent", u.agentID, "reason", u.reason, "err", err)
+			pending = append(pending, u)
+			continue
+		}
+		d.touch(u.agentID)
+	}
+	d.unsettledMu.Lock()
+	d.unsettled = append(d.unsettled, pending...)
+	d.unsettledMu.Unlock()
 }
 
 func (d *quotaDueDispatch) quotaAdmissionKeys(q state.QuotaIntent) ([]string, error) {

@@ -410,33 +410,81 @@ func scanQuota(row interface{ Scan(...any) error }) (QuotaIntent, error) {
 	return q, nil
 }
 
+// DueQuotaIntents reads the first due page and fails on any unreadable row.
 func (s *Store) DueQuotaIntents(now time.Time, limit int) ([]QuotaIntent, error) {
-	return s.DueQuotaIntentsAfter(now, time.Time{}, "", limit)
+	page, err := s.DueQuotaIntentsAfter(now, DueQuotaCursor{}, limit)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]QuotaIntent, 0, len(page))
+	for _, row := range page {
+		if row.Err != nil {
+			return nil, row.Err
+		}
+		items = append(items, row.Intent)
+	}
+	return items, nil
 }
 
-func (s *Store) DueQuotaIntentsAfter(now, after time.Time, afterAgent string, limit int) ([]QuotaIntent, error) {
+// DueQuotaCursor is a position in the stored due order. It keeps the raw keys,
+// so a row that cannot be decoded still has a place. Its zero value starts a
+// sweep from the beginning.
+type DueQuotaCursor struct{ due, agentID string }
+
+// DueQuotaRow is one visited row of a due page. Err reports a row that could
+// not be decoded; its cursor is still valid.
+type DueQuotaRow struct {
+	Intent QuotaIntent
+	Cursor DueQuotaCursor
+	Err    error
+}
+
+// DueQuotaIntentsAfter pages due intents in stored order. One unreadable row
+// is reported in place and never hides the rows after it (TS-01.R49, INV §7).
+func (s *Store) DueQuotaIntentsAfter(now time.Time, after DueQuotaCursor, limit int) ([]DueQuotaRow, error) {
 	if limit < 1 || limit > MaxQuotaDueBatch {
 		return nil, ErrQuotaConflict
 	}
 	rows, err := s.db.Query(quotaSelect+` WHERE state IN ('scheduled','deferred') AND due_at IS NOT NULL
 AND due_at <= ? AND (due_at, agent_id) > (?, ?) ORDER BY due_at, agent_id LIMIT ?`,
-		formatTime(now), formatTime(after), afterAgent, limit)
+		formatTime(now), after.due, after.agentID, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	items := make([]QuotaIntent, 0, limit)
+	page := make([]DueQuotaRow, 0, limit)
 	for rows.Next() {
-		q, err := scanQuota(rows)
-		if err != nil {
-			return nil, err
+		var row DueQuotaRow
+		if err := scanColumns(rows, map[string]any{"due_at": &row.Cursor.due, "agent_id": &row.Cursor.agentID}); err != nil {
+			return nil, fmt.Errorf("state: read due quota order: %w", err)
 		}
-		items = append(items, q)
+		if row.Intent, row.Err = scanQuota(rows); row.Err != nil {
+			row.Err = fmt.Errorf("state: due quota intent %q: %w", row.Cursor.agentID, row.Err)
+		}
+		page = append(page, row)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return items, nil
+	return page, nil
+}
+
+// scanColumns reads only the named columns of the current row, leaving the row
+// available for its full decode.
+func scanColumns(rows *sql.Rows, want map[string]any) error {
+	names, err := rows.Columns()
+	if err != nil {
+		return err
+	}
+	dest := make([]any, len(names))
+	for i, name := range names {
+		if d, ok := want[name]; ok {
+			dest[i] = d
+		} else {
+			dest[i] = new(any)
+		}
+	}
+	return rows.Scan(dest...)
 }
 
 // HoldDueQuotaWithoutOwner fences the observation by episode and revision.

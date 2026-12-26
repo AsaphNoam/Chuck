@@ -617,28 +617,35 @@ func (s *Store) FollowUpOpenCounts(collectionID string) (map[string]int, error) 
 	return out, rows.Err()
 }
 
-// PendingFollowUpGenerations lists items waiting for a formulation attempt,
+// PendingFollowUp names one waiting item and its place in the stored order. Its
+// zero value starts a sweep from the beginning.
+type PendingFollowUp struct{ updated, ItemID string }
+
+// PendingFollowUpGenerations pages items waiting for a formulation attempt,
 // oldest first.
-func (s *Store) PendingFollowUpGenerations(limit int) ([]string, error) {
-	rows, err := s.db.Query(`SELECT item_id FROM follow_ups WHERE gen_state = 'pending' AND status = 'open' ORDER BY gen_updated_at, item_id LIMIT ?`, limit)
+func (s *Store) PendingFollowUpGenerations(limit int, after PendingFollowUp) ([]PendingFollowUp, error) {
+	rows, err := s.db.Query(`SELECT gen_updated_at, item_id FROM follow_ups WHERE gen_state = 'pending' AND status = 'open'
+ AND (gen_updated_at, item_id) > (?, ?) ORDER BY gen_updated_at, item_id LIMIT ?`, after.updated, after.ItemID, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []string
+	var out []PendingFollowUp
 	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
+		var item PendingFollowUp
+		if err := rows.Scan(&item.updated, &item.ItemID); err != nil {
 			return nil, err
 		}
-		out = append(out, id)
+		out = append(out, item)
 	}
 	return out, rows.Err()
 }
 
 // ClaimFollowUpGeneration atomically moves a pending, open item to running
 // under a new attempt pinned to its current revision. ok is false when another
-// worker claimed it or it is no longer pending (TS-16.R7).
+// worker claimed it or it is no longer pending (TS-16.R7). If the claim commits
+// and its read-back fails, the returned item still names the claimed attempt so
+// the caller can settle it.
 func (s *Store) ClaimFollowUpGeneration(itemID string) (FollowUp, bool, error) {
 	attempt, err := newFollowUpID("fa")
 	if err != nil {
@@ -655,7 +662,10 @@ func (s *Store) ClaimFollowUpGeneration(itemID string) (FollowUp, bool, error) {
 		return FollowUp{}, false, nil
 	}
 	f, err := s.ReadFollowUp(itemID)
-	return f, err == nil, err
+	if err != nil {
+		return FollowUp{ItemID: itemID, Generation: FollowUpGeneration{Attempt: attempt}}, false, err
+	}
+	return f, true, nil
 }
 
 // RecordFollowUpGenerationSession records the attempt's provider session
@@ -738,6 +748,15 @@ func (s *Store) FinishFollowUpGenerationContext(ctx context.Context, itemID, att
 		return false, err
 	}
 	return false, tx.Commit()
+}
+
+// AbandonFollowUpGeneration ends one attempt that no worker runs any more but
+// whose outcome never committed. The item becomes interrupted and explicitly
+// retryable; its prose is untouched. A settled or superseded attempt is a no-op.
+func (s *Store) AbandonFollowUpGeneration(itemID, attempt string) error {
+	_, err := s.db.Exec(`UPDATE follow_ups SET gen_state = 'interrupted', gen_error = 'Chuck could not save the outcome of this formulation. Retry it.',
+ gen_updated_at = ? WHERE item_id = ? AND gen_attempt = ? AND gen_state = 'running'`, formatTime(timeNow()), itemID, attempt)
+	return err
 }
 
 // InterruptFollowUpGenerations fences every attempt a previous server left

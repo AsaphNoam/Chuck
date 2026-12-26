@@ -141,9 +141,7 @@ func (s *Server) runQuotaCheck(ctx context.Context, q state.QuotaIntent) {
 }
 
 func (s *Server) deferQuotaBusy(q state.QuotaIntent) {
-	if err := s.stateStore.DeferQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, time.Now().UTC().Add(taskDispatchInterval), "busy"); err != nil && !errors.Is(err, state.ErrQuotaConflict) {
-		s.log.Error("defer quota behind pending check", "agent", q.AgentID, "err", err)
-	}
+	s.quotaDue.deferUnstarted(q, "busy", taskDispatchInterval)
 }
 
 func watchUnstartedQuotaClaim(ctx context.Context, store *state.Store, q state.QuotaIntent, cancel context.CancelFunc) {
@@ -171,9 +169,7 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 	keys, err := s.quotaDue.quotaAdmissionKeys(q)
 	if err != nil {
 		if errors.Is(err, state.ErrNotFound) {
-			if err := s.stateStore.HoldQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, "owner_unavailable"); err != nil && !errors.Is(err, state.ErrQuotaConflict) {
-				s.log.Error("hold quota check with unavailable owner", "err", err)
-			}
+			s.quotaDue.holdUnstarted(q, "owner_unavailable")
 		} else {
 			s.quotaDue.deferQuotaStoreFailure(q, "read quota check owner", err)
 		}
@@ -182,9 +178,7 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 	release, ok := s.claimQuotaActions(keys)
 	if !ok {
 		// A busy deferral creates no provider check and spends no allowance.
-		if err := s.stateStore.DeferQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, time.Now().UTC().Add(taskDispatchInterval), "busy"); err != nil && !errors.Is(err, state.ErrQuotaConflict) {
-			s.log.Error("defer quota check behind manual action", "err", err)
-		}
+		s.deferQuotaBusy(q)
 		return state.QuotaIntent{}, false
 	}
 	defer release()
@@ -198,6 +192,7 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 		return state.QuotaIntent{}, false
 	}
 	if !cfg.AutoContinue {
+		s.returnDisabledQuotaClaim(q)
 		return state.QuotaIntent{}, false
 	}
 	normalizeTaskConcurrency(&cfg)
@@ -206,9 +201,7 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 		return state.QuotaIntent{}, false
 	}
 	hold := func(reason string) (state.QuotaIntent, bool) {
-		if err := s.stateStore.HoldQuota(fresh.AgentID, fresh.EpisodeID, fresh.Revision, fresh.AttemptToken, reason); err != nil && !errors.Is(err, state.ErrQuotaConflict) {
-			s.log.Error("hold quota check", "err", err)
-		}
+		s.quotaDue.holdUnstarted(fresh, reason)
 		return state.QuotaIntent{}, false
 	}
 	a, err := s.stateStore.ReadAgent(q.AgentID)
@@ -239,9 +232,7 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 		return hold("check_unsupported")
 	}
 	deferBusy := func() (state.QuotaIntent, bool) {
-		if err := s.stateStore.DeferQuota(fresh.AgentID, fresh.EpisodeID, fresh.Revision, fresh.AttemptToken, time.Now().UTC().Add(taskDispatchInterval), "busy"); err != nil && !errors.Is(err, state.ErrQuotaConflict) {
-			s.log.Error("defer ineligible quota check", "err", err)
-		}
+		s.deferQuotaBusy(fresh)
 		return state.QuotaIntent{}, false
 	}
 	// Hold the lifecycle and archive gates only through eligibility/charging,
@@ -264,9 +255,7 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 	}
 	if fresh.CheckSession != "" {
 		// One exact cleanup reference at a time; the cleanup pass resolves it.
-		if err := s.stateStore.DeferQuota(fresh.AgentID, fresh.EpisodeID, fresh.Revision, fresh.AttemptToken, time.Now().UTC().Add(quotaCleanupRetry), "busy"); err != nil && !errors.Is(err, state.ErrQuotaConflict) {
-			s.log.Error("defer quota check behind cleanup", "err", err)
-		}
+		s.quotaDue.deferUnstarted(fresh, "busy", quotaCleanupRetry)
 		return state.QuotaIntent{}, false
 	}
 	started, eligible, err := s.stateStore.StartEligibleQuotaCheck(fresh, spec.BackendType, cfg.TaskConcurrency)

@@ -790,8 +790,13 @@ rollback owns cleanup. Manual launch and Clone hold the new id's lifecycle claim
   or advances a cursor. A due quota intent whose owner no longer exists takes the existing
   `owner_unavailable` hold; one whose owner could not be read this time is skipped as today and
   the cursor moves past it, and one already claimed returns to the due sweep with a later due
-  time and reason `store_failure` rather than staying `claimed`. A lost compare-and-swap is re-read and
-  decided again or returned to the caller, never reported as success. *Why:* the same two shapes
+  time and reason `store_failure` rather than staying `claimed`. A row that cannot be decoded
+  keeps its place in the page by its stored ordering keys. The pass reports it, reaches the rows
+  after it and visits it again after the cursor wraps; a failed query is still an error. A
+  settlement the store refuses, for a claim whose worker is gone, is retained by exact attempt
+  and retried in bounded passes until it commits or another owner has decided the row. A lost
+  compare-and-swap is re-read and decided again or returned to the caller, never reported as
+  success. *Why:* the same two shapes
   were fixed in one place and found in the next (INV §9, §16, §18). *Verify:* one test
   enumerates each derived effect with its pass and each bounded pass with its progress rule; a
   parked prerequisite parks dependents created before, after and across a restart; eight due
@@ -1434,6 +1439,11 @@ transcript writers and publishes state changes. After acknowledgement, repair
 uses only the original episode and attempt with its matching generation, turn
 and notice key. A replacement remains with its own dispatcher or turn.
 
+A claim that started nothing owes either a deferral or a hold. If the store refuses
+that write, the due operation retains it and retries before the next due read. Each
+retry rereads the claim, so a replacement, a disabled policy's cancellation or an
+admitted start ends the obligation.
+
 For a refused start after durable admission, Server passes the exact admitted
 generation and turn to continuation settlement after any room compensation.
 Settlement holds only the matching claimed episode and attempt at its current
@@ -1479,6 +1489,13 @@ settings publication, post-commit publication and the guarded start effect. Shut
 serializes lifetime cancellation with the admission batch and drains its workers before
 returning ownership of the state store.
 
+Task progression owns the settlement of a live start attempt: deferred, failed or
+parked. A refused write is retained with its attempt and retried on the starting-task
+step of the tick, under the shared task-start lock. The attempt id makes a superseded
+retry change and publish nothing, and a genuine failure spend one attempt. A failed
+launch whose runtime could not be stopped ends that generation before it settles. An
+admission whose read-back failed gives its reservation back.
+
 The private task cleanup operation owns the bounded due pass and settlement of
 durable release and yield intents. It rereads under the shared task-start lock,
 selects cleanup from the committed claim and outcome, and retains pending effects
@@ -1503,6 +1520,9 @@ fresh continuation decision to the same worker, which retains the original deadl
 The generation lifecycle stays private to server. It commits a scoped capture before signaling
 dispatch, couples retry and supersession mutations to the live attempt registry, and fences
 interrupted claims on startup. It owns the bounded pending pass, claim recheck and slot release.
+The pass cursor moves past a page visited in full and wraps. When a worker ends, or a claim cannot
+be read back, an attempt still recorded as running becomes interrupted, with bounded retries if
+that write is refused.
 Server supplies the isolated execution callback and sequences cleanup reconciliation separately.
 
 The private Revisit receipt operation serializes advancement and discard for each command.

@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -17,6 +16,7 @@ func (s *Server) dispatchQuotaContinuations(ctx context.Context) {
 		return
 	}
 	s.quotaCheckSettlement.startCleanup(ctx)
+	s.quotaDue.retryUnstarted(ctx)
 	s.quotaDue.dispatchDueQuota(ctx, func(ctx context.Context, q state.QuotaIntent, precheck bool) {
 		if precheck && s.postponeToSnapshotReset(q) {
 			return
@@ -36,6 +36,16 @@ func (s *Server) deferQuotaPolicyFailure(q state.QuotaIntent, err error) {
 	s.quotaDue.deferQuotaStoreFailure(q, "read automatic quota policy", err)
 }
 
+// returnDisabledQuotaClaim settles a claim the disabled policy stopped. Disabling
+// cancels it in the same critical section, so this matters only when that
+// cancellation failed: the row returns to the due sweep, where saving the
+// setting again can cancel it or enabling can use it. Callers hold configMu.
+func (s *Server) returnDisabledQuotaClaim(q state.QuotaIntent) {
+	if q.State == state.QuotaClaimed {
+		s.deferQuotaBusy(q)
+	}
+}
+
 func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent) {
 	if q.NextAction == state.QuotaActionCheck {
 		return // a check never wakes the interrupted conversation
@@ -44,9 +54,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 	if err != nil {
 		if q.State == state.QuotaClaimed && errors.Is(err, state.ErrNotFound) {
 			s.log.Error("read quota admission owner", "err", err)
-			if holdErr := s.stateStore.HoldQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, "owner_unavailable"); holdErr != nil && !errors.Is(holdErr, state.ErrQuotaConflict) {
-				s.log.Error("hold quota continuation with unavailable owner", "err", holdErr)
-			}
+			s.quotaDue.holdUnstarted(q, "owner_unavailable")
 		} else {
 			s.quotaDue.deferQuotaStoreFailure(q, "read quota admission owner", err)
 		}
@@ -55,9 +63,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 	release, ok := s.claimQuotaActions(keys)
 	if !ok {
 		if q.State == state.QuotaClaimed {
-			if err := s.stateStore.DeferQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, time.Now().UTC().Add(taskDispatchInterval), "busy"); err != nil && !errors.Is(err, state.ErrQuotaConflict) {
-				s.log.Error("defer quota continuation behind manual action", "err", err)
-			}
+			s.deferQuotaBusy(q)
 		}
 		return
 	}
@@ -85,6 +91,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		return
 	}
 	if !cfg.AutoContinue {
+		s.returnDisabledQuotaClaim(q)
 		return
 	}
 	normalizeTaskConcurrency(&cfg)
@@ -103,18 +110,9 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			s.quotaContinuation.recordRefusedStart(q, reservationGeneration, admittedTurn, reason)
 			return
 		}
-		fresh, err := s.stateStore.GetQuota(q.AgentID)
-		if err == nil && fresh.EpisodeID == q.EpisodeID && fresh.AttemptToken == q.AttemptToken {
-			if err := s.stateStore.HoldQuota(q.AgentID, q.EpisodeID, fresh.Revision, q.AttemptToken, reason); err != nil {
-				s.log.Error("hold quota continuation", "err", err)
-			}
-		}
+		s.quotaDue.holdUnstarted(q, reason)
 	}
-	deferBusy := func() {
-		if err := s.stateStore.DeferQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, time.Now().UTC().Add(taskDispatchInterval), "busy"); err != nil {
-			s.log.Error("defer quota continuation", "err", err)
-		}
-	}
+	deferBusy := func() { s.deferQuotaBusy(q) }
 	a, err := s.stateStore.ReadAgent(q.AgentID)
 	if err != nil || a.Archived || a.Interface != "chat" {
 		hold("archived")
@@ -264,6 +262,9 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			lockPolicy()
 			defer unlockPolicy()
 			current, err := s.stateStore.GetQuota(q.AgentID)
+			if err != nil && !errors.Is(err, state.ErrNotFound) {
+				s.quotaDue.deferQuotaStoreFailure(q, "reread quota claim before resume", err)
+			}
 			if err != nil || current.Revision != q.Revision || current.AttemptToken != q.AttemptToken ||
 				current.EpisodeID != q.EpisodeID || current.State != state.QuotaClaimed {
 				passSettled = true
@@ -290,7 +291,8 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 				return nil
 			}
 			if !cfg.AutoContinue {
-				passSettled = true // disabling automatic continuation owns settlement
+				passSettled = true
+				s.returnDisabledQuotaClaim(q)
 				if q.AntigravitySelection != "" {
 					unlockPolicy()
 					s.stopInvalidatedQuotaResume(q.AgentID, generation)
@@ -298,6 +300,9 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 				return nil
 			}
 			current, err := s.stateStore.GetQuota(q.AgentID)
+			if err != nil && !errors.Is(err, state.ErrNotFound) {
+				s.quotaDue.deferQuotaStoreFailure(q, "reread quota claim after resume", err)
+			}
 			if err != nil || current.Revision != q.Revision || current.EpisodeID != q.EpisodeID ||
 				current.AttemptToken != q.AttemptToken || current.State != state.QuotaClaimed {
 				passSettled = true // another action changed the episode

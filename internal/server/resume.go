@@ -32,6 +32,9 @@ type resumeOverride struct {
 	// the source fresh and freeze the new high-level object instead of the frozen
 	// snapshot. Absent/false preserves the snapshot's frozen federation config.
 	ConfigRefresh bool `json:"config_refresh"`
+	// generation is a launch generation the server reserved before this resume.
+	// It never comes from a request; empty mints one.
+	generation string
 }
 
 // handleResume implements POST /api/sessions/{id}/resume (techspec §7.2).
@@ -294,7 +297,7 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 	// claimed opportunity releasable.
 	op := resumeOperation{
 		compose: func() (runtime.LaunchSpec, *runtime.APIError) {
-			return s.composeResumeSpecContextWithSource(ctx, resumeAgent, snap, backend, model, "", notice, sourceRevision)
+			return s.composeResumeSpecContextWithSource(ctx, resumeAgent, snap, backend, model, override.generation, notice, sourceRevision)
 		},
 		readBack: func() *runtime.APIError { return s.readBackRewindOnStart(ctx, id) },
 		activate: after,

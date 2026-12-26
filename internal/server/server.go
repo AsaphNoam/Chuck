@@ -530,6 +530,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		admit:   s.admitReadyTask,
 		publish: s.publishTaskUpdate,
 		start:   s.startAdmittedTask,
+		abandon: func(task state.Task) { s.taskProgress.deferTaskStart(task, "read back admission") },
 		slots:   make(chan struct{}, taskDispatchBatch),
 	}
 	s.taskProgress = taskProgression{
@@ -538,12 +539,14 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		publish:            s.publishTaskUpdate,
 		recoverParkedStage: s.recoverParkedStageTask,
 		dispatchCommitted:  s.dispatchCommittedTasks,
+		tryLockStart:       s.tryLockTaskStart,
+		stopOwned:          s.stopTaskRuntime,
 	}
 	s.taskStartRecovery = taskStartRecovery{
 		store:                    stateStore,
 		log:                      log,
 		tryLockStart:             s.tryLockTaskStart,
-		reap:                     s.StopStage,
+		reap:                     s.reapInterruptedStart,
 		publishInterruption:      s.publishRestartInterruption,
 		publishUnsuccessfulStart: s.taskProgress.publishUnsuccessfulStart,
 	}

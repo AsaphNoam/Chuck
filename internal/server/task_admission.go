@@ -18,6 +18,7 @@ type taskAdmission struct {
 	admit   func(string, state.TaskReservation) (state.Task, bool, bool, error)
 	publish func(state.Task)
 	start   func(context.Context, state.Task)
+	abandon func(state.Task) // returns a reservation no worker will start
 
 	mu              sync.Mutex
 	after           state.ReadyTaskCursor
@@ -67,7 +68,12 @@ func (a *taskAdmission) dispatchReady(ctx context.Context) {
 	}
 	// An admission is provisional. Even a whole page of admitted starts
 	// can defer back to ready while one borrowed chat is busy.
-	for i, task := range ready {
+	for i, row := range ready {
+		if row.Err != nil {
+			a.log.Warn("skip unreadable ready task", "err", row.Err)
+			continue
+		}
+		task := row.Task
 		plan, ok := a.plan(task)
 		if !ok || (capacityBlocked && plan.Claim != state.ClaimBorrowed) {
 			continue
@@ -78,7 +84,7 @@ func (a *taskAdmission) dispatchReady(ctx context.Context) {
 		case a.slots <- struct{}{}:
 		default:
 			if i > 0 {
-				a.after = ready[i-1].ReadyCursor()
+				a.after = ready[i-1].Cursor
 			}
 			a.capacityBlocked = capacityBlocked
 			return
@@ -86,7 +92,11 @@ func (a *taskAdmission) dispatchReady(ctx context.Context) {
 		admitted, ok, full, err := a.admit(task.TaskID, plan)
 		capacityBlocked = capacityBlocked || full
 		if err != nil {
-			a.log.Debug("task admission failed", "task", task.TaskID, "err", err)
+			a.log.Warn("task admission failed", "task", task.TaskID, "err", err)
+			// The reservation may have committed before its read-back failed.
+			// This attempt will never start, so give it back; the attempt id
+			// makes that a no-op when nothing was reserved.
+			a.abandon(state.Task{TaskID: task.TaskID, StartAttemptID: plan.AttemptID})
 		}
 		if err != nil || !ok {
 			// Not admitted: no capacity, another task holds this agent, or the row
@@ -104,7 +114,7 @@ func (a *taskAdmission) dispatchReady(ctx context.Context) {
 		a.after = state.ReadyTaskCursor{}
 		a.capacityBlocked = false
 	} else {
-		a.after = ready[len(ready)-1].ReadyCursor()
+		a.after = ready[len(ready)-1].Cursor
 		a.capacityBlocked = capacityBlocked
 	}
 }

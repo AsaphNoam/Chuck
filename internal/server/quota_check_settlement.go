@@ -271,7 +271,12 @@ func (c *quotaCheckSettlement) cleanup(ctx context.Context) {
 		return
 	}
 	now := time.Now()
-	for _, q := range pending {
+	for _, row := range pending {
+		if row.Err != nil {
+			c.log.Error("skip unreadable quota check cleanup", "agent", row.AgentID, "err", row.Err)
+			continue
+		}
+		q := row.Intent
 		c.mu.Lock()
 		if c.cleanupTried == nil {
 			c.cleanupTried = map[string]quotaCleanupAttempt{}

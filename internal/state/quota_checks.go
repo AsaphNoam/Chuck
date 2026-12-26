@@ -197,12 +197,31 @@ WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt
 // PendingQuotaCheckCleanups lists exact probe references awaiting cleanup. The
 // caller skips any whose check is still running in this process.
 func (s *Store) PendingQuotaCheckCleanups(limit int) ([]QuotaIntent, error) {
-	return s.PendingQuotaCheckCleanupsAfter(limit, "")
+	page, err := s.PendingQuotaCheckCleanupsAfter(limit, "")
+	if err != nil {
+		return nil, err
+	}
+	var items []QuotaIntent
+	for _, row := range page {
+		if row.Err != nil {
+			return nil, row.Err
+		}
+		items = append(items, row.Intent)
+	}
+	return items, nil
+}
+
+// QuotaCleanupRow is one visited cleanup reference. AgentID is the page key and
+// stays valid when Err reports a row that could not be decoded.
+type QuotaCleanupRow struct {
+	AgentID string
+	Intent  QuotaIntent
+	Err     error
 }
 
 // PendingQuotaCheckCleanupsAfter pages a stable key so failed, busy and cooling
 // references cannot monopolize every bounded cleanup sweep.
-func (s *Store) PendingQuotaCheckCleanupsAfter(limit int, afterAgentID string) ([]QuotaIntent, error) {
+func (s *Store) PendingQuotaCheckCleanupsAfter(limit int, afterAgentID string) ([]QuotaCleanupRow, error) {
 	if limit < 1 || limit > MaxQuotaDueBatch {
 		return nil, ErrQuotaConflict
 	}
@@ -211,13 +230,14 @@ func (s *Store) PendingQuotaCheckCleanupsAfter(limit int, afterAgentID string) (
 		return nil, err
 	}
 	defer rows.Close()
-	var items []QuotaIntent
+	var page []QuotaCleanupRow
 	for rows.Next() {
-		q, err := scanQuota(rows)
-		if err != nil {
+		var row QuotaCleanupRow
+		if err := scanColumns(rows, map[string]any{"agent_id": &row.AgentID}); err != nil {
 			return nil, err
 		}
-		items = append(items, q)
+		row.Intent, row.Err = scanQuota(rows)
+		page = append(page, row)
 	}
-	return items, rows.Err()
+	return page, rows.Err()
 }

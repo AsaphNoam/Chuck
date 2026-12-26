@@ -214,7 +214,6 @@ type Task struct {
 	Revision int `json:"revision"`
 
 	ReadyAt        *time.Time `json:"ready_at,omitempty"`
-	readyOrder     int64
 	StartClaimedAt *time.Time `json:"start_claimed_at,omitempty"`
 	CreatedAt      time.Time  `json:"created_at"`
 	UpdatedAt      time.Time  `json:"updated_at"`
@@ -1030,6 +1029,7 @@ func scanTask(row rowScanner) (Task, error) {
 	var pendingRelease, continuationPending, pendingYield, resumeNeeded, cleanupUnsafe, lateStart int
 	var readyAt, startClaimedAt, startedAt, finishedAt, cleanupFirstFailureAt, cleanupNextRetryAt, scheduledFor sql.NullString
 	var createdAt, updatedAt string
+	var readyOrder int64 // paged through ReadyTaskCursor
 	if err := row.Scan(&t.TaskID, &t.Project, &t.DisplayName, &t.Instruction, &t.TargetKind,
 		&t.TargetAgentID, &t.Role, &t.Backend, &t.Model, &t.Effort, &t.Fast, &t.Group, &t.State, &t.Outcome, &t.OutcomeSource,
 		&t.OutcomeSummary, &t.OutcomeDetails, &t.AttentionReason, &t.CreatedByKind,
@@ -1039,7 +1039,7 @@ func scanTask(row rowScanner) (Task, error) {
 		&t.CleanupFailureCount, &cleanupFirstFailureAt, &cleanupNextRetryAt, &t.CleanupLastError,
 		&cleanupUnsafe,
 		&t.StartAttemptID, &t.StartAttemptCount, &t.ScheduleID, &scheduledFor, &lateStart, &t.Revision,
-		&readyAt, &t.readyOrder, &startClaimedAt, &createdAt, &updatedAt, &startedAt, &finishedAt); err != nil {
+		&readyAt, &readyOrder, &startClaimedAt, &createdAt, &updatedAt, &startedAt, &finishedAt); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Task{}, err
 		}
@@ -1389,36 +1389,62 @@ type TaskReservation struct {
 // at most limit of them. The limit is the caller's: whatever one dispatch pass
 // leaves is still ready for the next one.
 func (s *Store) ReadyTasks(limit int) ([]Task, error) {
-	return s.ReadyTasksAfter(limit, ReadyTaskCursor{})
+	page, err := s.ReadyTasksAfter(limit, ReadyTaskCursor{})
+	if err != nil {
+		return nil, err
+	}
+	tasks := make([]Task, 0, len(page))
+	for _, row := range page {
+		if row.Err != nil {
+			return nil, row.Err
+		}
+		tasks = append(tasks, row.Task)
+	}
+	return tasks, nil
 }
 
 // ReadyTaskCursor is a position in the durable admission order. Its zero value
-// starts a sweep from the beginning.
-type ReadyTaskCursor struct{ order int64 }
+// starts a sweep from the beginning. The key stays as stored, so a row whose
+// ordinal is itself unreadable still has a place.
+type ReadyTaskCursor struct{ order any }
 
-func (t Task) ReadyCursor() ReadyTaskCursor { return ReadyTaskCursor{order: t.readyOrder} }
+// ReadyTaskRow is one visited row of a ready page. Err reports a row that could
+// not be decoded; its cursor is still valid.
+type ReadyTaskRow struct {
+	Task   Task
+	Cursor ReadyTaskCursor
+	Err    error
+}
 
 // ReadyTasksAfter uses the cursor's persisted readiness ordinal. It remains
-// valid even when the cursor's row leaves the ready queue.
-func (s *Store) ReadyTasksAfter(limit int, after ReadyTaskCursor) ([]Task, error) {
+// valid even when the cursor's row leaves the ready queue. One unreadable row is
+// reported in place and never hides the rows after it (TS-01.R49, INV §7).
+func (s *Store) ReadyTasksAfter(limit int, after ReadyTaskCursor) ([]ReadyTaskRow, error) {
+	if after.order == nil {
+		after.order = int64(0)
+	}
 	rows, err := s.db.Query(taskSelect+` WHERE state = ? AND ready_order > ? ORDER BY ready_order LIMIT ?`,
 		TaskReady, after.order, limit)
 	if err != nil {
 		return nil, fmt.Errorf("state: list ready tasks: %w", err)
 	}
 	defer rows.Close()
-	tasks := []Task{}
+	page := []ReadyTaskRow{}
 	for rows.Next() {
-		task, err := scanTask(rows)
-		if err != nil {
-			return nil, err
+		var row ReadyTaskRow
+		var taskID string
+		if err := scanColumns(rows, map[string]any{"task_id": &taskID, "ready_order": &row.Cursor.order}); err != nil {
+			return nil, fmt.Errorf("state: read ready task order: %w", err)
 		}
-		tasks = append(tasks, task)
+		if row.Task, row.Err = scanTask(rows); row.Err != nil {
+			row.Err = fmt.Errorf("state: ready task %q: %w", taskID, row.Err)
+		}
+		page = append(page, row)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("state: iterate ready tasks: %w", err)
 	}
-	return tasks, nil
+	return page, nil
 }
 
 // AdmitReadyTask moves one ready task to starting, taking capacity and the
@@ -2054,28 +2080,36 @@ WHERE task_id = ? AND cleanup_unsafe = 0 AND (pending_release = 1 OR pending_yie
 	return nil
 }
 
+// TaskCleanupKey names one due cleanup and its place in the stored due order.
+// Its zero value starts a sweep from the beginning.
+type TaskCleanupKey struct{ due, TaskID string }
+
 // DueTaskCleanup returns a bounded batch of unresolved effects whose durable
-// retry deadline has passed. Empty deadlines are newly committed intents.
-func (s *Store) DueTaskCleanup(limit int) ([]Task, error) {
+// retry deadline has passed. Empty deadlines are newly committed intents. It
+// reads only keys: the caller rereads each task before acting, so one
+// unreadable row cannot hide the others (TS-01.R49, INV §7).
+func (s *Store) DueTaskCleanup(limit int, after TaskCleanupKey) ([]TaskCleanupKey, error) {
 	if limit <= 0 || limit > 8 {
 		limit = 8
 	}
-	rows, err := s.db.Query(taskSelect+`
+	const due = `COALESCE(cleanup_next_retry_at, finished_at, updated_at)`
+	rows, err := s.db.Query(`SELECT `+due+`, task_id FROM tasks
 WHERE (pending_release = 1 OR pending_yield = 1)
   AND cleanup_unsafe = 0
   AND (cleanup_next_retry_at IS NULL OR cleanup_next_retry_at <= ?)
-ORDER BY COALESCE(cleanup_next_retry_at, finished_at, updated_at), task_id LIMIT ?`, formatTime(timeNow()), limit)
+  AND (`+due+`, task_id) > (?, ?)
+ORDER BY `+due+`, task_id LIMIT ?`, formatTime(timeNow()), after.due, after.TaskID, limit)
 	if err != nil {
 		return nil, fmt.Errorf("state: list due task cleanup: %w", err)
 	}
 	defer rows.Close()
-	out := []Task{}
+	out := []TaskCleanupKey{}
 	for rows.Next() {
-		task, err := scanTask(rows)
-		if err != nil {
-			return nil, err
+		var key TaskCleanupKey
+		if err := rows.Scan(&key.due, &key.TaskID); err != nil {
+			return nil, fmt.Errorf("state: scan due task cleanup: %w", err)
 		}
-		out = append(out, task)
+		out = append(out, key)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("state: iterate due task cleanup: %w", err)
@@ -2092,8 +2126,11 @@ ORDER BY COALESCE(cleanup_next_retry_at, finished_at, updated_at), task_id LIMIT
 // The generation is required, so a resumed agent's exit cannot interrupt work
 // assigned to the runtime that replaced it. A task that already recorded a
 // result is untouched, which is what makes the stop that follows a report safe.
+// A wake that ends before its turn was confirmed is a failed start: the worker
+// holding that reservation spends the attempt (FS-16.R25).
 func (s *Store) InterruptTaskForAgent(agentID, generation, reason, recoveryKind string) (Task, bool, error) {
-	return s.interrupt(reason, recoveryKind, `assigned_agent_id = ? AND assigned_generation = ?`, agentID, generation)
+	return s.interrupt(reason, recoveryKind, `assigned_agent_id = ? AND assigned_generation = ?
+  AND NOT (state = 'starting' AND runtime_claim = 'woke')`, agentID, generation)
 }
 
 // InterruptTask interrupts one task by id, for a recovery sweep that already

@@ -25,6 +25,8 @@ type taskCleanup struct {
 	publishRelease    func(state.Task)
 	publishYield      func(state.Task)
 	reconcilePipeline func(state.Task)
+
+	dueAfter state.TaskCleanupKey // owned by startup recovery, then the task tick
 }
 
 type taskCleanupTurn struct {
@@ -76,12 +78,16 @@ func (c *taskCleanup) releaseReportedTask(ctx context.Context, agentID, generati
 // reconcileDueTaskCleanup performs one bounded pass. The caller decides whether failure
 // to list due work is fatal (startup) or can wait for the next tick.
 func (c *taskCleanup) reconcileDueTaskCleanup(ctx context.Context) error {
-	tasks, err := c.store.DueTaskCleanup(taskDispatchBatch)
+	due, err := c.store.DueTaskCleanup(taskDispatchBatch, c.dueAfter)
 	if err != nil {
 		return err
 	}
-	for _, task := range tasks {
-		c.finish(ctx, task.TaskID)
+	for _, key := range due {
+		c.dueAfter = key
+		c.finish(ctx, key.TaskID)
+	}
+	if len(due) < taskDispatchBatch {
+		c.dueAfter = state.TaskCleanupKey{}
 	}
 	return nil
 }
@@ -96,6 +102,9 @@ func (c *taskCleanup) finishObserved(ctx context.Context, taskID string, observe
 	unlock := c.lockStart(taskID)
 	defer unlock()
 	task, err := c.store.ReadTask(taskID)
+	if err != nil && !errors.Is(err, state.ErrNotFound) {
+		c.log.Warn("read task cleanup", "task", taskID, "err", err)
+	}
 	if err != nil || task.CleanupUnsafe || (!task.PendingRelease && !task.PendingYield) {
 		return
 	}

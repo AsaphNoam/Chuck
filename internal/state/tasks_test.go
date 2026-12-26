@@ -901,11 +901,15 @@ func TestReadyTasksAreListedInAdmissionOrder(t *testing.T) {
 		t.Fatalf("ReadTask: %v", err)
 	}
 
-	bounded, err := reopened.ReadyTasksAfter(2, ready[1].ReadyCursor())
+	page, err := reopened.ReadyTasksAfter(2, ReadyTaskCursor{})
+	if err != nil || len(page) != 2 {
+		t.Fatalf("ReadyTasksAfter: %d rows, %v", len(page), err)
+	}
+	bounded, err := reopened.ReadyTasksAfter(2, page[1].Cursor)
 	if err != nil {
 		t.Fatalf("ReadyTasksAfter: %v", err)
 	}
-	if len(bounded) != 1 || bounded[0].DisplayName != "third" {
+	if len(bounded) != 1 || bounded[0].Task.DisplayName != "third" {
 		t.Fatalf("second admission page = %+v, want third only", bounded)
 	}
 }
@@ -1215,5 +1219,47 @@ func TestFastColumnsAreNonNullAndOffByDefault(t *testing.T) {
 		if colType != "INTEGER" || notNull != 1 || !dflt.Valid || dflt.String != "0" {
 			t.Errorf("%s.fast = %s notnull=%d default=%v, want INTEGER notnull=1 default=0", table, colType, notNull, dflt)
 		}
+	}
+}
+
+// TS-01.R49, INV §7: pages keep order and place across rows that cannot be
+// decoded, and a failed query is still an error.
+func TestBoundedPagesReportUnreadableRowsInPlace(t *testing.T) {
+	st, _ := newTestStore(t)
+	var ids []string
+	for _, name := range []string{"one", "two", "three"} {
+		ids = append(ids, newTask(t, st, "my-app", name).TaskID)
+	}
+	if _, err := st.db.Exec(`UPDATE tasks SET updated_at='invalid' WHERE task_id=?`, ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	page, err := st.ReadyTasksAfter(8, ReadyTaskCursor{})
+	if err != nil || len(page) != 3 || page[0].Task.TaskID != ids[0] || page[1].Err == nil || page[2].Task.TaskID != ids[2] {
+		t.Fatalf("mixed ready page = %+v, %v", page, err)
+	}
+	if rest, err := st.ReadyTasksAfter(8, page[1].Cursor); err != nil || len(rest) != 1 || rest[0].Task.TaskID != ids[2] {
+		t.Fatalf("after unreadable row = %+v, %v", rest, err)
+	}
+	if _, err := st.db.Exec(`UPDATE tasks SET pending_release=1`); err != nil {
+		t.Fatal(err)
+	}
+	var due []string
+	var after TaskCleanupKey
+	for range ids {
+		keys, err := st.DueTaskCleanup(1, after)
+		if err != nil || len(keys) != 1 {
+			t.Fatalf("cleanup page = %+v, %v", keys, err)
+		}
+		after = keys[0]
+		due = append(due, after.TaskID)
+	}
+	if len(due) != 3 || due[2] != ids[1] {
+		t.Fatalf("due cleanup = %v, want the unreadable row %s last", due, ids[1])
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ReadyTasksAfter(8, ReadyTaskCursor{}); err == nil {
+		t.Fatal("closed store returned a ready page")
 	}
 }

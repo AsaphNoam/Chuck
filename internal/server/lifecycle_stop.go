@@ -40,6 +40,23 @@ func (l *agentLifecycle) stopExecutionClaimed(ctx context.Context, agentID, gene
 	return stopped && err == nil, err
 }
 
+// reapInterruptedStart ends what an interrupted task start left behind, and
+// nothing a later start brought up. With no execution recorded at all it only
+// retires leftover registration.
+func (l *agentLifecycle) reapInterruptedStart(ctx context.Context, agentID, generation string) error {
+	if !l.claimLifecycle(agentID) {
+		return errors.New("a lifecycle transition is already in progress")
+	}
+	defer l.releaseLifecycle(agentID)
+	if l.registry.Generation(agentID) == "" {
+		if _, err := l.store.ReadRunning(agentID); errors.Is(err, state.ErrNotFound) {
+			return l.stopRuntimeClaimed(ctx, agentID)
+		}
+	}
+	_, err := l.stopExecutionClaimed(ctx, agentID, generation, false, "")
+	return err
+}
+
 // stopRuntimeClaimed performs the stop + teardown. The caller must already hold the
 // lifecycle claim for the agent.
 func (l *agentLifecycle) stopRuntimeClaimed(ctx context.Context, agentID string) error {

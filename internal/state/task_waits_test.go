@@ -76,7 +76,7 @@ func TestTaskCleanupFailureBacksOffWithoutChangingTaskOutcome(t *testing.T) {
 	if first.State != TaskFinished || first.Outcome != OutcomeSuccess || first.CleanupFailureCount != 1 || first.CleanupNextRetryAt == nil || !first.CleanupNextRetryAt.Equal(now.Add(2*time.Second)) {
 		t.Fatalf("first cleanup failure = %+v", first)
 	}
-	if due, err := st.DueTaskCleanup(8); err != nil || len(due) != 0 {
+	if due, err := st.DueTaskCleanup(8, TaskCleanupKey{}); err != nil || len(due) != 0 {
 		t.Fatalf("due before retry = %+v, %v", due, err)
 	}
 	now = now.Add(2 * time.Second)
@@ -112,7 +112,7 @@ func TestUnsafeTaskCleanupRequiresExplicitRepair(t *testing.T) {
 	if !unsafe.CleanupUnsafe || unsafe.CleanupNextRetryAt != nil || unsafe.AttentionReason == "" {
 		t.Fatalf("unsafe cleanup = %+v", unsafe)
 	}
-	if due, err := st.DueTaskCleanup(8); err != nil || len(due) != 0 {
+	if due, err := st.DueTaskCleanup(8, TaskCleanupKey{}); err != nil || len(due) != 0 {
 		t.Fatalf("unsafe cleanup was retried automatically: %+v, %v", due, err)
 	}
 	repaired, err := st.RepairTaskCleanup(task.TaskID)

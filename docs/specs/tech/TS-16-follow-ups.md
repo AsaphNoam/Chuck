@@ -125,6 +125,9 @@ Only one worker atomically claims a pending item before provider admission. Enfo
 host and per-origin concurrency and a bounded wait; a pending capture survives a saturated
 worker pool. On startup dispatch still-pending items, while a previously claimed attempt
 becomes interrupted and explicitly retryable. Retry deduplicates by request ID.
+While Chuck runs, an attempt whose worker ended without recording its outcome also becomes
+interrupted and explicitly retryable, without another model request. A pending item that cannot
+be read or claimed is reported and does not hold back the items after it.
 
 **R8 — Guarded result application.** Accept only the typed terminal title/description
 result for the matching item and current attempt. Apply it transactionally only while the item
@@ -279,6 +282,8 @@ HTTP and action adapters; `internal/cli` operator commands; desktop file-viewer/
 annotation navigation and delivery helpers; and TS-15's sidecar runtime. Exact route/tool spellings
 are implementation choices, but must expose the request and authorization contracts above.
 
+- R7 lost outcomes and refused claims: `TestLostFormulationOutcomeBecomesRetryable`,
+  `TestAbandonedFormulationKeepsNewerWork` and `TestRefusedFormulationClaimsDoNotPinQueue`.
 - R7 restart recovery: `TestFollowUpStartupPreservesCaptureThroughInterruptedRetry` covers
   retained evidence and fresh Retry authority. `TestFollowUpStartupRetriesInterruptedRecoveryAfterWriteLock`
   holds a competing SQLite write lock through the first fence attempt, then verifies that the

@@ -1,7 +1,9 @@
 package server
 
 import (
+	"context"
 	"log/slog"
+	"sync"
 
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -17,38 +19,31 @@ type taskProgression struct {
 	recoverParkedStage func(state.Task)
 	dispatchCommitted  func()
 
+	tryLockStart func(string) (func(), bool)
+	stopOwned    func(context.Context, state.Task, string) (bool, error)
+
 	parkedTaskAfter string // owned by the task tick
+	startMu         sync.Mutex
+	unsettledStarts []taskStartSettlement
 }
 
 // parkTaskStart stops a task whose target can never become startable, spending no
 // attempt, because retrying it is not a repair (FS-16.R8, R19).
 func (p *taskProgression) parkTaskStart(task state.Task, reason string) {
-	if parked, ok, err := p.store.ParkTaskStart(task.TaskID, task.StartAttemptID, reason); err != nil {
-		p.log.Debug("park task start failed", "task", task.TaskID, "err", err)
-	} else if ok {
-		p.publishUnsuccessfulStart(parked)
-	}
+	p.settleTaskStart(taskStartSettlement{task: task, outcome: startParked, reason: reason})
 }
 
 // deferTaskStart gives an admitted reservation back without spending an attempt:
 // contention is not a failed start (FS-16.R25).
 func (p *taskProgression) deferTaskStart(task state.Task, why string) {
-	if deferred, ok, err := p.store.AbandonTaskStart(task.TaskID, task.StartAttemptID); err != nil {
-		p.log.Debug("abandon task start failed", "task", task.TaskID, "why", why, "err", err)
-	} else if ok {
-		p.publish(deferred)
-	}
+	p.settleTaskStart(taskStartSettlement{task: task, outcome: startDeferred, reason: why})
 }
 
 // failTaskStart spends one of the bounded attempts and parks the task on the
 // last one, so a start that keeps failing surfaces instead of retrying forever
 // (FS-16.R8, R25, INV §8).
 func (p *taskProgression) failTaskStart(task state.Task, reason string) {
-	if failed, ok, err := p.store.FailTaskStart(task.TaskID, task.StartAttemptID, reason); err != nil {
-		p.log.Debug("fail task start failed", "task", task.TaskID, "err", err)
-	} else if ok {
-		p.publishUnsuccessfulStart(failed)
-	}
+	p.settleTaskStart(taskStartSettlement{task: task, outcome: startFailed, reason: reason})
 }
 
 // publishUnsuccessfulStart follows a committed park or failed attempt from
