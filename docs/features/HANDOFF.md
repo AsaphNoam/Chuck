@@ -563,11 +563,7 @@ chooses a look.
 
 ## Review queue
 
-- **R84 workspace operations** — Review the checkpoint titled
-  "Move workspace operations behind lifecycle reservations" (TS-01.R60/R84,
-  TS-12.R7/R11–R17, INV §§5/9/15/17/23). Check exclusion in both orders,
-  durable checkout users after restart, fresh consent and the absence proof.
-  Focused verification is in project resources under `r84-workspace/`.
+R84 workspace operations moved to Review findings for `/fix`.
 
 R80 continuation settlement moved to Review findings for `/fix`.
 
@@ -1595,6 +1591,43 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Application services R84 workspace operations (`01be35a2`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Keep this checkpoint together for `/fix` (TS-01.R60/R84). Review
+`tk_d0ecd76e461f603c` passed 11 focused shuffled FTS5 race tests, including
+stable symlinks in both orders, uncertain owners without a cwd, interrupted
+removal, fresh consent and symlinked-parent recovery. Disposable Go overlays
+reproduced the following gaps in the extracted behavior.
+
+- **Must fix** **R84-IDENTITY-1** (TS-12.R7/R14–R15, INV §§5/9/17/23).
+  Inventory project and run removal, start holds and durable publication in
+  `lifecycle_gate.go` and `state.RunningCheckouts`. Resolved strings can
+  differ for the same directory. On case-insensitive macOS, two spellings
+  verified by `os.SameFile` admitted both start during removal and removal
+  during start. After launch the gate resolves the session cwd again and
+  treats a failed lookup of a nonempty path as a distinct checkout. Launch
+  an ordinary fake-provider agent in a stopped run's checkout through
+  `PIPELINES` instead of `pipelines`, or unlink or retarget its cwd symlink
+  after launch. Each removal succeeded, deleted the directory and committed
+  `removed`. A stable symlink blocked it. After SQLite reopen a fresh gate
+  also allowed an unlinked alias with unverified PID birth while the process
+  still occupied the directory. Carry stable checkout identity through the
+  claim and durable handoff, refuse uncertainty and retain missing-path
+  exclusion during recreation. Exercise both orders and restart.
+- **Must fix** **R84-ROLLBACK-1** (TS-12.R13, INV §§5/15/17/23).
+  `pipeline_workspace.go:rollbackRunWorkspace` force-removes any existing
+  path after failed add, verification or ownership publication. A real
+  `post-checkout` hook writing `local.txt` then exiting 1 left that file
+  with Git alone. Chuck deleted it. Require proof of attribution and
+  unchanged contents before cleanup, preserve ambiguous artifacts with
+  recovery guidance and guard branch deletion against a moved ref.
+- **Must fix** **R84-PLAN-1** (TS-12.R12/R14, INV §§7/17).
+  `pipeline_workspace.go:planWorkspace` ignores project ownership read
+  errors. Making `project_worktrees` unavailable produced a ready project
+  plan with no branch despite a confirmed read failure. Propagate the error
+  to preview and Start so they cannot freeze incomplete ownership metadata.
+  Retain the ordinary checkout path for a confirmed missing row.
 
 ### Application services R80 continuation settlement (`f630c526`) — repair pending independent check — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
