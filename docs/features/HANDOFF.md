@@ -266,6 +266,7 @@ Follow the selected skill. Archives are not live queues.
   Increasing the host cap admitted the third capture and failed the saturation test.
   Evidence is under `r82-generation/` in shared project resources. The operator owns the
   combined Go suites and build. Revisit is the next R82 checkpoint.
+  Review of `b8bfb246` found R82-RECOVERY-1. Route startup fencing to `/fix`.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -495,11 +496,6 @@ chooses a look.
   TS-01.R75/R80, TS-10.R45–R47 and INV §§5/15/17–18/23. Check the ordering of
   exact-session cleanup and readiness, late results after cancellation, and
   R80-STORE-1 requeue behavior when cleanup displaces an unstarted claim.
-
-- **R82 capture and generation lifecycle** — Review “Isolate follow-up capture and scheduling”
-  against TS-01.R75/R82, TS-15.R8–R9 and TS-16.R5–R8. Check that durable capture survives
-  saturation, recovery leaves interrupted attempts explicitly retryable, and supersession
-  shares the provider admission guard.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1525,6 +1521,23 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Application services R82 capture and generation lifecycle (`b8bfb246`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix — R82-RECOVERY-1.** In `internal/server/follow_up_generation.go`,
+`recoverInterrupted` logs a failed startup write and returns. `startFollowUpWorker`
+then dispatches only pending rows. A previous process's running claim has no
+worker and refuses Retry until another restart or a superseding edit. This predates
+extraction (FS-23.R3, TS-01.R82, TS-15.R9, TS-16.R7, INV §§9/18/23).
+
+Claim a saved capture, hold `BEGIN IMMEDIATE` on a second SQLite connection
+through startup's busy timeout, then release it. After two worker ticks the probe
+still saw the same running attempt outside the registry and Retry failed. Releasing
+before startup yielded interrupted and accepted Retry. Retry fencing with bounded
+backoff before new admission, or scope recovery to old claims so it cannot
+interrupt fresh work. Verify pending work progresses and no provider call repeats.
+Focused shuffled plain SQLite and FTS5 race checks passed. Disabling per-origin
+exclusion failed the saturation characterization.
 
 ### Application services R81 dispatch progression (`8dcdb44b`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
