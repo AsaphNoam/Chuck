@@ -224,6 +224,10 @@ Follow the selected skill. Archives are not live queues.
   They include native head fallback, Edit, native-turn exclusion, disposal and lost Revisit
   replay. Removing the active lifecycle-claim check let stale prose commit and failed the
   characterization. Evidence is under `r82-publication/` in shared project resources.
+  Independent review closed `b24f356e` without findings. The characterization passed
+  against the parent and caught removal of the origin check. A disposable probe read
+  the committed result inside both guards. Focused shuffled server and state checks
+  passed in plain SQLite and FTS5 race runs.
   The operator owns the combined Go suites and build. Next characterize saturated scheduling
   and interrupted retry before moving them. Revisit remains a later checkpoint.
 
@@ -455,11 +459,6 @@ chooses a look.
   against TS-01.R81, FS-16.R23–R25/R48 and INV §§2/5/11/15/17. Check caller
   authority, masked absence, assignee refusal codes, arm replacement and task
   updates through both entry points.
-
-- **R82 guarded formulation publication** — Review the checkpoint titled
-  “Isolate guarded follow-up publication” against TS-01.R59/R82, TS-16.R7–R8 and
-  INV §§5/15/17/23/24. Check lifecycle and native-turn exclusion through commit,
-  including frozen-input fallback after a native head change.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
