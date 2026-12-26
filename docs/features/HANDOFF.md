@@ -238,7 +238,7 @@ Follow the selected skill. Archives are not live queues.
   cleanup. A SQLite test without Server verifies that a missed park notification
   reaches a transitive dependent and wakes its yielded watcher once. Removing
   recursive propagation in a disposable overlay failed that test. Spec checks passed.
-  The next R81 checkpoint can group ready admission,
+  Review of `8dcdb44b` found R81-PARK-1 below. Repair it before grouping ready admission,
   startup retry state and guarded runtime cleanup around this operation.
   The coordinator owns the combined Go suites and build.
   The initial R82 checkpoint moves guarded formulation publication and cleanup settlement
@@ -488,12 +488,6 @@ chooses a look.
   against TS-01.R75/R82, TS-15.R8–R9 and TS-16.R5–R8. Check that durable capture survives
   saturation, recovery leaves interrupted attempts explicitly retryable, and supersession
   shares the provider admission guard.
-
-- **R81 dispatch progression** — Review “Isolate task dispatch progression”
-  against TS-01.R75/R76/R81, TS-10.R3/R15/R19/R27/R35/R49 and INV §§5/15–18/23.
-  Check that start settlement keeps its attempt and publication rules, lost
-  notifications recover transitively, and waiters become eligible only after
-  yield cleanup.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1519,6 +1513,24 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Application services R81 dispatch progression (`8dcdb44b`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix — R81-PARK-1.** In `internal/server/task_progression.go`,
+`publishUnsuccessfulStart` publishes the park before `propagateTaskFailure` acts
+on the old snapshot. Retry can commit in between. `MarkSourceUnsatisfiable`
+and `NotifyTaskWaiters` then use only the source ID. The old park can block
+new work until manual Re-arm and resume an agent with no watched change.
+This ordering predates extraction (FS-16.R8/R23/R33, TS-01.R81, TS-10.R29/R49,
+INV §§5/15/18/23).
+
+Twelve focused shuffled FTS5 race checks passed. A separate SQLite race-build
+probe failed both assertions on this pin. In the third failed start's publish
+callback, Retry the launch task, create a success-dependent child and register
+a wait at the retried revision. Return and complete yield. The child became
+`dependency_failed` instead of `armed` and the waiter became `ready` instead of
+`waiting`. Fence propagation and wake writes against superseded source and
+watch versions atomically. Keep valid transitive failure and missed-hint recovery.
 
 ### Installed Antigravity restore test (`06726ad5`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
