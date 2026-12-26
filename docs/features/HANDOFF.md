@@ -211,6 +211,15 @@ Follow the selected skill. Archives are not live queues.
   Go suites and build.
   Retry and Re-arm are the next R81 checkpoints. Dispatch and its recovery,
   failure, waiter and cleanup cycle still move together after the controls.
+  The initial R82 checkpoint moves guarded formulation publication and cleanup settlement
+  into a private operation. The pre-extraction SQLite characterization passed for a current
+  attempt, an active lifecycle claim, a replaced origin, cancellation, deadline and resolution.
+  Focused shuffled plain SQLite and FTS5 race checks passed on `13502eee` plus the checkpoint.
+  They include native head fallback, Edit, native-turn exclusion, disposal and lost Revisit
+  replay. Removing the active lifecycle-claim check let stale prose commit and failed the
+  characterization. Evidence is under `r82-publication/` in shared project resources.
+  The operator owns the combined Go suites and build. Next characterize saturated scheduling
+  and interrupted retry before moving them. Revisit remains a later checkpoint.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -435,6 +444,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **R82 guarded formulation publication** — Review the checkpoint titled
+  “Isolate guarded follow-up publication” against TS-01.R59/R82, TS-16.R7–R8 and
+  INV §§5/15/17/23/24. Check lifecycle and native-turn exclusion through commit,
+  including frozen-input fallback after a native head change.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native

@@ -1047,54 +1047,29 @@ func truncateUTF8(s string, n int) string {
 	return s[:n]
 }
 
-// parseFollowUpProse validates the sidecar's reply as the typed result.
-// Anything else is a failure; model text never selects another action.
-func parseFollowUpProse(text string) (string, string, error) {
-	text = strings.TrimSpace(text)
-	if i, j := strings.Index(text, "{"), strings.LastIndex(text, "}"); i >= 0 && j > i {
-		text = text[i : j+1]
-	}
-	var out struct {
-		Title       string `json:"title"`
-		Description string `json:"description"`
-	}
-	if err := json.Unmarshal([]byte(text), &out); err != nil {
-		return "", "", errors.New("The formulation was not in the expected form.")
-	}
-	out.Title, out.Description = strings.TrimSpace(out.Title), strings.TrimSpace(out.Description)
-	if out.Title == "" || out.Description == "" || len(out.Title) > followUpMaxTitle || len(out.Description) > followUpMaxDescription {
-		return "", "", errors.New("The formulation was empty or too long.")
-	}
-	return out.Title, out.Description, nil
-}
-
 func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 	ctx, cancel := context.WithTimeout(ctx, runtime.SidecarDefaultTimeout)
 	defer cancel()
 	attempt := f.Generation.Attempt
-	finish := func(r state.FollowUpGenerationResult) {
-		if _, err := s.stateStore.FinishFollowUpGeneration(f.ItemID, attempt, r); err != nil {
-			s.log.Error("follow-ups: settle formulation", "item", f.ItemID, "err", err)
-		}
-	}
+	formulation := followUpFormulation{store: s.stateStore, log: s.log, lifecycle: &s.lifecycleGate, item: f}
 	if ctx.Err() != nil {
-		finish(state.FollowUpGenerationResult{Error: "The formulation was cancelled before it started."})
+		formulation.settle(state.FollowUpGenerationResult{Error: "The formulation was cancelled before it started."})
 		return
 	}
 	origin, err := s.readFollowUpOrigin(f.OriginAgentID)
 	if err != nil {
-		finish(state.FollowUpGenerationResult{Error: "The originating conversation is unavailable or changing. Retry to use its current context."})
+		formulation.settle(state.FollowUpGenerationResult{Error: "The originating conversation is unavailable or changing. Retry to use its current context."})
 		return
 	}
 	sel, err := s.quotaCheckSpec(f.OriginAgentID)
 	if err != nil {
-		finish(state.FollowUpGenerationResult{Error: "The originating chat's provider selection is unavailable. Edit the item or retry later."})
+		formulation.settle(state.FollowUpGenerationResult{Error: "The originating chat's provider selection is unavailable. Edit the item or retry later."})
 		return
 	}
 	// The cleanup record names the agent's configured backend; it must be the
 	// provider the frozen selection runs, or disposal could not reach it.
 	if backends, err := s.readBackendsOrDefault(); err != nil || backends.Backends[origin.backend].Type != sel.BackendType {
-		finish(state.FollowUpGenerationResult{Error: "The originating chat's provider changed while formulating. Retry to use its current provider."})
+		formulation.settle(state.FollowUpGenerationResult{Error: "The originating chat's provider changed while formulating. Retry to use its current provider."})
 		return
 	}
 	sel.OnSessionCreated = func(session string) error {
@@ -1109,12 +1084,12 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 	refs := s.sidecarRetrieval.refs
 	head, err := refs.TranscriptHead(f.OriginAgentID)
 	if err != nil {
-		finish(state.FollowUpGenerationResult{Error: "The originating transcript is unavailable. Edit the item or retry later."})
+		formulation.settle(state.FollowUpGenerationResult{Error: "The originating transcript is unavailable. Edit the item or retry later."})
 		return
 	}
 	input, err := followUpInput(ctx, refs, f, head)
 	if err != nil {
-		finish(state.FollowUpGenerationResult{Error: "Chuck could not read the originating transcript. Edit the item or retry later."})
+		formulation.settle(state.FollowUpGenerationResult{Error: "Chuck could not read the originating transcript. Edit the item or retry later."})
 		return
 	}
 	spec := runtime.SidecarSpec{Consumer: "follow-up", AttemptID: attempt, Selection: sel,
@@ -1158,7 +1133,7 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 		return !s.lifecycleInFlight(f.OriginAgentID) && matchesOrigin() && (!native || nativeHeadCurrent())
 	}
 	if !spec.Revalidate(false) {
-		finish(state.FollowUpGenerationResult{Error: "The originating conversation changed. Retry to use its current context."})
+		formulation.settle(state.FollowUpGenerationResult{Error: "The originating conversation changed. Retry to use its current context."})
 		return
 	}
 	// Retrieval reads only the conversation as it stood at admission; without
@@ -1180,84 +1155,19 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 	// A successful native result can lose only its head eligibility while
 	// waiting to publish. Continue once, with the same input and deadline,
 	// after releasing the lifecycle lock and after native settlement.
-	if s.publishFollowUpGeneration(ctx, f, origin, out, antigravity, matchesOrigin, idleHeadCurrent, finish) {
-		out = s.registry.Chat().ContinueAntigravitySidecarFresh(ctx, spec, out, true)
-		s.publishFollowUpGeneration(ctx, f, origin, out, antigravity, matchesOrigin, idleHeadCurrent, finish)
-	}
-}
-
-// publishFollowUpGeneration returns true only when a settled native result
-// needs the fresh continuation.
-func (s *Server) publishFollowUpGeneration(ctx context.Context, f state.FollowUp, origin followUpOrigin, out runtime.SidecarOutcome,
-	antigravity bool, matchesOrigin, idleHeadCurrent func() bool, finish func(state.FollowUpGenerationResult)) bool {
-	attempt := f.Generation.Attempt
-	s.log.Debug("follow-ups: sidecar finished", "item", f.ItemID, "attempt", attempt,
-		"status", out.Status, "route", out.Route, "native_failure", out.NativeFailure, "backend", out.Backend,
-		"model", out.ModelID, "provenance", out.Provenance, "usage", out.Usage, "cleaned", out.Cleaned)
-	if out.Cleaned && !antigravity {
-		if err := s.stateStore.ResolveSidecarAttempt(attempt); err != nil {
-			s.log.Error("follow-ups: settle formulation cleanup", "item", f.ItemID, "err", err)
-		}
-	}
-	route := out.Route
-	if out.Status != runtime.SidecarSucceeded {
-		finish(state.FollowUpGenerationResult{Route: route, Error: out.Reason})
-		return false
-	}
-	// Serialize the final identity check and result commit with Edit, rewind
-	// and switch admission. The store independently fences item mutations.
-	s.lifecycleMu.Lock()
-	defer s.lifecycleMu.Unlock()
-	finishExpired := func() {
-		reason := "The formulation was cancelled."
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			reason = "The formulation did not finish within its time bound."
-		}
-		finish(state.FollowUpGenerationResult{Route: route, Error: reason})
-	}
-	if ctx.Err() != nil {
-		finishExpired()
-		return false
-	}
-	if _, busy := s.lifecycleBusy[f.OriginAgentID]; busy || !matchesOrigin() {
-		finish(state.FollowUpGenerationResult{Route: route, Error: "The originating conversation changed. Retry to use its current context."})
-		return false
-	}
-	publish := func() {
-		if ctx.Err() != nil {
-			finishExpired()
-			return
-		}
-		title, desc, err := parseFollowUpProse(out.Text)
-		if err != nil {
-			finish(state.FollowUpGenerationResult{Route: route, Error: err.Error()})
-			return
-		}
-		result := state.FollowUpGenerationResult{Title: title, Description: desc, Route: route}
-		if antigravity {
-			result.Provenance = &state.FollowUpProvenance{Revision: out.Provenance.Revision, Head: out.Provenance.Head,
-				Backend: out.Backend, ModelID: out.ModelID}
-		}
-		if _, err := s.stateStore.FinishFollowUpGenerationContext(ctx, f.ItemID, attempt, result); err != nil {
-			if ctx.Err() != nil {
-				finishExpired()
-			} else {
-				s.log.Error("follow-ups: publish formulation", "item", f.ItemID, "err", err)
-			}
-		}
-	}
-	if antigravity && out.Route == runtime.SidecarRouteNative {
-		admitted := s.registry.Chat().WithIdleAntigravitySidecarOrigin(f.OriginAgentID, origin.generation, origin.session, func() bool {
+	withNativeOrigin := func(publish func()) bool {
+		return s.registry.Chat().WithIdleAntigravitySidecarOrigin(f.OriginAgentID, origin.generation, origin.session, func() bool {
 			if !idleHeadCurrent() {
 				return false
 			}
 			publish()
 			return true
 		})
-		return !admitted
 	}
-	publish()
-	return false
+	if formulation.publish(ctx, out, antigravity, matchesOrigin, withNativeOrigin) {
+		out = s.registry.Chat().ContinueAntigravitySidecarFresh(ctx, spec, out, true)
+		formulation.publish(ctx, out, antigravity, matchesOrigin, withNativeOrigin)
+	}
 }
 
 // ---- agent tool adapter (messaging.FollowUpControl) ----

@@ -1440,6 +1440,11 @@ revision and cancellation. A stale result cannot replace edits or resolution. Pr
 interrupted-attempt recovery, retained collection identity and replay of a Revisit receipt
 before fresh admission. No second launch or delivery on uncertain outcome.
 
+The first checkpoint keeps a private formulation operation in server. It settles sidecar
+cleanup and formulation results in state, with lifecycle exclusion through the commit. Server
+supplies the captured origin check and idle native-turn guard. A head-only refusal returns the
+fresh continuation decision to the same worker, which retains the original deadline and input.
+
 **R83 (planned) — Extract submission one command at a time.** Extend TS-03.R74/R99 and
 TS-08.R188. Verify actual Go writers against its independently reviewed shared examples before
 moving any command. Keep bounded parsing, upload slots, temporary file cleanup and response
