@@ -43,29 +43,32 @@ func (op sendSubmission) submit(ctx context.Context, id string, msg runtime.Mess
 		hashAction += "/recovery/" + sourceID
 	}
 	hash := messagePayloadHash(hashAction, msg)
-	old, err := op.store.AcceptedAttachmentReceipt(id, msg.RequestID)
+	old, err := op.store.ChatMessageReceipt(id, msg.RequestID)
 	if err == nil {
 		return op.replay(id, sourceID, hash, old)
 	}
 	if !errors.Is(err, state.ErrNotFound) {
-		return sendSubmissionResult{}, apiError(runtime.CodeInternal, "cannot read message receipt")
+		return sendSubmissionResult{}, chatSubmissionLookupError(err)
 	}
 	if sourceID != "" {
 		if err := op.expireHandoffs(); err != nil {
 			return sendSubmissionResult{}, apiError(runtime.CodeInternal, "cannot claim message recovery")
 		}
 		claimed, err := op.store.ClaimAttachmentRecovery(id, sourceID, msg.RequestID, hash)
+		if errors.Is(err, state.ErrChatSubmissionConflict) {
+			return sendSubmissionResult{}, chatSubmissionLookupError(err)
+		}
 		if err != nil {
 			return sendSubmissionResult{}, apiError(runtime.CodeInternal, "cannot claim message recovery")
 		}
 		if !claimed {
 			// An exact retry may have won after our first receipt read.
-			old, err := op.store.AcceptedAttachmentReceipt(id, msg.RequestID)
+			old, err := op.store.ChatMessageReceipt(id, msg.RequestID)
 			if err == nil {
 				return op.replay(id, sourceID, hash, old)
 			}
 			if !errors.Is(err, state.ErrNotFound) {
-				return sendSubmissionResult{}, apiError(runtime.CodeInternal, "cannot read message receipt")
+				return sendSubmissionResult{}, chatSubmissionLookupError(err)
 			}
 			return sendSubmissionResult{}, recoveryChangedError()
 		}

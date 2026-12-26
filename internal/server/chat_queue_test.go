@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -334,5 +335,44 @@ func TestStaleSendNowAfterStopDoesNotWakeAgent(t *testing.T) {
 	}
 	if _, err := srv.stateStore.AttachmentReceipt(id, "late-now"); err == nil {
 		t.Fatal("stale Send now recorded a receipt")
+	}
+}
+
+func TestSendNowIDConflictsWithSendAndTypedSteer(t *testing.T) {
+	srv, ts, promptLog := activationTestServer(t)
+	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	url := ts.URL + "/api/sessions/" + id
+	if err := srv.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{
+		AgentID: id, RequestID: "original", PayloadHash: "original", Action: "prompt", MessageJSON: `{"text":"queued"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	head, err := srv.stateStore.QueueChatInput(id, "original", state.ChatEnqueue{Generation: srv.registry.Generation(id)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := map[string]any{"request_id": "manual", "held_id": head.QueueEntryID, "expected_revision": 1, "admit": "head"}
+	if resp, body := queueRequest(t, http.MethodPost, url+"/prompt", now); resp.StatusCode != http.StatusAccepted || body["request_id"] != "original" {
+		t.Fatalf("Send now: %d %v", resp.StatusCode, body)
+	}
+	waitPrompts(t, promptLog, 1)
+	waitTurnReleased(t, srv, id)
+	for _, action := range []string{"steer", "prompt"} {
+		t.Run(action, func(t *testing.T) {
+			resp, body := queueRequest(t, http.MethodPost, url+"/"+action, map[string]string{"request_id": "manual", "text": "different"})
+			reply, _ := body["error"].(map[string]any)
+			if resp.StatusCode != http.StatusConflict || queueErrorCode(body) != "conflict" || reply["message"] != "request id already belongs to different content" {
+				t.Errorf("reused Send now ID: %d %v", resp.StatusCode, body)
+			}
+		})
+	}
+	if _, err := srv.stateStore.AttachmentReceipt(id, "manual"); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("collision created an input receipt: %v", err)
+	}
+	if resp, body := queueRequest(t, http.MethodPost, url+"/prompt", now); resp.StatusCode != http.StatusAccepted || body["request_id"] != "original" {
+		t.Fatalf("exact Send now replay: %d %v", resp.StatusCode, body)
+	}
+	if got := promptCount(t, promptLog); got != 1 {
+		t.Fatalf("got %d provider prompts, want 1", got)
 	}
 }

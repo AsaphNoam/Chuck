@@ -133,7 +133,13 @@ func (s *Server) continueRunFromConversation(ctx context.Context, receipt state.
 }
 
 func replayConversationInput(store *state.Store, receipt state.AttachmentReceipt, cause error) (state.AttachmentReceipt, bool, error) {
-	previous, err := store.AcceptedAttachmentReceipt(receipt.AgentID, receipt.RequestID)
+	previous, err := store.ChatMessageReceipt(receipt.AgentID, receipt.RequestID)
+	if errors.Is(err, state.ErrChatSubmissionConflict) || errors.Is(cause, state.ErrChatSubmissionConflict) {
+		return state.AttachmentReceipt{}, false, chatSubmissionLookupError(state.ErrChatSubmissionConflict)
+	}
+	if err != nil && !errors.Is(err, state.ErrNotFound) {
+		return state.AttachmentReceipt{}, false, chatSubmissionLookupError(err)
+	}
 	if err != nil {
 		return state.AttachmentReceipt{}, false, cause
 	}

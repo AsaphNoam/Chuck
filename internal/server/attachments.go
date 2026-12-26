@@ -273,18 +273,40 @@ func originalRequestJSON(action, recoverySource string, msg runtime.Message) str
 }
 
 // errRequestContentConflict reports a request ID reused for other content.
-var errRequestContentConflict = errors.New("request id already belongs to different content")
+var errRequestContentConflict = state.ErrChatSubmissionConflict
+
+var errMessageReceiptRead = errors.New("cannot read message receipt")
+
+func chatSubmissionLookupError(err error) *runtime.APIError {
+	if errors.Is(err, errRequestContentConflict) {
+		return apiError(runtime.CodeConflict, errRequestContentConflict.Error())
+	}
+	return apiError(runtime.CodeInternal, errMessageReceiptRead.Error())
+}
 
 // replayAttachments resolves a JSON replay's attachment IDs from the accepted
 // receipt's original-request evidence, before any retained file is opened, so
 // edits or pruning cannot turn an exact replay into an invalid upload
 // (TS-03.R99). It reports false when the request has no such evidence.
 func (s *Server) replayAttachments(agentID string, req *messageRequest) ([]attachment.Descriptor, bool, error) {
-	if !validRequestID(req.RequestID) {
+	if req.Admit != "" || !validRequestID(req.RequestID) {
 		return nil, false, nil
 	}
-	rec, err := s.stateStore.AcceptedAttachmentReceipt(agentID, req.RequestID)
-	if err != nil || rec.OriginalJSON == "" {
+	readReceipt := s.stateStore.AcceptedAttachmentReceipt
+	if strings.TrimSpace(req.Text) != "" || len(req.AttachmentIDs) > 0 {
+		readReceipt = s.stateStore.ChatMessageReceipt
+	}
+	rec, err := readReceipt(agentID, req.RequestID)
+	if errors.Is(err, state.ErrNotFound) {
+		return nil, false, nil
+	}
+	if errors.Is(err, errRequestContentConflict) {
+		return nil, false, err
+	}
+	if err != nil {
+		return nil, false, errMessageReceiptRead
+	}
+	if rec.OriginalJSON == "" {
 		return nil, false, nil
 	}
 	var original originalRequest
@@ -366,6 +388,8 @@ func attachmentAdmissionError(err error) *runtime.APIError {
 		return apiError(runtime.CodeAttachmentLimit, "This message is too large to send. Shorten it and send again.")
 	case errors.Is(err, errAttachmentBusy), errors.Is(err, errRequestContentConflict):
 		return apiError(runtime.CodeConflict, err.Error())
+	case errors.Is(err, errMessageReceiptRead):
+		return chatSubmissionLookupError(err)
 	case errors.As(err, &bodyLimit), errors.Is(err, attachment.ErrFileTooLarge), errors.Is(err, attachment.ErrTotalTooLarge), errors.Is(err, attachment.ErrTooManyFiles):
 		return apiError(runtime.CodeAttachmentLimit, "Choose up to 10 files, at most 10 MiB each and 25 MiB total")
 	case errors.Is(err, attachment.ErrInvalidImage):
@@ -462,6 +486,13 @@ func (s *Server) parseMessageMode(w http.ResponseWriter, r *http.Request, claime
 		}
 		if !validRequestID(req.RequestID) || !utf8.ValidString(req.Text) {
 			return fail(fmt.Errorf("invalid request id or text"))
+		}
+		if !edit && req.Admit == "" {
+			if _, err := s.stateStore.ChatMessageReceipt(id, req.RequestID); errors.Is(err, errRequestContentConflict) {
+				return fail(err)
+			} else if err != nil && !errors.Is(err, state.ErrNotFound) {
+				return fail(errMessageReceiptRead)
+			}
 		}
 		seen := map[string]bool{}
 		var total int64

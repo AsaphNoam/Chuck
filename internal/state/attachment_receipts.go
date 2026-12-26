@@ -113,6 +113,9 @@ func (s *Store) CreateAttachmentReceipt(r AttachmentReceipt) error {
 		return err
 	}
 	defer tx.Rollback()
+	if err := checkChatMessageID(tx, r.AgentID, r.RequestID); err != nil {
+		return err
+	}
 	if err := checkDraftRefusal(tx, r.AgentID, r.RequestID); err != nil {
 		return err
 	}
@@ -178,14 +181,25 @@ FROM attachment_receipts AS source WHERE agent_id=? AND request_id=? AND questio
 // ClaimAttachmentRecovery reserves the exact source before Send can admit the
 // successor through the ordinary conversation and assignment paths.
 func (s *Store) ClaimAttachmentRecovery(agentID, sourceID, requestID, payloadHash string) (bool, error) {
-	result, err := s.db.Exec(`UPDATE attachment_receipts AS source SET recovery_attempt_id=?,recovery_attempt_hash=?
+	tx, err := s.db.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	if err := checkChatMessageID(tx, agentID, requestID); err != nil {
+		return false, err
+	}
+	result, err := tx.Exec(`UPDATE attachment_receipts AS source SET recovery_attempt_id=?,recovery_attempt_hash=?
 WHERE agent_id=? AND request_id=? AND `+recoveryOffered,
 		requestID, payloadHash, agentID, sourceID)
 	if err != nil {
 		return false, err
 	}
 	n, err := result.RowsAffected()
-	return n > 0, err
+	if err != nil || n == 0 {
+		return false, err
+	}
+	return true, tx.Commit()
 }
 
 // FinishAttachmentRecovery settles the source if the matching successor was
@@ -276,6 +290,9 @@ func (s *Store) QueueAssignmentInput(r AttachmentReceipt) (string, bool, error) 
 		return "", false, err
 	}
 	defer tx.Rollback()
+	if err := checkChatMessageID(tx, r.AgentID, r.RequestID); err != nil {
+		return "", false, err
+	}
 	var taskID string
 	err = tx.QueryRow(`INSERT INTO attachment_receipts(agent_id,request_id,payload_hash,message_json,action,delivery,updated_at,assignment_task_id,original_json)
 SELECT ?,?,?,?,?,'prepared',?,task_id,? FROM tasks
@@ -489,6 +506,9 @@ func (s *Store) BindAssignmentInput(r AttachmentReceipt, taskID string) error {
 }
 
 func bindAssignmentInput(tx *sql.Tx, r AttachmentReceipt, taskID string) error {
+	if err := checkChatMessageID(tx, r.AgentID, r.RequestID); err != nil {
+		return err
+	}
 	if err := decideDraftAdmission(tx, r.AgentID, r.RequestID, r.DraftTracked); err != nil {
 		return err
 	}

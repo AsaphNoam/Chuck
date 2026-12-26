@@ -583,6 +583,14 @@ func (s *Store) RequestChatManualAdmission(agentID string, m ChatManualAdmission
 }
 
 func requestChatManualAdmissionTx(tx *sql.Tx, agentID string, m ChatManualAdmission) (AttachmentReceipt, error) {
+	if m.SendNow {
+		if err := checkSendNowID(tx, agentID, m.RequestID); err != nil {
+			return AttachmentReceipt{}, err
+		}
+		if err := checkChatMessageID(tx, agentID, m.RequestID); err != nil {
+			return AttachmentReceipt{}, err
+		}
+	}
 	head, err := chatQueueHead(tx, agentID)
 	if errors.Is(err, ErrNotFound) {
 		return AttachmentReceipt{}, ErrChatQueueChanged
@@ -647,6 +655,9 @@ func (s *Store) ChatQueueAdmission(agentID, requestID string) (AttachmentReceipt
 		return AttachmentReceipt{}, "", 0, err
 	}
 	r, err := s.AttachmentReceipt(agentID, head)
+	if errors.Is(err, ErrNotFound) {
+		return AttachmentReceipt{}, "", 0, errors.New("state: Send now admission is missing its head receipt")
+	}
 	return r, heldID, revision, err
 }
 
@@ -695,6 +706,9 @@ func (s *Store) RecordDraftSendRefusal(agentID, requestID, reason string) (strin
 	}
 	if exists > 0 {
 		return "accepted", nil
+	}
+	if err := checkChatMessageID(tx, agentID, requestID); err != nil {
+		return "", err
 	}
 	if _, err := tx.Exec(`INSERT INTO draft_send_decisions(agent_id,request_id,decision,reason,created_at) VALUES(?,?,'refused',?,?)`, agentID, requestID, reason, formatTime(time.Now().UTC())); err != nil {
 		return "", err

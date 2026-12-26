@@ -209,6 +209,9 @@ func draftSendRefusedError() *runtime.APIError {
 // verify the decision, or neither when the refusal is durable.
 func resolveDraftRefusal(store *state.Store, agentID, requestID, reason string) (state.AttachmentReceipt, *runtime.APIError) {
 	decision, err := store.RecordDraftSendRefusal(agentID, requestID, reason)
+	if errors.Is(err, state.ErrChatSubmissionConflict) {
+		return state.AttachmentReceipt{}, chatSubmissionLookupError(err)
+	}
 	if err == nil && decision == "refused" {
 		return state.AttachmentReceipt{}, nil
 	}

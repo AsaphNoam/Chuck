@@ -1128,7 +1128,7 @@ func (as *agentState) resolveSteerFallback(outcome SteerOutcome, callErr error, 
 	}
 	// The gate stays held through the claim, but a different input gets a
 	// fresh turn. Its receipt and cancellation belong to that new identity.
-	message, turnID := as.claimQueueEntryLocked(nil, false)
+	message, turnID, _ := as.claimQueueEntryLocked(nil, false)
 	if message.empty() {
 		as.abandonReservationLocked()
 		return Message{}, "", nil
@@ -1389,7 +1389,7 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		var nextTurn string
 		if as.turn.execTurnID == turnID && !as.stopped {
 			as.abandonReservationLocked()
-			next, nextTurn = as.claimQueueEntryLocked(nil, true)
+			next, nextTurn, _ = as.claimQueueEntryLocked(nil, true)
 		}
 		as.mu.Unlock()
 		c.clearInlineMail(as.agentID, prompt.deliveryKey)
@@ -1841,7 +1841,7 @@ func (c *ChatRuntime) finishTurn(as *agentState, turnID string) (Message, string
 	}
 	if observed == nil {
 		as.turn.turnActive = false
-		next, turn := as.claimQueueEntryLocked(nil, true)
+		next, turn, _ := as.claimQueueEntryLocked(nil, true)
 		questions := len(as.asyncQuestions) != 0
 		as.mu.Unlock()
 		if questions {
@@ -1914,7 +1914,7 @@ func (as *agentState) reserveHeldSuccessorLocked() (Message, string) {
 	}
 	// The same critical section hands the gate to the oldest waiting entry
 	// (TS-01.R54).
-	message, turnID := as.claimQueueEntryLocked(nil, false)
+	message, turnID, _ := as.claimQueueEntryLocked(nil, false)
 	if message.empty() {
 		as.turn.turnActive = false
 		return Message{}, ""

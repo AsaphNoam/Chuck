@@ -96,6 +96,82 @@ func TestSendNowSubmissionReplaysOriginalReceipt(t *testing.T) {
 			if _, err := store.AttachmentReceipt(id, commandID); !errors.Is(err, state.ErrNotFound) {
 				t.Fatalf("Send now created a second input receipt: %v", err)
 			}
+			// A Send or typed Steer that already passed its preflight must
+			// still lose at the write boundary once Send now owns this ID.
+			if err := store.CreateAttachmentReceipt(state.AttachmentReceipt{
+				AgentID: id, RequestID: commandID, Action: "prompt", PayloadHash: "different", MessageJSON: `{"text":"different"}`,
+			}); !errors.Is(err, state.ErrChatSubmissionConflict) {
+				t.Fatalf("receipt write reused the Send now ID: %v", err)
+			}
+			if claimed, err := store.ClaimAttachmentRecovery(id, originalID, commandID, "different"); claimed || !errors.Is(err, state.ErrChatSubmissionConflict) {
+				t.Fatalf("recovery claim reused the Send now ID: %v %v", claimed, err)
+			}
+			if _, err := store.RecordDraftSendRefusal(id, commandID, "message_too_large"); !errors.Is(err, state.ErrChatSubmissionConflict) {
+				t.Fatalf("draft refusal reused the Send now ID: %v", err)
+			}
 		})
+	}
+}
+
+func TestSendNowSubmissionStopsOnReceiptReadFailure(t *testing.T) {
+	const id = "a_now"
+	store := openSendSubmissionStore(t, id)
+	if _, err := store.DB().Exec(`DROP TABLE attachment_receipts`); err != nil {
+		t.Fatal(err)
+	}
+	op := sendNowSubmission{
+		store: store,
+		admitHead: func(context.Context, string, string, string, int64) error {
+			t.Fatal("unreadable message identity reached runtime admission")
+			return nil
+		},
+		publishRecoveryChanged: func(string, string) {
+			t.Fatal("unreadable message identity published a recovery change")
+		},
+	}
+	if _, ae := op.submit(t.Context(), id, "now", "held", 1); ae == nil || ae.Code != runtime.CodeInternal {
+		t.Fatalf("want internal read error, got %v", ae)
+	}
+}
+
+func TestSendNowSubmissionRejectsReceiptCreatedAfterLookup(t *testing.T) {
+	const id, originalID, commandID, generation = "a_now", "original", "shared", "g1"
+	store := openSendSubmissionStore(t, id)
+	addReceipt := func(requestID string) {
+		t.Helper()
+		if err := store.CreateAttachmentReceipt(state.AttachmentReceipt{
+			AgentID: id, RequestID: requestID, PayloadHash: requestID, MessageJSON: `{"text":"input"}`, Action: "prompt",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addReceipt(originalID)
+	head, err := store.QueueChatInput(id, originalID, state.ChatEnqueue{Generation: generation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := sendNowSubmission{
+		store: store,
+		admitHead: func(_ context.Context, id, requestID, heldID string, revision int64) error {
+			addReceipt(commandID)
+			_, claimed, err := store.ClaimChatQueueHead(id, state.ChatQueueClaim{
+				Generation: generation, TurnID: "turn",
+				Manual: &state.ChatManualAdmission{RequestID: requestID, Generation: generation, HeldID: heldID, Revision: revision, SendNow: true},
+			})
+			if claimed || !errors.Is(err, state.ErrChatSubmissionConflict) {
+				t.Fatalf("claim crossed the competing receipt: claimed=%v err=%v", claimed, err)
+			}
+			return err
+		},
+		publishRecoveryChanged: func(string, string) {
+			t.Fatal("conflicting Send now published a recovery change")
+		},
+	}
+	if _, ae := op.submit(t.Context(), id, commandID, head.QueueEntryID, head.Revision); ae == nil || ae.Code != runtime.CodeConflict {
+		t.Fatalf("want request conflict, got %v", ae)
+	}
+	held, err := store.ChatQueueHead(id)
+	if err != nil || held.QueueEntryID != head.QueueEntryID || held.ManualAdmissionRequestID != "" {
+		t.Fatalf("conflict changed the queue head: %+v %v", held, err)
 	}
 }

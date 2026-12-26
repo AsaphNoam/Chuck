@@ -1461,6 +1461,11 @@ retains host integration, live Codex and paired-phone verification for implement
     Assert structured 409 conflict in both directions before queue mutation, wake,
     recovery publication or provider dispatch. Keep the Stop recheck and current
     receipt projection. The focused plain and FTS5 race suites passed without these probes.
+  - Repair pending independent check. Both HTTP collisions reproduced before the repair.
+    The submission paths now check receipt and admission ownership, including moved receipts,
+    and repeat the conflicting-ID checks in the write transactions. Focused server, state
+    and runtime checks passed in plain SQLite and FTS5 with the race detector. The independent
+    reviewer owns the next check. The shared coordinator owns the full Go suites and build.
 
 ### [Application services R80 due quota admission](../ready-changes/application-services-and-server-composition.md) (`18c3f6e6`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

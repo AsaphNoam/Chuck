@@ -1469,7 +1469,11 @@ returns `409 held_changed` and records nothing. With no live generation, Stop or
 already released the queue, so Send now returns `409 held_changed` without waking the agent; an
 exact replay still projects its receipt. The admitting transaction writes the TS-02.R73
 admission row, so replay by this request ID finds the head receipt and projects its current
-state. It never returns a result stored at first reply.
+state. Send now, ordinary Send and typed Steer share request IDs within a conversation.
+An ID already used by another of these commands returns the structured request-content conflict
+(409), including when the original Send receipt has moved to an assignment successor. Check
+both kinds of durable evidence before accepting input or changing the head. An unreadable
+identity returns an internal error. A Send now replay projects the current receipt.
 
 Every prompt acceptance reply, including Send now, acknowledges admission and projects the
 receipt at reply time under R74. The handler answers once the receipt is `claimed`, and the
@@ -1946,6 +1950,10 @@ Retained collapse preferences are not migrated.
   Send receipt when automatic admission wins on either side of the promotion's receipt read.
   `TestSteerRouteConflictsWhereThereIsNothingToSteer` covers capability refusal with the
   original Send still held.
+- **Send now request IDs (R74/R99):** `TestSendNowIDConflictsWithSendAndTypedSteer`
+  and `TestMovedInputReplayDoesNotSendAnotherProviderTurn` exercise the structured conflict
+  in both directions at the prompt and Steer routes. Send now submission tests cover the
+  claim after a competing receipt write, unavailable evidence and replay after Stop.
 - Errors/middleware: `internal/server/apierror.go`, `middleware.go`, `security.go`.
 - SSE/bus: `internal/server/sse.go`, `internal/bus/bus.go`, `ui/src/api/sse.ts`.
 - Terminal upgrade: `internal/server/terminal.go`.

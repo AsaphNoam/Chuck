@@ -496,6 +496,34 @@ func TestMovedInputReplayDoesNotSendAnotherProviderTurn(t *testing.T) {
 	if resp, body := post(t, ts.URL+"/api/sessions/"+oldID+"/prompt", conflict); resp.StatusCode != http.StatusConflict {
 		t.Fatalf("different content under the moved request id: %d %s, want conflict", resp.StatusCode, body)
 	}
+	if err := srv.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{
+		AgentID: oldID, RequestID: "remaining", PayloadHash: "remaining", Action: "prompt", MessageJSON: `{"text":"still held"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	head, err := srv.stateStore.QueueChatInput(oldID, "remaining", state.ChatEnqueue{Generation: srv.registry.Generation(oldID)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events, cancel := srv.eventBus.Subscribe()
+	defer cancel()
+	now := map[string]any{"request_id": "moved-input", "held_id": head.QueueEntryID, "expected_revision": 1, "admit": "head"}
+	if resp, body := queueRequest(t, http.MethodPost, ts.URL+"/api/sessions/"+oldID+"/prompt", now); resp.StatusCode != http.StatusConflict || queueErrorCode(body) != "conflict" {
+		t.Fatalf("Send now with moved ID: %d %v", resp.StatusCode, body)
+	}
+	current, err := srv.stateStore.ChatQueueHead(oldID)
+	if err != nil || current.QueueEntryID != head.QueueEntryID || current.Revision != head.Revision || current.ManualAdmissionRequestID != "" {
+		t.Fatalf("collision changed the held head: %+v %v", current, err)
+	}
+	if got := promptCount(t, promptLog); got != before+1 {
+		t.Fatalf("collision crossed the provider wire: %d prompts, want %d", got, before+1)
+	}
+	for len(events) > 0 {
+		event := <-events
+		if event.Type == "input_recovery_changed" && event.AgentID != nil && *event.AgentID == oldID {
+			t.Fatalf("collision published a recovery change: %+v", event)
+		}
+	}
 }
 
 // ARCH-NEXT-2, TS-09.R69 — a restart between the claim that moves queued

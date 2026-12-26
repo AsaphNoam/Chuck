@@ -36,7 +36,7 @@ func (op typedSteerSubmission) prepare(id string, msg runtime.Message) (steerSub
 	}
 	store := op.receipts.store
 	hash := messagePayloadHash("steer", msg)
-	old, err := store.AcceptedAttachmentReceipt(id, msg.RequestID)
+	old, err := store.ChatMessageReceipt(id, msg.RequestID)
 	if err == nil {
 		if old.PayloadHash != hash {
 			return steerSubmissionResult{}, apiError(runtime.CodeConflict, errRequestContentConflict.Error())
@@ -44,7 +44,7 @@ func (op typedSteerSubmission) prepare(id string, msg runtime.Message) (steerSub
 		return steerSubmissionResult{receipt: old, replay: true}, nil
 	}
 	if !errors.Is(err, state.ErrNotFound) {
-		return steerSubmissionResult{}, apiError(runtime.CodeInternal, "cannot read message receipt")
+		return steerSubmissionResult{}, chatSubmissionLookupError(err)
 	}
 	data, _ := json.Marshal(msg)
 	receipt := state.AttachmentReceipt{AgentID: id, RequestID: msg.RequestID, PayloadHash: hash, MessageJSON: string(data), Action: "steer",
