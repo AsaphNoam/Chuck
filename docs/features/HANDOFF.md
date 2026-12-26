@@ -304,7 +304,13 @@ Follow the selected skill. Archives are not live queues.
   attempt-ID guard was removed in a disposable overlay. Spec checks passed.
   Independent check `tk_47a38c07483b58f2` closed R81-INTERRUPT-1 after nine
   focused tests passed. The watcher regression failed on `c47afff0`.
-  Ready admission and guarded runtime cleanup are the remaining checkpoints.
+  Ready admission moved into a private bounded operation in `47f52706`. Server
+  still plans and starts the reserved execution and orders charged reservations with
+  settings publication (FACTORY-031). The operation owns the cursor, worker slots
+  and shutdown exclusion. Focused shuffled plain SQLite and FTS5 race checks passed
+  on `38a579d9` plus the checkpoint. A SQLite control without the cursor reset
+  admitted the youngest task before the oldest after capacity returned. Spec checks
+  passed. Guarded runtime cleanup is the next R81 checkpoint.
   The operator coordinates combined Go suites and the build.
   The R84 pipeline checkpoint injects late SQLite failures in room-stage creation and
   acceptance of a finalized judge entry. Reopening the store and manager recovers one room
@@ -583,6 +589,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **Application services R81 ready admission** — `47f52706`. Review TS-01.R75–R76/R81,
+  TS-10.R4/R17 and FS-16.R7/R21/R25. Check the FACTORY-031 publication lock,
+  oldest-first admission after capacity returns, borrowed progress across pages,
+  worker bounds and shutdown drain. The operator coordinates combined checks.
 
 R80 post-admission refusal moved to Review findings for `/fix`.
 
