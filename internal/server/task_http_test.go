@@ -256,7 +256,7 @@ func TestCancellingATaskFinishesItAndReleasesItsRuntime(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("cancel left the release unfinished: %+v", released)
 		}
-		srv.finishInterruptedRelease(context.Background(), released)
+		srv.taskCleanup.finish(context.Background(), released.TaskID, "")
 		released = srv.rereadTask(state.Task{TaskID: task.TaskID})
 		time.Sleep(20 * time.Millisecond)
 	}
@@ -507,7 +507,7 @@ func TestDeletionIsRefusedWhileATaskOwnsARuntime(t *testing.T) {
 	if _, err := srv.stateStore.CancelTask(task.TaskID); err != nil {
 		t.Fatalf("CancelTask: %v", err)
 	}
-	srv.finishInterruptedRelease(context.Background(), srv.rereadTask(state.Task{TaskID: task.TaskID}))
+	srv.taskCleanup.finish(context.Background(), task.TaskID, "")
 	waitRunning(t, srv, running.AssignedAgentID, false)
 
 	req, _ = http.NewRequest(http.MethodDelete, ts.URL+"/api/tasks/"+task.TaskID, nil)

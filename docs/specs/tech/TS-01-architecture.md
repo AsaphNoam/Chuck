@@ -1462,6 +1462,13 @@ settings publication, post-commit publication and the guarded start effect. Shut
 serializes lifetime cancellation with the admission batch and drains its workers before
 returning ownership of the state store.
 
+The private task cleanup operation owns the bounded due pass and settlement of
+durable release and yield intents. It rereads under the shared task-start lock,
+selects cleanup from the committed claim and outcome, and retains pending effects
+through busy deferral or classified failure (TS-10.R19/R28/R35/R48). Server
+supplies the generation- and turn-guarded runtime effects and post-commit
+publication, ready dispatch and pipeline reconciliation.
+
 **R82 (planned) — Keep follow-up publication guarded through commit.** Extend TS-16.R1–R11.
 The scoped service owns capture, generation scheduling, origin selection, bounded sidecar work,
 retry, result application and Revisit. Keep provider execution isolated under TS-15. Retain

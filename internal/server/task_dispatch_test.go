@@ -376,7 +376,7 @@ func TestTheBudgetLimitsRuntimesWithoutNarrowingReadiness(t *testing.T) {
 	if err != nil {
 		t.Fatalf("finish first: %v", err)
 	}
-	srv.finishTaskCleanup(context.Background(), done)
+	srv.taskCleanup.finish(context.Background(), done.TaskID, "")
 	assertSlotWait(second.TaskID, false)
 	srv.dispatchReadyTasks(context.Background())
 	waitTaskState(t, srv, second.TaskID, state.TaskRunning)
@@ -717,7 +717,9 @@ func TestDispatcherReconcilesDueTaskCleanupWithoutRetryingWork(t *testing.T) {
 	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET cleanup_next_retry_at = ? WHERE task_id = ?`, time.Now().UTC().Add(-time.Second).Format(time.RFC3339), task.TaskID); err != nil {
 		t.Fatal(err)
 	}
-	srv.reconcileTaskCleanup(context.Background())
+	if err := srv.taskCleanup.reconcileDueTaskCleanup(t.Context()); err != nil {
+		t.Fatal(err)
+	}
 	settled, err := srv.stateStore.ReadTask(task.TaskID)
 	if err != nil {
 		t.Fatal(err)
@@ -733,7 +735,7 @@ func TestBorrowedCancellationWithoutTurnIsUnsafeNotAnUnguardedCancel(t *testing.
 	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state = ?, outcome = ?, pending_release = 1, runtime_claim = ?, assigned_agent_id = ?, assigned_generation = ?, execution_turn = '' WHERE task_id = ?`, state.TaskFinished, state.OutcomeCancelled, state.ClaimBorrowed, "a_borrowed", "g1", task.TaskID); err != nil {
 		t.Fatal(err)
 	}
-	srv.finishTaskCleanup(context.Background(), task)
+	srv.taskCleanup.finish(context.Background(), task.TaskID, "")
 	retained, err := srv.stateStore.ReadTask(task.TaskID)
 	if err != nil {
 		t.Fatal(err)
@@ -1114,7 +1116,9 @@ func TestRestartResolvesUnfinishedTasksFromTheirOwnRows(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("recovery did not finish the promised release: %+v", released)
 		}
-		srv.reconcileTaskCleanup(context.Background())
+		if err := srv.taskCleanup.reconcileDueTaskCleanup(t.Context()); err != nil {
+			t.Fatal(err)
+		}
 		time.Sleep(10 * time.Millisecond)
 	}
 	waitRunning(t, srv, reportedRunning.AssignedAgentID, false)
@@ -1589,7 +1593,9 @@ func TestCleanupTickWaitsForDeferredTurnEnd(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			srv.reconcileTaskCleanup(context.Background()) // the periodic dispatcher pass
+			if err := srv.taskCleanup.reconcileDueTaskCleanup(t.Context()); err != nil {
+				t.Fatal(err)
+			}
 			if mode == "person" {
 				if srv.registry.Owns(id) {
 					t.Fatal("a person-recorded result did not stop its runtime immediately")
@@ -1608,7 +1614,9 @@ func TestCleanupTickWaitsForDeferredTurnEnd(t *testing.T) {
 			}
 			deadline := time.Now().Add(5 * time.Second)
 			for {
-				srv.reconcileTaskCleanup(context.Background())
+				if err := srv.taskCleanup.reconcileDueTaskCleanup(t.Context()); err != nil {
+					t.Fatal(err)
+				}
 				settled, err := srv.stateStore.ReadTask(task.TaskID)
 				if err == nil && !srv.registry.Owns(id) && settled.RuntimeClaim == "" && !settled.PendingRelease && !settled.PendingYield {
 					return

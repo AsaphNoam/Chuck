@@ -29,7 +29,7 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 		{"retry retained room failures", "server.dispatchThinkTanks", "server.retryThinkTankFailures", "failThinkTankAttempt", ""},
 		{"project a room phase onto its run", "server.startThinkTanks", "server.syncPipelineRoomPhases", "SyncRoomPhase", "roomPhaseAfter"},
 		{"accept a published synthesis after a missed kick", "server.startThinkTanks", "pipeline.AcceptRoomOutputs", "PendingThinkTankStageOutputs", ""},
-		{"release a runtime after a reported or yielded turn", "server.runTaskDispatcher", "server.reconcileTaskCleanup", "DueTaskCleanup", ""},
+		{"release a runtime after a reported or yielded turn", "server.runTaskDispatcher", "server.reconcileDueTaskCleanup", "DueTaskCleanup", ""},
 		{"visit due quota intents on the task tick", "server.runTaskDispatcher", "server.dispatchQuotaContinuations", "", ""},
 		{"advance the quota admission cursor", "server.dispatchQuotaContinuations", "server.dispatchDueQuota", "DueQuotaIntentsAfter", "quotaDueAfter"},
 		{"repair quota continuation receipts", "server.runTaskDispatcher", "server.repair", "PendingQuotaNotices", "repairAfter"},
@@ -75,11 +75,12 @@ func TestCompositionInvocationOrder(t *testing.T) {
 		}},
 		{"recoverThinkTanks", []string{"RecoverThinkTanks", "ListActivePipelineRuns", "SyncRoomPhase"}},
 		{"runTaskDispatcher", []string{
-			"quotaContinuation.repair", "dispatchQuotaContinuations", "reconcileTaskCleanup",
+			"quotaContinuation.repair", "dispatchQuotaContinuations", "taskCleanup.reconcileDueTaskCleanup",
 			"ReconcilePending", "recoverMissedStageStalls", "reconcileTaskWaits",
 			"reconcileParkedTaskSources", "resolveDueTimeArms", "processDueSchedules",
 			"recoverStartingTasks", "continueQueuedInput", "dispatchReadyTasks",
 		}},
+		{"recoverTasks", []string{"DiscardDependencyActivations", "taskCleanup.reconcileDueTaskCleanup", "TasksInStates", "taskStartRecovery.recover", "TasksInStates", "taskProgress.reconcileTaskWaits"}},
 		{"startThinkTanks", []string{"dispatchThinkTanks", "syncPipelineRoomPhases", "AcceptRoomOutputs"}},
 		{"handleAgentExit", []string{
 			"interruptTaskOnExit", "interruptThinkTankOnExit", "clearPermissionTools", "ClearPermissionAttention",

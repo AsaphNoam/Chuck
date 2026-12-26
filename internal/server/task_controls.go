@@ -24,7 +24,7 @@ func (s *Server) cancelTask(cleanupCtx context.Context, taskID string, authorize
 
 	// A cancel has no reporting turn to wait for. Cleanup takes its own
 	// task-start lock after the cancellation and release intent commit (TS-10.R19).
-	s.finishInterruptedRelease(cleanupCtx, task)
+	s.taskCleanup.finish(cleanupCtx, task.TaskID, "")
 	s.taskProgress.evaluateTaskResult(task.TaskID)
 	s.publishTaskUpdate(task)
 	return s.rereadTask(task), nil

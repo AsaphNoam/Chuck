@@ -3,10 +3,8 @@ package server
 import (
 	"context"
 	"errors"
-	"strings"
 	"time"
 
-	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -38,7 +36,9 @@ func (s *Server) runTaskDispatcher(ctx context.Context) {
 				s.log.Error("repair quota continuation notices", "err", err)
 			}
 			s.dispatchQuotaContinuations(ctx)
-			s.reconcileTaskCleanup(ctx)
+			if err := s.taskCleanup.reconcileDueTaskCleanup(ctx); err != nil {
+				s.log.Debug("list due task cleanup", "err", err)
+			}
 			if s.pipelineMgr != nil {
 				s.pipelineMgr.ReconcilePending(ctx)
 				s.recoverMissedStageStalls()
@@ -465,8 +465,7 @@ func (s *Server) taskConcurrencyBudget() int {
 // nothing may stop it until the turn ends — so this is one dispatch with two
 // subscribers rather than two paths (TS-10.R19, TS-09.R9–R11, INV §2).
 func (s *Server) dispatchTurnEnd(agentID, generation, turnID string) {
-	s.releaseYieldedTask(context.Background(), agentID, generation, turnID)
-	s.releaseReportedTask(context.Background(), agentID, generation, turnID)
+	s.taskCleanup.onTurnEnd(context.Background(), agentID, generation, turnID)
 	s.continueQueuedInput()
 	if s.pipelineMgr != nil {
 		task, _, err := s.stateStore.PipelineStageTaskForAssignee(agentID, generation)
@@ -478,131 +477,6 @@ func (s *Server) dispatchTurnEnd(agentID, generation, turnID string) {
 		}
 	}
 	s.nudgeStalledOwner(agentID, generation)
-}
-
-// releaseYieldedTask applies a durable wait only after the wait tool response's
-// turn has ended. Created/woke runtimes release capacity through the ordinary
-// stop path; borrowed conversations remain running and only release assignment
-// execution ownership.
-func (s *Server) releaseYieldedTask(ctx context.Context, agentID, generation, turnID string) {
-	task, err := s.stateStore.PendingYieldTask(agentID, generation)
-	if errors.Is(err, state.ErrNotFound) {
-		return
-	}
-	if err != nil {
-		s.log.Debug("read pending task yield failed", "agent", agentID, "err", err)
-		return
-	}
-	s.finishTaskCleanupAt(ctx, task, turnID)
-}
-
-// releaseReportedTask completes the release a recorded result already promised:
-// it stops a runtime this task created or woke and leaves a borrowed one alone,
-// then drops the claim (FS-16.R4, TS-10.R19). A stop that cannot happen now
-// leaves the durable intent standing for recovery to finish, because dropping
-// the claim first would abandon a live runtime nothing owns (INV §15).
-func (s *Server) releaseReportedTask(ctx context.Context, agentID, generation, turnID string) {
-	task, err := s.stateStore.PendingReleaseTask(agentID, generation)
-	if errors.Is(err, state.ErrNotFound) {
-		return
-	}
-	if err != nil {
-		s.log.Debug("read pending task release failed", "agent", agentID, "err", err)
-		return
-	}
-	s.finishTaskCleanupAt(ctx, task, turnID)
-}
-
-// reconcileTaskCleanup is the bounded durable retry pass. A timer only wakes
-// this existing dispatcher; rows and their deadlines remain authoritative.
-func (s *Server) reconcileTaskCleanup(ctx context.Context) {
-	due, err := s.stateStore.DueTaskCleanup(taskDispatchBatch)
-	if err != nil {
-		s.log.Debug("list due task cleanup", "err", err)
-		return
-	}
-	for _, task := range due {
-		s.finishTaskCleanup(ctx, task)
-	}
-}
-
-// finishTaskCleanup is the sole release/yield effect seam. It serializes an
-// effect with cancellation/start for this task and records a retryable failure
-// before returning, so no live runtime loses its durable owner (TS-10.R35).
-func (s *Server) finishTaskCleanup(ctx context.Context, task state.Task) {
-	s.finishTaskCleanupAt(ctx, task, "")
-}
-
-// finishTaskCleanupAt is finishTaskCleanup at a turn boundary: endingTurn is
-// the observed turn_end's own turn, which may still be settling when the
-// owned runtime is stopped; a later turn of that generation keeps it.
-func (s *Server) finishTaskCleanupAt(ctx context.Context, task state.Task, endingTurn string) {
-	unlock := s.lockTaskStart(task.TaskID)
-	defer unlock()
-	fresh, err := s.stateStore.ReadTask(task.TaskID)
-	if err != nil || (!fresh.PendingRelease && !fresh.PendingYield) {
-		return
-	}
-	task = fresh
-	// A busy deferral is not a failure backoff: the turn end it waited for
-	// may settle the effect at once.
-	busyDeferral := endingTurn != "" && task.CleanupFailureCount == 0
-	if task.CleanupNextRetryAt != nil && task.CleanupNextRetryAt.After(time.Now().UTC()) && !busyDeferral {
-		return
-	}
-	phase := "release"
-	if task.PendingYield {
-		phase = "yield"
-	}
-	if task.RuntimeClaim == state.ClaimBorrowed && task.Outcome == state.OutcomeCancelled {
-		if task.ExecutionTurn == "" {
-			s.recordTaskCleanupFailureClassified(task, phase, errors.New("missing guarded task turn for borrowed-runtime cancellation"), true)
-			return
-		}
-		cancelCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-		_, err := s.registry.CancelGuarded(cancelCtx, task.AssignedAgentID, task.AssignedGeneration, task.ExecutionTurn)
-		cancel()
-		if err != nil {
-			s.recordTaskCleanupFailureClassified(task, phase, err, isUnsafeTaskCleanupError(err))
-			return
-		}
-	}
-	if task.RuntimeClaim == state.ClaimCreated || task.RuntimeClaim == state.ClaimWoke {
-		settled, err := s.stopTaskRuntime(ctx, task, endingTurn)
-		if err != nil {
-			s.recordTaskCleanupFailureClassified(task, phase, err, isUnsafeTaskCleanupError(err))
-			return
-		}
-		if !settled {
-			// A turn of the owned generation is running; its turn end, the
-			// generation's exit teardown or a later idle retry settles this
-			// obligation. Moving the deadline is not a failure; it only keeps a
-			// busy runtime from holding the head of the bounded retry batch.
-			if err := s.stateStore.DeferTaskCleanup(task.TaskID, time.Now().UTC().Add(taskDispatchInterval)); err != nil {
-				s.log.Debug("defer busy task cleanup", "task", task.TaskID, "err", err)
-			}
-			s.log.Debug("task cleanup waits for its runtime to go idle", "task", task.TaskID, "phase", phase)
-			return
-		}
-	}
-	if task.PendingYield {
-		settled, err := s.stateStore.CompleteTaskYield(task.TaskID)
-		if err != nil {
-			s.recordTaskCleanupFailureClassified(task, phase, err, isUnsafeTaskCleanupError(err))
-			return
-		}
-		s.taskProgress.publishAndDispatchReady(settled)
-		s.reconcilePipelineForTask(task)
-		return
-	}
-	if err := s.stateStore.CompleteTaskRelease(task.TaskID); err != nil {
-		s.recordTaskCleanupFailureClassified(task, phase, err, isUnsafeTaskCleanupError(err))
-		return
-	}
-	// The release bumped the revision and may have cleared a cleanup attention
-	// reason; clients holding the pre-release row refetch it (TS-10.R11).
-	s.publishTaskUpdate(s.rereadTask(task))
-	s.reconcilePipelineForTask(task)
 }
 
 // stopTaskRuntime stops the exact generation a task's runtime claim owns. A
@@ -644,29 +518,6 @@ func (s *Server) reconcilePipelineForTask(task state.Task) {
 	}
 }
 
-func (s *Server) recordTaskCleanupFailure(task state.Task, phase string, cause error) {
-	s.recordTaskCleanupFailureClassified(task, phase, cause, false)
-}
-
-func (s *Server) recordTaskCleanupFailureClassified(task state.Task, phase string, cause error, unsafe bool) {
-	effectKey := phase + ":" + task.TaskID + ":" + task.AssignedGeneration
-	updated, err := s.stateStore.RecordTaskCleanupFailureClassified(task.TaskID, phase, effectKey, cause, unsafe)
-	if err != nil {
-		s.log.Warn("record task cleanup failure", "task", task.TaskID, "err", err)
-		return
-	}
-	s.publishTaskUpdate(updated)
-	s.log.Debug("task cleanup deferred", "task", task.TaskID, "phase", phase, "err", cause)
-}
-
-func isUnsafeTaskCleanupError(err error) bool {
-	if errors.Is(err, runtime.ErrNoHandle) {
-		return true
-	}
-	text := strings.ToLower(err.Error())
-	return strings.Contains(text, "permission denied") || strings.Contains(text, "uncorroborated")
-}
-
 // recoverTasks is the one bounded startup sweep over dependent work. It never
 // asks whether a pre-crash runtime survived, because the registry starts empty
 // and stale reconciliation deliberately never re-adopts a live process, so that
@@ -681,12 +532,8 @@ func (s *Server) recoverTasks(ctx context.Context) error {
 	if err := s.stateStore.DiscardDependencyActivations(); err != nil {
 		return err
 	}
-	awaiting, err := s.stateStore.DueTaskCleanup(taskDispatchBatch)
-	if err != nil {
+	if err := s.taskCleanup.reconcileDueTaskCleanup(ctx); err != nil {
 		return err
-	}
-	for _, task := range awaiting {
-		s.finishTaskCleanup(ctx, task)
 	}
 	unfinished, err := s.stateStore.TasksInStates(state.TaskStarting, state.TaskRunning, state.TaskWaiting)
 	if err != nil {
@@ -728,13 +575,6 @@ func (s *Server) recoverTasks(ctx context.Context) error {
 	// The first batch is rediscovered here; the dispatcher tick continues it.
 	s.taskProgress.reconcileTaskWaits()
 	return nil
-}
-
-// finishInterruptedRelease completes a stop and release a reporting turn never
-// finished, so a recorded result can never leave a task-owned runtime up with
-// nothing owning it (TS-10.R19, INV §15).
-func (s *Server) finishInterruptedRelease(ctx context.Context, task state.Task) {
-	s.finishTaskCleanup(ctx, task)
 }
 
 func (s *Server) publishRestartInterruption(taskID string) {

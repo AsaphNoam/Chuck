@@ -132,6 +132,7 @@ type Server struct {
 	mailSweepMu       sync.Mutex
 	mailSweepAfter    state.Activation
 	taskStartRecovery taskStartRecovery
+	taskCleanup       taskCleanup
 
 	hookMu             sync.Mutex
 	hookTokens         map[string]string // agent_id -> per-launch hook token (Phase 2 persists these)
@@ -517,6 +518,19 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		reap:                     s.StopStage,
 		publishInterruption:      s.publishRestartInterruption,
 		publishUnsuccessfulStart: s.taskProgress.publishUnsuccessfulStart,
+	}
+	s.taskCleanup = taskCleanup{
+		store:          stateStore,
+		log:            log,
+		lockStart:      s.lockTaskStart,
+		stopOwned:      s.stopTaskRuntime,
+		cancelBorrowed: registry.CancelGuarded,
+		publish:        s.publishTaskUpdate,
+		publishRelease: func(task state.Task) {
+			s.publishTaskUpdate(s.rereadTask(task))
+		},
+		publishYield:      s.taskProgress.publishAndDispatchReady,
+		reconcilePipeline: s.reconcilePipelineForTask,
 	}
 	// An accepted task result releases the arms waiting on it. The registration is
 	// already committed when this fires, so a dropped notification only delays the

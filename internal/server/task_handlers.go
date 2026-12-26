@@ -566,7 +566,7 @@ func (s *Server) handleRecordTaskResult(w http.ResponseWriter, r *http.Request) 
 		s.writeTaskError(w, err)
 		return
 	}
-	s.finishInterruptedRelease(r.Context(), task)
+	s.taskCleanup.finish(r.Context(), task.TaskID, "")
 	s.taskProgress.evaluateTaskResult(task.TaskID)
 	s.publishTaskUpdate(task)
 	detail, err := s.taskDetail(s.rereadTask(task))
