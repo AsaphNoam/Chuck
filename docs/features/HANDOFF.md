@@ -68,8 +68,10 @@ Follow the selected skill. Archives are not live queues.
   passed independent Chrome touch and Enter checks at 390, 430 and 768 px.
   The overlapping release regression failed on `5bad0be1` and the draft
   survived on the repair. All 2,038 UI tests, the embed and spec checks passed.
-  The shared coordinator owns the full Go variants and build on the combined
-  pin. Signed-in Codex and physical phone push remain release acceptance gates.
+  Both full Go variants, spec checks and `make build` passed on isolated combined
+  pin `c17f9ac8` with its verified UI assets. Logs and the embed manifest are in
+  project resources under `r83-promotion/combined-c17f9ac8/`. Signed-in Codex
+  and physical phone push remain release acceptance gates.
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — initial slice 1 tests cover invocation order, both listener muxes, publication failure,
@@ -146,9 +148,13 @@ Follow the selected skill. Archives are not live queues.
   private operation. Runtime still claims the exact head and revision. HTTP projects
   the result, and typed Steer shares the receipt helpers. Focused plain and FTS5 race
   checks cover promotions, refusals, the R188 writers and the state writer inventory.
-  Review of `4bd4ba63` reproduced two promotion errors. Next is `/fix` for the R83
-  findings below before typed Steer and Send now proceed as separate checkpoints.
-  Broad Go suites and build remain with the coordinator on the combined pin.
+  R83-PROMOTION-CLAIM-1 and R83-PROMOTION-REFUSAL-1 closed after independent
+  check `tk_51a3cfe5b270ee20` passed on `366bdf5b`. Both regressions failed on
+  `4bd4ba63` and passed on the repair. Focused server and runtime checks passed
+  in plain SQLite and twice under the FTS5 race detector. Both full Go variants,
+  spec checks and `make build` passed on isolated combined pin `c17f9ac8`.
+  Logs and the embed manifest are in project resources under
+  `r83-promotion/combined-c17f9ac8/`. Typed Steer and Send now remain separate checkpoints.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -1417,44 +1423,6 @@ retains host integration, live Codex and paired-phone verification for implement
   stale dispatch before resume. Test successful late launch through teardown and
   another sweep, preserving completed synthesis, private turns and standalone End.
   Existing focused judge, Stop and private-turn tests passed.
-
-### [Application services R83 promotion](../ready-changes/application-services-and-server-composition.md) (`4bd4ba63`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** R83-PROMOTION-CLAIM-1 (TS-03.R99, TS-01.R83, INV §§5/11/19).
-  In `internal/server/promotion_submission.go:75–80`, if the turn ends between
-  `HeldMessage` and `prepare`, automatic admission can claim the head. Comparing
-  the original Send hash with a Steer hash then reports a request ID content
-  conflict. The caller needs `409 held_changed` to refresh the queue. In a
-  temporary test, capture the registry head, release the busy fake ACP turn and
-  wait for `claimed` before returning the snapshot. Both runs reproduced the
-  wrong code. Reject a lost selection before typed replay logic and preserve the
-  winning turn's receipt.
-- **Must fix** R83-PROMOTION-REFUSAL-1 (FS-03.R50, TS-01.R83, INV §§8/11/19).
-  At `promotion_submission.go:132`, `finish` treats an existing held Send as
-  proof of acceptance even when runtime refuses promotion before claiming it.
-  Queue text on a busy fake ACP agent without steering and POST empty Steer
-  with its held ID. Both HTTP probes returned `202 accepted` with delivery
-  `held`. Typed Steer correctly returned 409 for the same unsupported adapter.
-  Propagate definite pre-claim refusals without removing the original hold.
-  Keep post-claim uncertainty and provider refusal distinct.
-
-Focused server and runtime FTS5 race checks passed twice shuffled on the review pin.
-The selector test caught a mutation dropping the revision.
-
-Repair pending independent fix check. A stale selector at the snapshot, an
-advanced or missing Send receipt, or a stale runtime claim each returns
-`held_changed` for the selected entry. Runtime still checks legacy single-entry
-selection and the expected revision in the claim transaction. A pre-claim
-refusal returns its own error while Send retains the queue entry. A successful
-promotion reports the original receipt, an acknowledged ownership transfer
-with an error projects its delivery state, and a provider refusal reports the
-refusal with runtime responsible for restoring the hold. The repair regressions
-exercise automatic admission on either side of the HTTP operation's receipt
-read and capability refusal at the route. Both reported errors reproduced
-against `4bd4ba63` with the final regression assertions. Focused shuffled server
-and runtime checks passed in plain SQLite and twice under the FTS5 race
-detector. Spec and whitespace checks passed. The shared coordinator owns
-broad Go coverage and the build.
 
 ### Installed Antigravity restore test (`06726ad5`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
