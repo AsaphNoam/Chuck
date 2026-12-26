@@ -270,97 +270,12 @@ Follow the selected skill. Archives are not live queues.
   and sequences sidecar cleanup. The two new characterizations passed before extraction.
   Focused shuffled plain SQLite and FTS5 race checks passed on `e3dc7420` plus the checkpoint.
   Increasing the host cap admitted the third capture and failed the saturation test.
-  Evidence is under `r82-generation/` in shared project resources. The operator owns the
-  combined Go suites and build. Revisit is the next R82 checkpoint.
-  Review of `b8bfb246` found R82-RECOVERY-1. Route startup fencing to `/fix`.
-
-- **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
-  Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
-  tests now distinguish equal-revision replacement from the quota override and
-  exercise competing failure IDs in both directions. The later slices remain separate.
-  The follow-up commit titled "Isolate provider reset date conventions" separates Claude and Codex
-  time-only rules from shared clock validation. Focused reset and RPC-refusal tests passed.
-  The commit titled "Share provider requirements for isolated sessions" records the common
-  Claude setup and the disposal and title requirements. Focused check and sidecar tests passed.
-  The commit titled "Isolate sidecar opening and read-back decisions" moves Claude and Codex
-  opening parameters and Codex read-back refusal into the sidecar policy. Focused sidecar tests passed.
-  The shared-checkout suite collected a mixed source tree. Loopback verification on
-  pinned `157fcedd` records its statuses in shared resources `provider-architecture-evidence/`.
-  Follow-on review of `a07f248c`, `510d61f5` and `157fcedd` closed after repair
-  `6d1630f5` passed independent check `tk_b683f447495db76c`. This closes
-  PROVIDER-DISPOSAL-1, PROVIDER-BINDING-1 and PROVIDER-PARITY-1. The reviewer
-  verified the real allocation boundary, exact-session cleanup retry and regression
-  failures under all three mutations. Focused ordinary and race checks, the Go build
-  and spec checks passed. The runtime package passed in the pinned plain suite.
-  Full Go closure remains tracked in shared resources `provider-fix-evidence/`.
-  Signed-in acceptance remains in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-  The provider continuation used the reviewed TS-01.R57–R58 opener at `123e609d`.
-  Independent review of `8c3396f0` closed PROVIDER-LOAD-1, PROVIDER-REWIND-1
-  and PROVIDER-FORK-1 for `e3864208`. Seven focused sqlite_fts5 checks passed.
-  Overlays caught the old Load and rewind decisions and an incorrect frozen
-  persona on both fork routes. Antigravity history remains fixture-only.
-  PROVIDER-PROMPT-INVENTORY-1 is closed in this unit. The stale Codex naming
-  location reproduced in the focused inventory. The corrected inventory passed
-  in both Go variants and still checks the exact set and counts of prompt calls.
-  Shared Go coverage stays with `tk_efa6d2003d1db2af`.
-
-- [Agent execution and lifecycle](../ready-changes/agent-execution-and-lifecycle.md) — slice 1
-  shares a lazy fake ACP build per suite and gives each test a private executable.
-  New, Load refusal/retry and Fork characterization passed focused checks. Runtime
-  and fixture race checks, suite cleanup after a build failure, and focused server
-  registration, launch recovery, and terminal bootstrap checks passed. Repeated normal,
-  shuffled and race groups went from 14 peer builds to one in runtime and eight to one
-  in server. Eleven server lifecycle barrier tests passed. Evidence is in project resources
-  under `agent-execution-lifecycle/`. Review of `625661ef` closed in `e01e3824`
-  after strengthening retry wire checks and private copy mutation coverage. Both caught
-  injected defects. TURN-TRIAL released its files after `802f5293` and `6fcb935e`.
-  Cancel repair `bf254c82` passed independent check `tk_4d27588323f841f1`. The opener
-  checkpoint shares child preparation, initialization, New validation, and session
-  configuration, with separate native Load and Fork and caller-owned publication and
-  discard. Focused runtime race checks, server publication checks, spec checks and
-  the build passed. The broader race group passed twice with the pre-existing
-  AGY-WITHDRAWAL-VERIFY-1 case isolated separately. Both pinned Go variants passed
-  runtime and terminal. Their server receipt assertions reproduced SENT-CHECK-SERVER-1.
-  Evidence is under `agent-execution-lifecycle/opener/`.
-  Provider has the shared startup slot after `123e609d`. Review of that opener
-  checkpoint closed cleanly in `tk_098799d874cf149c`. It covered replay gating,
-  Load refusal, configuration and caller-owned publication and cleanup.
-  Independent review of archive and checkout (`1148f75f`, `c6943108`) closed
-  ARCHIVE-CANCEL-1 at `507d4c1e` (TS-01.R59, INV §§5/17). Both cancellation
-  regressions failed five times before repair and passed five shuffled FTS5
-  race runs each at one and four CPUs after repair. Project cancellation
-  preserves the stored flag and allows retry. Agent cancellation also releases
-  the project transition. The checkout checkpoint moves canonical path
-  resolution outside the lifecycle mutex and rejects a second removal through an alias.
-  The alias test failed before the repair. Both full Go variants, focused race
-  checks and the build passed on the combined archive and checkout snapshot.
-  Evidence is under `agent-execution-lifecycle/archive-checkout/`. The per-agent
-  lifecycle gate now owns claims, shutdown drain, Edit and Fork controls and
-  checkout holds. Its focused FTS5, race, and registration characterization
-  checks passed. The shared full-suite owner verifies the next combined pin.
-  Review of `7fa48948` closed cleanly. On that pin, the checkout alias test and
-  a temporary in-process test of competing claims, shutdown and hold release
-  passed three FTS5 race runs each at one and four CPUs.
-  Provider integration closed and the shared startup slot returned to this unit.
-  R61 separates LaunchSpec composition and source preflight from generation-bound
-  registration. Focused FTS5 loopback race checks and spec checks passed, including
-  partial setup, stale exit, deferred registration, Switch rollback and shutdown.
-  R62–R64 retain separate mail, task, room, quota and Switch sequences over the
-  shared claimed operations. Wake reports attempt and runtime handoff separately.
-  Quota discard and task or room cleanup check execution identity before reaping.
-  Three shuffled FTS5 race trials passed for checkout refusal, both task origins,
-  changed rooms, superseded quota wakes, restart orphans, Switch and rewind.
-  Removing either generation fence failed its focused regression.
-  The interrupted first Edit fixture now takes the production claim before
-  staging its restart candidate. It passed three shuffled FTS5 race runs.
-  At `5a3f1a53`, both Go variants, spec checks and the build passed sequentially.
-  Evidence is in shared project resources under `agent-execution-lifecycle/registration-wake/`.
-  Review of `8171c4e2` through `5a3f1a53` closed EXEC-RETIRE-1 (TS-01.R61,
-  TS-06.R35, INV §§4/17/23). The first deferred callback after retirement now
-  exercises the retirement guard independently of duplicate registration. Removing
-  the guard passed the old test and failed the repaired test. Eight focused checks
-  and two FTS5 race runs covering retirement, stale exit and launch recovery passed.
-  Signed-in provider and driver [gates](ACCEPTANCE-GATES.md) remain.
+  Evidence is under `r82-generation/` in shared project resources. Independent check
+  `tk_a5ef304ed7a19d25` closed R82-RECOVERY-1 on repair `e7017815` (FS-23.R3,
+  TS-01.R82, TS-15.R9, TS-16.R7, INV §§9/17/18/23). Four focused SQLite tests passed.
+  A parent overlay left the old claim running and failed the regression. The shared
+  coordinator `a_30fa7a` owns combined Go verification on `5aa5052d` and the build.
+  Revisit is the next R82 checkpoint.
 
 - [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)
   — R188-STEER-1 through -3 closed after independent check `tk_b7962c4b7d6c2e86`.
@@ -1564,29 +1479,6 @@ successor receipt protection. Focused server, state and runtime checks passed
 shuffled in plain SQLite and with `-race -tags sqlite_fts5`. Spec checks
 passed. Both findings stay open for an independent check. Full Go suites and
 build stay with the shared coordinator.
-
-### Application services R82 capture and generation lifecycle (`b8bfb246`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-**Must fix — R82-RECOVERY-1.** In `internal/server/follow_up_generation.go`,
-`recoverInterrupted` logs a failed startup write and returns. `startFollowUpWorker`
-then dispatches only pending rows. A previous process's running claim has no
-worker and refuses Retry until another restart or a superseding edit. This predates
-extraction (FS-23.R3, TS-01.R82, TS-15.R9, TS-16.R7, INV §§9/18/23).
-
-Claim a saved capture, hold `BEGIN IMMEDIATE` on a second SQLite connection
-through startup's busy timeout, then release it. After two worker ticks the probe
-still saw the same running attempt outside the registry and Retry failed. Releasing
-before startup yielded interrupted and accepted Retry. Retry fencing with bounded
-backoff before new admission, or scope recovery to old claims so it cannot
-interrupt fresh work. Verify pending work progresses and no provider call repeats.
-Focused shuffled plain SQLite and FTS5 race checks passed. Disabling per-origin
-exclusion failed the saturation characterization.
-
-Repair pending independent check. Startup retries a failed fence at the worker
-interval before admitting formulations. The SQLite write-lock regression failed
-before repair with the original claim still running. Focused plain SQLite and
-two shuffled FTS5 race runs passed, including exact-allocation restart cleanup.
-Spec checks passed. The shared coordinator owns the full Go suites and build.
 
 ### Installed Antigravity restore test (`06726ad5`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
