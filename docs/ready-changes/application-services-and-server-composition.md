@@ -6,7 +6,10 @@ R83 submission commands and R84 pipeline and workspace checkpoints. R80 terminal
 evidence settlement passed independent review. R82 Revisit selection admission closed in
 `0b76f7cc` after independent verification of R82-RESERVE-1 and R82-CLIP-1.
 
-**Pending verification:** The requester coordinates the combined full Go suites and build.
+The combined R56, R80 and R82 verification passed on isolated `5a2014e0`.
+`make test` passed spec checks and both full Go variants sequentially, and
+`make build` passed with the matching embedded UI. See the
+[Handoff receipt](../features/HANDOFF.md#current-position) in `9dd5950b`.
 
 The [TS-16.R12](../specs/tech/TS-16-follow-ups.md#6-verification) rendered desktop
 Follow-ups journeys passed with local fixtures on `81652887`. Provider qualification

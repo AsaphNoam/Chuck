@@ -65,7 +65,8 @@ None.
 
 - [Application services and server composition](application-services-and-server-composition.md) —
   overnight checkpoints and R80 terminal evidence settlement reviewed. R82 Revisit
-  selection admission closed in `0b76f7cc`. Combined Go suites and build are pending.
+  selection admission closed in `0b76f7cc`. Both full Go variants and `make build`
+  passed on isolated `5a2014e0`, recorded in `9dd5950b`.
   The TS-16.R12 rendered desktop Follow-ups journeys passed with local fixtures on `81652887`.
 
 - [Agent execution and lifecycle](agent-execution-and-lifecycle.md) — fixture, opener, archive,
