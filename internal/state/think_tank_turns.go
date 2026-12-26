@@ -43,7 +43,7 @@ func (s *Store) BeginThinkTankAttempt(b ThinkTankBegin) (ThinkTankAttempt, error
 		return ThinkTankAttempt{}, fmt.Errorf("state: begin think tank attempt: %w", err)
 	}
 	defer tx.Rollback()
-	if err := requirePipelineRoomOpenTx(tx, b.RoomID); err != nil {
+	if err := requirePipelineRoomOpen(tx, b.RoomID); err != nil {
 		return ThinkTankAttempt{}, err
 	}
 	d, err := readThinkTankDetail(tx, b.RoomID)
@@ -634,7 +634,7 @@ FROM think_tank_inputs WHERE room_id = ? AND command_id = ?`, roomID, commandID)
 		// Messages to a closed pipeline stage's room stay closed; retained
 		// annotation records remain available (TS-14.R20).
 		if !record {
-			if err := requirePipelineRoomOpenTx(tx, roomID); err != nil {
+			if err := requirePipelineRoomOpen(tx, roomID); err != nil {
 				return err
 			}
 		}
@@ -719,6 +719,13 @@ func (s *Store) MarkThinkTankJudgeLaunched(roomID, name, launchErr string, launc
 		status, setup := ThinkTankJudgeStarting, ThinkTankSetupReady
 		if launchErr != "" {
 			status, setup = ThinkTankJudgeFailed, ThinkTankSetupFailed
+		}
+		// Settle the launch for generation-scoped teardown without producing a
+		// judge opportunity after the pipeline fence (TS-14.R20).
+		if err := requirePipelineRoomOpen(tx, roomID); errors.Is(err, ErrThinkTankConflict) {
+			status = ThinkTankJudgeNone
+		} else if err != nil {
+			return err
 		}
 		if _, err := tx.Exec(`UPDATE think_tanks SET judge_status = ?, judge_error = ? WHERE room_id = ?`,
 			status, launchErr, roomID); err != nil {

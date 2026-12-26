@@ -648,7 +648,9 @@ completion; R37 defines partial opening publication and pending input on End.
   launches, while a participant's unrelated private turn is untouched. Retained run history pins
   the room; deleting the terminal run preserves history and releases the pin. Standalone End still
   finishes the active turn normally and does not stop agents. *Verify:* lifecycle/race tests under
-  FS-14.A49 and the existing standalone End regression coverage.
+  FS-14.A49 and the existing standalone End regression coverage. The fake-provider
+  tests in `internal/server/pipeline_rooms_test.go` check that a judge launch crossing
+  Stop settles teardown and that stale dispatch cannot resume the judge.
 
 - **A33** (R43–R45, R47, R51) — Create a titled room with a long goal, dense roster and
   mixed existing/new cross-project agents. At 1024px and a wider desktop in Core, Sky & Grove and

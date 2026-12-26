@@ -445,8 +445,12 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 			_, ok, ae := s.wakeCandidate(agentID)
 			return ok, ae
 		},
-		resume: func(ctx context.Context, agentID string, after func() error) *runtime.APIError {
-			return s.resumeSessionWithHooks(ctx, agentID, resumeOverride{}, nil, after)
+		resume: func(ctx context.Context, agentID string, before, after func() error) *runtime.APIError {
+			return s.resumeSessionWithHooks(ctx, agentID, resumeOverride{}, before, after)
+		},
+		stopResumeIdle: func(ctx context.Context, agentID string) error {
+			_, err := s.registry.StopGuardedIdle(ctx, agentID, s.registry.Generation(agentID), "")
+			return err
 		},
 		activate:   s.activateThinkTankTurn,
 		cancelTurn: s.registry.CancelGuarded,

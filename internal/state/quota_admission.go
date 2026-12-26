@@ -44,7 +44,7 @@ func quotaWorkEligibleTx(tx *sql.Tx, q QuotaIntent, budget int) (bool, error) {
 		}
 		return exists != 0, nil
 	case "room":
-		if err := requirePipelineRoomOpenTx(tx, q.Owner.RoomID); err != nil {
+		if err := requirePipelineRoomOpen(tx, q.Owner.RoomID); err != nil {
 			if errors.Is(err, ErrThinkTankConflict) || errors.Is(err, ErrNotFound) {
 				return false, ErrQuotaOwner
 			}

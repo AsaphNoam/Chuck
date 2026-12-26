@@ -32,7 +32,8 @@ type roomProgression struct {
 	claimRunning   func(string) func()
 	ownsRunning    func(string) bool
 	wakeCandidate  func(string) (bool, *runtime.APIError)
-	resume         func(context.Context, string, func() error) *runtime.APIError
+	resume         func(ctx context.Context, agentID string, before, after func() error) *runtime.APIError
+	stopResumeIdle func(context.Context, string) error
 	activate       func(context.Context, string, roomTurnAdmission) (bool, error)
 	cancelTurn     func(ctx context.Context, agentID, generation, turnID string) (bool, error)
 	stopOwned      func(ctx context.Context, agentID, generation string) error
@@ -226,18 +227,39 @@ func (p roomProgression) startThinkTankTurn(ctx context.Context, d state.ThinkTa
 		}
 		return false
 	}
+	var beforeResume func() error
+	pipelineJudge := next.Turn == state.ThinkTankTurnJudge && d.Room.PipelineRunID != ""
+	if pipelineJudge {
+		beforeResume = func() error {
+			err := p.store.CheckThinkTankPipelineOpen(d.Room.RoomID)
+			if errors.Is(err, state.ErrThinkTankConflict) {
+				return apiError(runtime.CodeConflict, err.Error())
+			}
+			return err
+		}
+	}
 	started := false
-	ae := p.resume(ctx, agentID, func() error {
+	ae := p.resume(ctx, agentID, beforeResume, func() error {
 		var err error
 		started, err = p.activate(ctx, agentID, begin)
 		if !started {
 			abandon(err)
 		}
-		// Not admitted — the gate was busy or the room moved during the
-		// resume — leaves the resumed agent running idle; the next sweep takes
-		// the running branch instead of stopping it.
-		if begun == nil && errors.Is(err, state.ErrThinkTankConflict) {
-			return nil
+		if begun == nil {
+			// Stop may have fenced the stage while the provider was resuming.
+			// Retire the idle generation under the resume claim, preserving
+			// private work that already reached this runtime.
+			if pipelineJudge && p.store.CheckThinkTankPipelineOpen(d.Room.RoomID) != nil {
+				if stopErr := p.stopResumeIdle(ctx, agentID); stopErr != nil {
+					p.log.Warn("stop invalidated judge resume", "room", d.Room.RoomID, "agent", agentID, "err", stopErr)
+				}
+				return nil
+			}
+			// A busy gate or ordinary room change can leave the speaker
+			// running idle for the next sweep.
+			if errors.Is(err, state.ErrThinkTankConflict) {
+				return nil
+			}
 		}
 		return err
 	})

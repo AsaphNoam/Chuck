@@ -386,6 +386,14 @@ func TestRoomOutputRefusalAndStopFence(t *testing.T) {
 	if values, _ := manager.store.ListPipelineValues(runID); hasValue(values, "decision") {
 		t.Fatalf("stopped run accepted output: %+v", values)
 	}
+	closed, err := manager.store.ClosePipelineThinkTank(room.RoomID)
+	if err != nil || closed.Room.JudgeStatus != state.ThinkTankJudgeCompleted {
+		t.Fatalf("Stop changed the completed judge outcome: %q, %v", closed.Room.JudgeStatus, err)
+	}
+	entries, err := manager.store.ListThinkTankEntries(room.RoomID, 0, 10)
+	if err != nil || len(entries) != 2 || entries[1].Kind != state.ThinkTankEntrySynthesis || entries[1].Body != "short" {
+		t.Fatalf("Stop changed the committed synthesis: %+v, %v", entries, err)
+	}
 }
 
 // FS-14.A49 / TS-09.R53 — acceptance intent and its automatic budget live on

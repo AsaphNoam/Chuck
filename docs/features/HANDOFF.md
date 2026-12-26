@@ -116,8 +116,8 @@ Follow the selected skill. Archives are not live queues.
   regression reached `stopped` with the teardown marker still set for both judge and participant.
   Focused shuffled plain SQLite and FTS5 race tests passed in server, pipeline and state.
   Spec checks passed.
-  Review of `ccf18fc9` found R79-JUDGE-STOP-1. Next is `/fix` followed by combined
-  Go suites and build on the shared coordinator's pin.
+  R79-JUDGE-STOP-1 repair passed focused checks. An independent fix check is owed.
+  The shared coordinator owns the combined Go suites and build.
   The initial R80 checkpoint moves the due cursor, start cap, owner action keys
   and claim into private quota dispatch. The old path passed the SQLite contention
   and missing-owner characterization on `1992435c`, alongside running and stopped
@@ -1450,6 +1450,14 @@ retains host integration, live Codex and paired-phone verification for implement
   stale dispatch before resume. Test successful late launch through teardown and
   another sweep, preserving completed synthesis, private turns and standalone End.
   Existing focused judge, Stop and private-turn tests passed.
+
+  Repair pending independent fix check. Stop retires unstarted judging both when
+  closing the room and when recording a launch across the pipeline fence. The
+  stale resume guard checks the fence under the lifecycle claim and tears down
+  only an idle generation if Stop arrives during resume. The pre-fix fake ACP
+  regressions reproduced both launch/close orders and the stale resume. Focused
+  shuffled plain SQLite and FTS5 race checks passed in server, pipeline and state,
+  including completed synthesis, private work and standalone End.
 
 ### Installed Antigravity restore test (`06726ad5`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

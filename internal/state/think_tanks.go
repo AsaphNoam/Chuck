@@ -726,12 +726,18 @@ VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 	return readThinkTankDetail(tx, roomID)
 }
 
-// requirePipelineRoomOpenTx is the origin guard joined to every claim and
+// CheckThinkTankPipelineOpen checks the origin fence before a room-driven
+// resume. Turn admission checks it again in its own transaction.
+func (s *Store) CheckThinkTankPipelineOpen(roomID string) error {
+	return requirePipelineRoomOpen(s.db, roomID)
+}
+
+// requirePipelineRoomOpen is the origin guard joined to every claim and
 // mutation of a pipeline room: its stage must still be open and its run not
 // stopping or terminal. Standalone rooms always pass (TS-14.R20).
-func requirePipelineRoomOpenTx(tx *sql.Tx, roomID string) error {
+func requirePipelineRoomOpen(reader admissionReader, roomID string) error {
 	var open int
-	err := tx.QueryRow(`
+	err := reader.QueryRow(`
 SELECT CASE WHEN t.pipeline_run_id = '' THEN 1 ELSE EXISTS (
   SELECT 1 FROM pipeline_stage_tasks p JOIN pipeline_runs r ON r.run_id = p.run_id
   WHERE p.room_id = t.room_id AND p.state = 'open' AND r.state NOT IN ('stopping', 'stopped', 'completed')) END
@@ -1172,7 +1178,7 @@ func setThinkTankHoldTx(tx *sql.Tx, roomID, reason string) error {
 // stage must refuse atomically with the change (TS-14.R20).
 func (s *Store) openThinkTankTx(roomID string, fn func(*sql.Tx, ThinkTankDetail) error) (ThinkTankDetail, error) {
 	return s.thinkTankTx(roomID, func(tx *sql.Tx, d ThinkTankDetail) error {
-		if err := requirePipelineRoomOpenTx(tx, roomID); err != nil {
+		if err := requirePipelineRoomOpen(tx, roomID); err != nil {
 			return err
 		}
 		return fn(tx, d)
@@ -1456,7 +1462,7 @@ func (s *Store) ClosePipelineThinkTank(roomID string) (ThinkTankDetail, error) {
 		}
 		judge := d.Room.JudgeStatus
 		switch judge {
-		case ThinkTankJudgeWaiting, ThinkTankJudgeReady, ThinkTankJudgeFailed:
+		case ThinkTankJudgeWaiting, ThinkTankJudgeReady, ThinkTankJudgeStarting, ThinkTankJudgeFailed:
 			judge = ThinkTankJudgeNone
 		}
 		if d.Room.Phase == ThinkTankPhaseEnded && judge == d.Room.JudgeStatus {

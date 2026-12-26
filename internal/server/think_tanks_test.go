@@ -368,8 +368,8 @@ func TestThinkTankResumeCompensatesCommittedRefusal(t *testing.T) {
 			}
 			var settled state.ThinkTankDetail
 			resume := p.resume
-			p.resume = func(ctx context.Context, id string, after func() error) *runtime.APIError {
-				return resume(ctx, id, func() error {
+			p.resume = func(ctx context.Context, id string, before, after func() error) *runtime.APIError {
+				return resume(ctx, id, before, func() error {
 					startErr := after()
 					var err error
 					settled, err = srv.stateStore.ReadThinkTank(room)
@@ -439,8 +439,8 @@ func TestThinkTankEndDuringFailedResumeAdmitsJudge(t *testing.T) {
 	srv.registry.Chat().SetCommand(script)
 	p := srv.roomProgression
 	resume := p.resume
-	p.resume = func(ctx context.Context, id string, after func() error) *runtime.APIError {
-		ae := resume(ctx, id, after)
+	p.resume = func(ctx context.Context, id string, before, after func() error) *runtime.APIError {
+		ae := resume(ctx, id, before, after)
 		if ae == nil {
 			t.Fatal("participant resume succeeded")
 		}
