@@ -48,6 +48,12 @@ Follow the selected skill. Archives are not live queues.
   [ACP wait-list](../ideas.md#acp-wait-list).
 - **Checks.** Unset CHUCK_RUNTIME_ROOT; use GOFLAGS=-p=1 and a writable isolated GOCACHE.
   Full Go suites need loopback-capable execution.
+- **Combined R56, R80 and R82 verification.** Isolated `5a2014e0` passed spec
+  checks, both full Go variants sequentially, and `make build` with the default
+  macOS temporary path and the matching embedded UI. The pin covers
+  `e24c7c50..5a2014e0`, through the R56 Edit migration, and includes R80 terminal
+  evidence settlement and the R82 Revisit admission repairs. The receipt and logs
+  are in project resources under `combined-r56-r80-r82/5a2014e0/`.
 
 ## Active change
 
@@ -227,7 +233,7 @@ Follow the selected skill. Archives are not live queues.
   plain SQLite and FTS5 under the race detector at one and four CPUs. Runtime checks
   passed for stale and cancelled turns and held successors. A route-only selection
   comparison caused the changed-selection regression to fail as expected.
-  The requester coordinates the combined Go suites and build with R82.
+  The combined check is recorded under [Current position](#current-position).
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -432,8 +438,8 @@ Follow the selected skill. Archives are not live queues.
   held generation and reload, counts, archived-source fallback, received mail and
   one-recipient recovery after launch cancellation, response loss and restart.
   Focused FTS5 Go tests passed. Screenshots, scripts and logs are in project resources
-  under `r82-desktop-acceptance/`. The requester coordinates combined Go suites and
-  build. Signed-in provider qualification remains in the acceptance gates.
+  under `r82-desktop-acceptance/`. The combined check is recorded under
+  [Current position](#current-position). Signed-in provider qualification remains in the acceptance gates.
   Independent review of `ae5456e4` closed R82-A4-EVIDENCE-1 (INV §§13, 15, 17).
   The Chromium rerun in `r82-desktop-acceptance/review/` verified exact descriptions
   and open statuses after recipient replies, then explicit MCP resolution. After
@@ -502,7 +508,7 @@ Follow the selected skill. Archives are not live queues.
   Evidence is under `agent-execution-lifecycle/archive-checkout/`. The per-agent
   lifecycle gate now owns claims, shutdown drain, Edit and Fork controls and
   checkout holds. Its focused FTS5, race, and registration characterization
-  checks passed. The shared full-suite owner verifies the next combined pin.
+  checks passed. The combined check is recorded under [Current position](#current-position).
   Review of `7fa48948` closed cleanly. On that pin, the checkout alias test and
   a temporary in-process test of competing claims, shutdown and hold release
   passed three FTS5 race runs each at one and four CPUs.
@@ -534,8 +540,8 @@ Follow the selected skill. Archives are not live queues.
   peer Stop and follow-up publication decide under the gate's mutex. An inventory test
   rejects execution starts and stops outside the owner. Selected server tests passed
   shuffled on isolated snapshots of each commit with the FTS5 race detector, and in plain
-  SQLite on the last. Seven injected defects were caught. Both full Go variants and
-  `make build` are owed by the shared full-suite owner. Independent R56 review
+  SQLite on the last. Seven injected defects were caught. The combined check is recorded
+  under [Current position](#current-position). Independent R56 review
   closed cleanly. Fourteen focused server tests passed shuffled with FTS5 and
   the race detector, including journal-pending Stop, stale exit, Switch rollback
   and failure logging, and Edit interruption before and after the decision.
@@ -1747,8 +1753,8 @@ At the delivery limit, HTTP returned an editable refusal with no receipt when th
 markers could not fit. The admitted case kept all ten markers and intact instructions.
 Both repair regressions failed on parent `4659c9cb`. Focused ordinary and FTS5 race
 checks and spec checks passed. The independent FTS5 race checks passed three times.
-Evidence is in project resources under `r82-selection-fix/`. The requester coordinates
-the combined Go suites and build.
+Evidence is in project resources under `r82-selection-fix/`. The combined check is
+recorded under [Current position](#current-position).
 
 ### Application services R81 guarded runtime cleanup (`64397a09`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
