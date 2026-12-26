@@ -1708,37 +1708,54 @@ Hold the assignee lifecycle claim while cancelling a created runtime.
 can cause exponential delay and false attention. Use busy deferral, preserve
 any earlier failure streak and verify settlement after the claim is released.
 
-### Application services R80 post-admission refusal (`1d3d1a73`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Application services R80 post-admission refusal (`1d3d1a73`) — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-**Must fix R80-REFUSAL-1** (FS-01.R44, TS-01.R80, TS-10.R43, INV §§5/18/23).
-`internal/server/quota_dispatch.go` logs and discards a failed
-`holdRefusedStart`. After admission, a refused runtime has no terminal callback.
-If SQLite temporarily rejects the hold, the claim stays provider-started with
-no reason. Due dispatch excludes claimed rows and notice repair excludes rows
-without progress or success. Restart can only infer `uncertain_delivery`.
-Retain the exact refusal for bounded retry, preserving its reason and checking
-for replacement before settlement. Never replay the prompt or hold a live turn.
+Independent check `tk_09809b43cac1990b` on `78aeef2c` closed R80-REFUSAL-1
+on repair `646e36d0` (FS-01.R44, TS-01.R80, TS-10.R43, INV §§5/17/18/23).
+All three recovery regressions failed with the pre-fix overlay. The repair
+retries only the refused admission's hold, preserves its reason, and fences
+replacement and progress. The independent check covered the live refusal
+boundary and adjacent recovery. Removing the identity check failed the
+replacement regression. Focused plain SQLite and FTS5 race checks passed.
 
-Review reproduced this with disposable overlays on the ordinary Stop case in
-`TestQuotaContinuationRefusedAfterAdmissionLeavesClaim` and the running case in
-`TestQuotaRoomStartFailureAbandonsAttempt`. Reject updates to `needs_attention`
-with a SQLite trigger during start, drop it and run three repair and dispatch
-passes. Both remained `claimed` at revision 3. Verify recovery and replacement
-before retry. Focused unmodified plain SQLite and FTS5 race checks passed for
-refusal, room compensation, task and notice restart, and startup order.
-The operator owns broad checks.
+Combined verification at isolated `b0e13cd6` covers all Go checkpoints
+after `86a5ec4d`, including the R84 workspace repair, R78 attachment and
+tracked reads, and R81 ready admission. The embed matched the last verified
+manifest. Spec checks, `make build`, and the full FTS5 suite with canonical
+`TMPDIR` passed. Untagged verification found the two alias failures below.
+With canonical `TMPDIR`, untagged verification reached the separate R82
+follow-up fixture failure recorded below. The receipt and logs are in
+project resources under `r80-refusal/combined-b0e13cd6/`. The integration slot is released.
 
-Refusal repair awaits independent verification. Settlement retains the original
-refusal and reason through transient database failures, retries bounded batches
-on the task tick, and fences replacement before writing. The ordinary Stop,
-running room, and resumed room recovery regressions failed on the old code.
-Removing the identity fence failed the admitted-replacement regression.
-Focused shuffled plain SQLite and FTS5 race checks passed on the isolated
-repair over `38a579d9`, including task restart, notice recovery, and composition
-order. Spec and whitespace checks passed. The shared coordinator owns the full
-Go checks on the combined revision.
-The independent reviewer owns the boundary, adjacent restart or consumer,
-and regression checks before closure.
+### Application services R84 provider cwd under aliases (`b0e13cd6`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix R84-CWD-WIRE-1** (FS-05.R43/A26, TS-12.R4/R14, TS-01.R60, INV §§6/12/17/23).
+`internal/runtime/chat_startup_policy.go` sends the canonical checkout path
+to the provider instead of the frozen cwd. With the default macOS `/var`
+temporary path, `TestAntigravityHistoryHeadFork` and
+`TestFailedReindexPreservesNativeResume` fail their frozen setup checks.
+Both pass with a canonical temporary path and with a default-path overlay
+that restores just the frozen wire cwd. Verify alias compatibility at the
+provider setup boundary while preserving checkout identity checks at process
+start and durable publication. Repair `88d9a3f4` passed focused checks with
+the default macOS temporary path. Independent verification and combined Go
+coverage on a successor pin are owed. Evidence is under
+`r80-refusal/combined-b0e13cd6/` in project resources.
+
+### Application services R82 retrieval revocation fixture (`b0e13cd6`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix R82-REVOKE-BARRIER-1** (TS-15.R9, TS-16.R8, TS-06.R35, INV §§4/17/23).
+`TestFollowUpResolveRevokesRetrievalBeforeCleanup` waits for the retrieval
+grant, which is published before the sidecar opens. Resolve can then cancel
+before the provider has a session to dispose, and the fixture times out
+waiting for its disposal marker. The plain canonical-path integration run
+failed at that marker. A 300 ms delay after grant creation reproduced the
+failure. Waiting for the fake provider prompt passed three trials with the
+same delay. Keep the checks that the revoked token cannot connect or read
+while disposal is held. Repair `448589ed` passed focused plain and FTS5 race
+checks. Independent verification and combined Go coverage on a successor pin
+are owed. Evidence is under
+`r80-refusal/combined-b0e13cd6/` in project resources.
 
 ### Application services R84 workspace operations (`01be35a2`) — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
