@@ -66,12 +66,12 @@ func TestCompositionInvocationOrder(t *testing.T) {
 		{"New", []string{"newRoomTurnService", "recoverAttachmentStorage", "SetHistoryPublisher", "SetEventSink", "SetExitHook"}},
 		{"recoverAndPublish", []string{
 			"recoverIncompleteLaunches", "recoverEdits", "startReconciliationSweep",
-			"RecoverQuotaClaims", "repairQuotaNotices", "RecoverMailActivations",
+			"RecoverQuotaClaims", "quotaContinuation.repair", "RecoverMailActivations",
 			"reconcileRemovingWorkspaces", "recoverTasks", "recoverThinkTanks", "Startup", "OnReady",
 		}},
 		{"recoverThinkTanks", []string{"RecoverThinkTanks", "ListActivePipelineRuns", "SyncRoomPhase"}},
 		{"runTaskDispatcher", []string{
-			"repairQuotaNotices", "dispatchQuotaContinuations", "reconcileTaskCleanup",
+			"quotaContinuation.repair", "dispatchQuotaContinuations", "reconcileTaskCleanup",
 			"ReconcilePending", "recoverMissedStageStalls", "reconcileTaskWaits",
 			"reconcileParkedTaskSources", "resolveDueTimeArms", "processDueSchedules",
 			"recoverStartingTasks", "continueQueuedInput", "dispatchReadyTasks",
@@ -148,6 +148,9 @@ func compositionFuncFacts(t *testing.T, dirs ...string) map[string]*funcFacts {
 					switch fun := n.Fun.(type) {
 					case *ast.SelectorExpr:
 						called = fun.Sel.Name
+						if receiver, ok := fun.X.(*ast.SelectorExpr); ok {
+							facts.callOrder = append(facts.callOrder, receiver.Sel.Name+"."+called)
+						}
 					case *ast.Ident:
 						called = fun.Name
 					}
