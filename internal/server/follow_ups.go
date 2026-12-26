@@ -633,7 +633,7 @@ func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, sta
 // dispatches pending formulations under host and per-origin bounds.
 func (s *Server) startFollowUpWorker(ctx context.Context) {
 	generation := &s.followUps().generation
-	generation.recoverInterrupted()
+	recovered := generation.recoverInterrupted()
 	// No sidecar of this home runs yet, so every directory carrying its scratch
 	// tag was left by a crash, whether or not a session was ever recorded.
 	if n, err := runtime.RemoveSidecarScratch(s.sidecarScratchOwner()); err != nil {
@@ -647,6 +647,19 @@ func (s *Server) startFollowUpWorker(ctx context.Context) {
 		s.log.Warn("sidecar: remove abandoned Antigravity scratch", "err", err)
 	}
 	go func() {
+		// The recovery write targets every running row. Keep admission closed
+		// until it commits, and let capture wakes wait for the normal loop.
+		for !recovered {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(followUpWorkerInterval):
+				if ctx.Err() != nil {
+					return
+				}
+				recovered = generation.recoverInterrupted()
+			}
+		}
 		ticker := time.NewTicker(followUpWorkerInterval)
 		defer ticker.Stop()
 		for {

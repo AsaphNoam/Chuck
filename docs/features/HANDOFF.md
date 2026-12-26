@@ -1566,6 +1566,12 @@ interrupt fresh work. Verify pending work progresses and no provider call repeat
 Focused shuffled plain SQLite and FTS5 race checks passed. Disabling per-origin
 exclusion failed the saturation characterization.
 
+Repair pending independent check. Startup retries a failed fence at the worker
+interval before admitting formulations. The SQLite write-lock regression failed
+before repair with the original claim still running. Focused plain SQLite and
+two shuffled FTS5 race runs passed, including exact-allocation restart cleanup.
+Spec checks passed. The shared coordinator owns the full Go suites and build.
+
 ### Application services R81 dispatch progression (`8dcdb44b`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 **Must fix — R81-PARK-1.** In `internal/server/task_progression.go`,

@@ -52,11 +52,13 @@ func (g *followUpGeneration) mutate(req state.FollowUpRequest, itemID string, re
 	return f, replay, nil
 }
 
-func (g *followUpGeneration) recoverInterrupted() {
+func (g *followUpGeneration) recoverInterrupted() bool {
 	// Owed disposals have their own durable records.
 	if _, err := g.store.InterruptFollowUpGenerations(); err != nil {
 		g.log.Error("follow-ups: fence interrupted formulations", "err", err)
+		return false
 	}
+	return true
 }
 
 func (g *followUpGeneration) cancelRunning() {

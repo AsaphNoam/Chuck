@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -72,6 +73,84 @@ func TestFollowUpSchedulingRetainsSaturatedCaptures(t *testing.T) {
 		if done.CaptureInput != saved.CaptureInput || done.Revision != saved.Revision+1 {
 			t.Fatalf("formulation changed capture identity or input: %+v", done)
 		}
+	}
+}
+
+// TS-16.R7: a failed startup write must not strand an old claim or replay
+// its prompt. The worker must still dispatch pending captures after recovery.
+func TestFollowUpStartupRetriesInterruptedRecoveryAfterWriteLock(t *testing.T) {
+	srv, _, origin, before := followUpServer(t, nil)
+	caller := followUpCaller{}
+	capture := func(id string) state.FollowUp {
+		t.Helper()
+		item, _, err := srv.CreateFollowUp(caller, followUpCreateInput{
+			RequestID: id, OriginAgentID: origin, Input: id,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return item
+	}
+	saved := capture("Before restart")
+	claimed, ok, err := srv.stateStore.ClaimFollowUpGeneration(saved.ItemID)
+	if err != nil || !ok {
+		t.Fatalf("claim: %v (%v)", ok, err)
+	}
+	pending := capture("Still waiting")
+	locker, err := state.Open(srv.configStore.Home())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer locker.Close()
+	// Each Store has one write connection. Keep the real contention while
+	// shortening the worker connection's timeout for this test only.
+	if _, err := srv.stateStore.DB().Exec("PRAGMA busy_timeout=10"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := locker.DB().Exec("BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	srv.startFollowUpWorker(ctx)
+	old, err := srv.stateStore.ReadFollowUp(saved.ItemID)
+	if err != nil || old.Generation.State != "running" || old.Generation.Attempt != claimed.Generation.Attempt {
+		t.Fatalf("startup under write lock: %+v (%v)", old, err)
+	}
+	if _, err := locker.DB().Exec("ROLLBACK"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Poll durable state only. waitFollowUp also drives dispatch, which would
+	// bypass the production worker loop that this test exercises.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		waiting, err := srv.stateStore.ReadFollowUp(pending.ItemID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if waiting.Generation.State == "completed" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("pending capture did not complete: %+v", waiting)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	old, err = srv.stateStore.ReadFollowUp(saved.ItemID)
+	if err != nil || old.Generation.State != "interrupted" || old.Generation.Attempt != claimed.Generation.Attempt ||
+		old.Revision != saved.Revision || old.CaptureInput != saved.CaptureInput {
+		t.Fatalf("interrupted capture after pending work completed: %+v (%v)", old, err)
+	}
+	if got := promptCount(t, os.Getenv("FAKEACP_PROMPT_LOG")); got != *before+1 {
+		t.Fatalf("provider prompts = %d, want %d (one pending formulation)", got, *before+1)
+	}
+	cancel()
+	retried, replay, err := srv.UpdateFollowUp(caller, saved.ItemID, followUpUpdateInput{
+		RequestID: "retry after lock", ExpectedRevision: saved.Revision, Retry: true,
+	})
+	if err != nil || replay || retried.Generation.State != "pending" || retried.ItemID != saved.ItemID {
+		t.Fatalf("retry: %+v, replay=%v, err=%v", retried, replay, err)
 	}
 }
 

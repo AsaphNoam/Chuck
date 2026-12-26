@@ -267,3 +267,8 @@ Planned anchors are `internal/state` migrations and transactions; `internal/serv
 HTTP and action adapters; `internal/cli` operator commands; desktop file-viewer/project surfaces;
 annotation navigation and delivery helpers; and TS-15's sidecar runtime. Exact route/tool spellings
 are implementation choices, but must expose the request and authorization contracts above.
+
+- R7 restart recovery: `TestFollowUpStartupPreservesCaptureThroughInterruptedRetry` covers
+  retained evidence and fresh Retry authority. `TestFollowUpStartupRetriesInterruptedRecoveryAfterWriteLock`
+  holds a competing SQLite write lock through the first fence attempt, then verifies that the
+  old claim becomes retryable and only the pending capture sends a provider prompt.
