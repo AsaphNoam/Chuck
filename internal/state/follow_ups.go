@@ -633,9 +633,11 @@ func (s *Store) PendingFollowUpGenerations(limit int, after PendingFollowUp) ([]
 	var out []PendingFollowUp
 	for rows.Next() {
 		var item PendingFollowUp
-		if err := rows.Scan(&item.updated, &item.ItemID); err != nil {
+		var itemID sql.NullString // SQLite lets a TEXT primary key hold NULL
+		if err := rows.Scan(&item.updated, &itemID); err != nil {
 			return nil, err
 		}
+		item.ItemID = itemID.String
 		out = append(out, item)
 	}
 	return out, rows.Err()

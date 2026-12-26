@@ -156,6 +156,13 @@ func (g *followUpGeneration) dispatch(ctx context.Context, run func(context.Cont
 		return
 	}
 	for _, item := range pending {
+		g.mu.Lock()
+		saturated := len(g.abandoned) >= maxRefusedSettlements
+		g.mu.Unlock()
+		if saturated {
+			g.log.Error("follow-ups: formulation paused; the store is refusing attempt settlements")
+			return
+		}
 		if free == 0 {
 			return
 		}

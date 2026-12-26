@@ -1432,12 +1432,12 @@ func (s *Store) ReadyTasksAfter(limit int, after ReadyTaskCursor) ([]ReadyTaskRo
 	page := []ReadyTaskRow{}
 	for rows.Next() {
 		var row ReadyTaskRow
-		var taskID string
+		var taskID sql.NullString // SQLite lets a TEXT primary key hold NULL
 		if err := scanColumns(rows, map[string]any{"task_id": &taskID, "ready_order": &row.Cursor.order}); err != nil {
 			return nil, fmt.Errorf("state: read ready task order: %w", err)
 		}
 		if row.Task, row.Err = scanTask(rows); row.Err != nil {
-			row.Err = fmt.Errorf("state: ready task %q: %w", taskID, row.Err)
+			row.Err = fmt.Errorf("state: ready task %q: %w", taskID.String, row.Err)
 		}
 		page = append(page, row)
 	}
@@ -2106,9 +2106,11 @@ ORDER BY `+due+`, task_id LIMIT ?`, formatTime(timeNow()), after.due, after.Task
 	out := []TaskCleanupKey{}
 	for rows.Next() {
 		var key TaskCleanupKey
-		if err := rows.Scan(&key.due, &key.TaskID); err != nil {
+		var taskID sql.NullString // SQLite lets a TEXT primary key hold NULL
+		if err := rows.Scan(&key.due, &taskID); err != nil {
 			return nil, fmt.Errorf("state: scan due task cleanup: %w", err)
 		}
+		key.TaskID = taskID.String
 		out = append(out, key)
 	}
 	if err := rows.Err(); err != nil {

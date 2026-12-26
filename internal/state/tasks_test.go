@@ -1256,6 +1256,17 @@ func TestBoundedPagesReportUnreadableRowsInPlace(t *testing.T) {
 	if len(due) != 3 || due[2] != ids[1] {
 		t.Fatalf("due cleanup = %v, want the unreadable row %s last", due, ids[1])
 	}
+	// SQLite accepts a NULL id here. It must not hide its neighbors either.
+	if _, err := st.db.Exec(`UPDATE tasks SET task_id=NULL WHERE task_id=?`, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	page, err = st.ReadyTasksAfter(8, ReadyTaskCursor{})
+	if err != nil || len(page) != 3 || page[0].Err == nil || page[2].Task.TaskID != ids[2] {
+		t.Fatalf("ready page with a NULL id = %+v, %v", page, err)
+	}
+	if keys, err := st.DueTaskCleanup(8, TaskCleanupKey{}); err != nil || len(keys) != 3 {
+		t.Fatalf("cleanup page with a NULL id = %+v, %v", keys, err)
+	}
 	if err := st.Close(); err != nil {
 		t.Fatal(err)
 	}

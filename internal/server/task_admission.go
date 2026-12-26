@@ -19,6 +19,8 @@ type taskAdmission struct {
 	publish func(state.Task)
 	start   func(context.Context, state.Task)
 	abandon func(state.Task) // returns a reservation no worker will start
+	// saturated reports that too many refused settlements already wait.
+	saturated func() bool
 
 	mu              sync.Mutex
 	after           state.ReadyTaskCursor
@@ -72,6 +74,10 @@ func (a *taskAdmission) dispatchReady(ctx context.Context) {
 		if row.Err != nil {
 			a.log.Warn("skip unreadable ready task", "err", row.Err)
 			continue
+		}
+		if a.saturated() {
+			a.log.Warn("task admission paused; the store is refusing start settlements")
+			return
 		}
 		task := row.Task
 		plan, ok := a.plan(task)

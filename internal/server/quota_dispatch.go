@@ -114,6 +114,10 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 	}
 	deferBusy := func() { s.deferQuotaBusy(q) }
 	a, err := s.stateStore.ReadAgent(q.AgentID)
+	if err != nil && !errors.Is(err, state.ErrNotFound) {
+		s.quotaDue.deferQuotaStoreFailure(q, "read quota continuation agent", err)
+		return
+	}
 	if err != nil || a.Archived || a.Interface != "chat" {
 		hold("archived")
 		return

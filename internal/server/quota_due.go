@@ -107,6 +107,13 @@ func (d *quotaDueDispatch) claimDueQuota(q state.QuotaIntent) (state.QuotaIntent
 }
 
 func (d *quotaDueDispatch) claimQuota(q state.QuotaIntent) (state.QuotaIntent, bool) {
+	d.unsettledMu.Lock()
+	saturated := len(d.unsettled) >= maxRefusedSettlements
+	d.unsettledMu.Unlock()
+	if saturated {
+		d.log.Error("quota claims paused; the store is refusing claim settlements", "agent", q.AgentID)
+		return state.QuotaIntent{}, false
+	}
 	token := mintHookToken()
 	if err := d.store.ClaimQuota(q.AgentID, q.EpisodeID, q.Revision, token); err != nil {
 		if !errors.Is(err, state.ErrQuotaConflict) {

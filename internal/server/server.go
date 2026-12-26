@@ -523,15 +523,16 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 	// start a model turn (TS-01.R22, FS-15.R10).
 	msg.SetContextService(contextref.New(stateStore, cfgStore.Home()))
 	s.taskAdmission = taskAdmission{
-		store:   stateStore,
-		log:     log,
-		budget:  s.taskConcurrencyBudget,
-		plan:    s.planTaskStart,
-		admit:   s.admitReadyTask,
-		publish: s.publishTaskUpdate,
-		start:   s.startAdmittedTask,
-		abandon: func(task state.Task) { s.taskProgress.deferTaskStart(task, "read back admission") },
-		slots:   make(chan struct{}, taskDispatchBatch),
+		store:     stateStore,
+		log:       log,
+		budget:    s.taskConcurrencyBudget,
+		plan:      s.planTaskStart,
+		admit:     s.admitReadyTask,
+		publish:   s.publishTaskUpdate,
+		start:     s.startAdmittedTask,
+		abandon:   func(task state.Task) { s.taskProgress.deferTaskStart(task, "read back admission") },
+		saturated: func() bool { return s.taskProgress.startsSaturated() },
+		slots:     make(chan struct{}, taskDispatchBatch),
 	}
 	s.taskProgress = taskProgression{
 		store:              stateStore,

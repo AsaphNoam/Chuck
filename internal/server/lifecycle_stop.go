@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -42,15 +43,26 @@ func (l *agentLifecycle) stopExecutionClaimed(ctx context.Context, agentID, gene
 
 // reapInterruptedStart ends what an interrupted task start left behind, and
 // nothing a later start brought up. With no execution recorded at all it only
-// retires leftover registration.
+// retires leftover registration. A live process recorded under another generation
+// may be this start's own, from a version that did not bind the two, or a person's
+// later one. Neither ending it nor calling the start finished is safe, so it is an
+// error until the process exits or a person stops or resumes the agent (FS-16.R25).
 func (l *agentLifecycle) reapInterruptedStart(ctx context.Context, agentID, generation string) error {
 	if !l.claimLifecycle(agentID) {
 		return errors.New("a lifecycle transition is already in progress")
 	}
 	defer l.releaseLifecycle(agentID)
 	if l.registry.Generation(agentID) == "" {
-		if _, err := l.store.ReadRunning(agentID); errors.Is(err, state.ErrNotFound) {
+		running, err := l.store.ReadRunning(agentID)
+		if errors.Is(err, state.ErrNotFound) {
 			return l.stopRuntimeClaimed(ctx, agentID)
+		}
+		if err != nil {
+			return err
+		}
+		if running.Generation != generation &&
+			runtime.ClassifyProcess(running.PID, running.ProcessBirth) != runtime.ProcessExited {
+			return fmt.Errorf("a process from another start (%s) may still be running", running.Generation)
 		}
 	}
 	_, err := l.stopExecutionClaimed(ctx, agentID, generation, false, "")

@@ -794,7 +794,8 @@ rollback owns cleanup. Manual launch and Clone hold the new id's lifecycle claim
   keeps its place in the page by its stored ordering keys. The pass reports it, reaches the rows
   after it and visits it again after the cursor wraps; a failed query is still an error. A
   settlement the store refuses, for a claim whose worker is gone, is retained by exact attempt
-  and retried in bounded passes until it commits or another owner has decided the row. A lost
+  and retried in bounded passes until it commits or another owner has decided the row. While 32
+  such settlements wait in one owner, it admits no new claims. A lost
   compare-and-swap is re-read and decided again or returned to the caller, never reported as
   success. *Why:* the same two shapes
   were fixed in one place and found in the next (INV §9, §16, §18). *Verify:* one test

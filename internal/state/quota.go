@@ -455,9 +455,11 @@ AND due_at <= ? AND (due_at, agent_id) > (?, ?) ORDER BY due_at, agent_id LIMIT 
 	page := make([]DueQuotaRow, 0, limit)
 	for rows.Next() {
 		var row DueQuotaRow
-		if err := scanColumns(rows, map[string]any{"due_at": &row.Cursor.due, "agent_id": &row.Cursor.agentID}); err != nil {
+		var agentID sql.NullString // SQLite lets a TEXT primary key hold NULL
+		if err := scanColumns(rows, map[string]any{"due_at": &row.Cursor.due, "agent_id": &agentID}); err != nil {
 			return nil, fmt.Errorf("state: read due quota order: %w", err)
 		}
+		row.Cursor.agentID = agentID.String
 		if row.Intent, row.Err = scanQuota(rows); row.Err != nil {
 			row.Err = fmt.Errorf("state: due quota intent %q: %w", row.Cursor.agentID, row.Err)
 		}

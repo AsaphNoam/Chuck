@@ -27,6 +27,16 @@ type taskStartSettlement struct {
 	stopRuntime bool
 }
 
+// maxRefusedSettlements stops new claims while this many settlements wait for
+// the store to accept them. Only workers already admitted can exceed it (INV §16).
+const maxRefusedSettlements = 32
+
+func (p *taskProgression) startsSaturated() bool {
+	p.startMu.Lock()
+	defer p.startMu.Unlock()
+	return len(p.unsettledStarts) >= maxRefusedSettlements
+}
+
 func (p *taskProgression) settleTaskStart(settlement taskStartSettlement) {
 	if err := p.writeTaskStart(settlement); err != nil {
 		p.log.Warn("settle task start; will retry", "task", settlement.task.TaskID,

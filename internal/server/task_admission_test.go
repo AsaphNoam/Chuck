@@ -49,8 +49,9 @@ func TestReadyAdmissionReturnsToOldestAfterCapacityFrees(t *testing.T) {
 	var published []string
 	releaseBorrowed := make(chan struct{})
 	admission := taskAdmission{
-		store: store,
-		log:   slog.New(slog.DiscardHandler),
+		saturated: func() bool { return false },
+		store:     store,
+		log:       slog.New(slog.DiscardHandler),
 		budget: func() int {
 			return budget
 		},

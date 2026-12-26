@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/mattn/go-sqlite3"
 )
 
 func execSQL(t *testing.T, s *Server, query string, args ...any) {
@@ -77,7 +79,8 @@ func TestStartRecoveryRetrySparesLaterResume(t *testing.T) {
 }
 
 // After a crash the recorded generation decides which orphan the reservation
-// owns. The reserved one is reaped; a later start's survives.
+// owns. The reserved one is reaped. Another start's is neither ended nor
+// forgotten: the task keeps its reservation until that process is gone.
 func TestStartRecoveryReapsOnlyReservedOrphan(t *testing.T) {
 	for _, tc := range []struct {
 		generation string
@@ -112,12 +115,21 @@ func TestStartRecoveryReapsOnlyReservedOrphan(t *testing.T) {
 			} else if !runtime.PidAlive(cmd.Process.Pid) {
 				t.Error("recovery ended a later start's process")
 			}
-			if row := readTaskRow(t, s, task.TaskID); row.State != state.TaskReady {
-				t.Errorf("task = %s, want ready", row.State)
+			if !tc.reaped {
+				s.recoverStartingTasks(t.Context())
+				if row := readTaskRow(t, s, task.TaskID); row.State != state.TaskStarting || row.StartAttemptCount != 0 {
+					t.Errorf("task beside an unattributed process = %s, %d attempts; want starting, 0", row.State, row.StartAttemptCount)
+				}
+				_ = cmd.Process.Kill()
+				<-exited
+				s.recoverStartingTasks(t.Context())
+				// This row stands in for an execution without its status.
+				if err := s.stateStore.DeleteRunning(id); err != nil {
+					t.Fatal(err)
+				}
 			}
-			// This row stands in for a live execution without its status.
-			if err := s.stateStore.DeleteRunning(id); err != nil {
-				t.Fatal(err)
+			if row := readTaskRow(t, s, task.TaskID); row.State != state.TaskReady || row.StartAttemptCount != 1 {
+				t.Errorf("task = %s, %d attempts; want ready, 1", row.State, row.StartAttemptCount)
 			}
 		})
 	}
@@ -424,4 +436,112 @@ func TestRefusedFormulationClaimsDoNotPinQueue(t *testing.T) {
 	}
 	restore()
 	waitFollowUp(t, s, first, func(f state.FollowUp) bool { return f.Generation.State == "completed" })
+}
+
+// INV §16: while the store refuses settlements, new claims stop at the bound and
+// start again once it recovers.
+func TestRefusedSettlementsBoundNewClaims(t *testing.T) {
+	const passes = maxRefusedSettlements + 8
+	t.Run("task starts", func(t *testing.T) {
+		s := testServer(t, true)
+		task := newLaunchTask(t, s, "work")
+		s.stateStore.DB().SetMaxOpenConns(1)
+		execSQL(t, s, "PRAGMA query_only=ON")
+		for range passes {
+			s.recoverStartingTasks(t.Context())
+			s.dispatchReadyTasks(t.Context())
+		}
+		if n := len(s.taskProgress.unsettledStarts); n != maxRefusedSettlements {
+			t.Errorf("retained %d starts, want %d", n, maxRefusedSettlements)
+		}
+		execSQL(t, s, "PRAGMA query_only=OFF")
+		admitted := false
+		s.taskAdmission.start = func(_ context.Context, got state.Task) { admitted = got.TaskID == task.TaskID }
+		for range maxRefusedSettlements/taskDispatchBatch + 1 {
+			s.recoverStartingTasks(t.Context())
+		}
+		s.dispatchReadyTasks(t.Context())
+		s.taskAdmission.workers.Wait()
+		if n := len(s.taskProgress.unsettledStarts); n != 0 || !admitted {
+			t.Errorf("after recovery: retained %d, admitted %t", n, admitted)
+		}
+	})
+	t.Run("quota claims", func(t *testing.T) {
+		s := testServer(t, true)
+		restore := refuseWrites(t, s, "quota_intents", "state", "NEW.state='deferred'")
+		for i := range maxRefusedSettlements {
+			q := claimDueQuotaHTTP(t, s, fmt.Sprint("held-", i))
+			s.quotaDue.deferUnstarted(q, "busy", 0)
+		}
+		q := seedQuotaHTTP(t, s, "next")
+		if _, ok := s.quotaDue.claimQuota(q); ok {
+			t.Error("claimed past the bound")
+		}
+		restore()
+		s.quotaDue.retryUnstarted(t.Context())
+		if _, ok := s.quotaDue.claimQuota(q); !ok {
+			t.Error("claims stayed paused after a settlement committed")
+		}
+	})
+	t.Run("formulations", func(t *testing.T) {
+		s, _, origin, _ := followUpServer(t, nil)
+		restore := refuseWrites(t, s, "follow_ups", "gen_state", "OLD.gen_state='running'")
+		defer restore()
+		execSQL(t, s, `CREATE TRIGGER break_read_back AFTER UPDATE OF gen_state ON follow_ups WHEN NEW.gen_state='running'
+BEGIN UPDATE follow_ups SET gen_provenance_json='{' WHERE item_id=NEW.item_id; END`)
+		for i := range passes {
+			if _, _, err := s.CreateFollowUp(followUpCaller{}, followUpCreateInput{RequestID: fmt.Sprint(i), OriginAgentID: origin, Input: "saved"}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for range 4 {
+			s.dispatchFollowUpGenerations(t.Context())
+		}
+		if n := len(s.followUps().generation.abandoned); n != maxRefusedSettlements {
+			t.Errorf("retained %d attempts, want %d", n, maxRefusedSettlements)
+		}
+	})
+}
+
+// TS-01.R49: one failed read does not decide that the agent is archived.
+func TestUnreadableQuotaAgentReturnsToDueSweep(t *testing.T) {
+	s := testServer(t, true)
+	q := claimDueQuotaHTTP(t, s, "read")
+	denied := false
+	quotaTestAuthorizer(t, s, func(op int, table, column, _ string) int {
+		if !denied && op == sqlite3.SQLITE_READ && table == "agents" && column == "name" {
+			denied = true
+			return sqlite3.SQLITE_DENY
+		}
+		return sqlite3.SQLITE_OK
+	})
+	s.startQuotaContinuation(t.Context(), q)
+	got, err := s.stateStore.GetQuota(q.AgentID)
+	if err != nil || !denied || got.State != state.QuotaDeferred || got.ReasonCode != "store_failure" {
+		t.Fatalf("after a failed agent read: %s/%s, denied=%t, %v", got.State, got.ReasonCode, denied, err)
+	}
+}
+
+// TS-01.R49, INV §7: SQLite accepts a NULL id in these tables. Such a row must
+// not hide the healthy one after it.
+func TestRowsWithoutIDDoNotHideNeighbors(t *testing.T) {
+	s, _, origin, _ := followUpServer(t, nil)
+	seedQuotaHTTP(t, s, "first")
+	seedQuotaHTTP(t, s, "last")
+	execSQL(t, s, `UPDATE quota_intents SET due_at=?`, time.Now().UTC().Add(-time.Minute).Format(time.RFC3339))
+	execSQL(t, s, `UPDATE quota_intents SET agent_id=NULL WHERE agent_id='first'`)
+	due, err := s.stateStore.DueQuotaIntentsAfter(time.Now(), state.DueQuotaCursor{}, 8)
+	if err != nil || len(due) != 2 || due[0].Err == nil || due[1].Intent.AgentID != "last" {
+		t.Errorf("due page = %+v, %v", due, err)
+	}
+	item, _, err := s.CreateFollowUp(followUpCaller{}, followUpCreateInput{RequestID: "one", OriginAgentID: origin, Input: "saved"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	execSQL(t, s, `INSERT INTO follow_ups(collection_id,origin_agent_id,revision,status,created_by,created_at,updated_at,gen_state,gen_updated_at)
+SELECT collection_id,origin_agent_id,revision,status,created_by,created_at,updated_at,gen_state,gen_updated_at FROM follow_ups`)
+	s.dispatchFollowUpGenerations(t.Context())
+	if row, err := s.stateStore.ReadFollowUp(item.ItemID); err != nil || row.Generation.State == "pending" {
+		t.Errorf("healthy formulation = %s, %v", row.Generation.State, err)
+	}
 }
