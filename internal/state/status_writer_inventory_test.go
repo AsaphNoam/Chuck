@@ -40,7 +40,7 @@ var statusTableWriters = map[string]map[string]int{
 	"quota_intents": {
 		"internal/index/indexer.go":          1,
 		"internal/state/quota.go":            17, // Includes the due-owner hold, fenced before a claim exists; MarkQuotaNoticeConfirmed was uncalled and removed (TS-01.R50).
-		"internal/state/quota_checks.go":     4,
+		"internal/state/quota_checks.go":     5, // Retain exact probe cleanup when the started claim no longer authorizes prompting (TS-10.R47).
 		"internal/state/quota_controls.go":   1,
 		"internal/state/quota_success.go":    1,
 		"internal/state/think_tank_turns.go": 1,
