@@ -85,8 +85,12 @@ Follow the selected skill. Archives are not live queues.
   pending original in the strengthened test. TS-02.R47/R73 now distinguish
   superseded upload cleanup from ownership under FS-22.A12. All four checks
   passed twice shuffled in plain SQLite and under FTS5 with the race detector.
-  Next R78 checkpoint is tracked files and commands, followed by phone file authorization
-  and search-match reads. The operator coordinates the combined Go suites and build.
+  The tracked files and commands checkpoint moves both queries into cancellable state
+  reads. The wire characterization passed before the move. Focused state and server
+  checks passed twice shuffled in plain SQLite and under FTS5 with the race detector
+  on isolated `38a579d9` plus the four scoped Go files. Spec checks passed there.
+  Next is phone file authorization, followed by search-match reads. The operator
+  coordinates the combined Go suites and build.
   Initial slice 1 tests cover invocation order, both listener muxes, publication failure,
   lost dispatch kicks and retained history across a permission append failure. Focused server and
   state tests and spec checks passed on an isolated `c4365d90` plus the scoped change. The
@@ -594,6 +598,11 @@ chooses a look.
   TS-10.R4/R17 and FS-16.R7/R21/R25. Check the FACTORY-031 publication lock,
   oldest-first admission after capacity returns, borrowed progress across pages,
   worker bounds and shutdown drain. The operator coordinates combined checks.
+
+- **Application services R78 tracked files and commands** — `Move tracked history reads into state`.
+  Review TS-01.R78, FS-05.R15–R19 and INV §§7/11/17. Check ordered and scoped
+  projections, empty arrays, malformed diff references, legacy workspace omission,
+  and cancellation. Combined Go suites and build stay with the operator.
 
 R80 post-admission refusal moved to Review findings for `/fix`.
 

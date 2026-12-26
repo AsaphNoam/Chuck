@@ -66,9 +66,11 @@ func TestFilesEndpointEmptyList(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	files, _ := resp["files"].([]any)
-	if len(files) != 0 {
-		t.Fatalf("expected empty files, got %d", len(files))
+	if files, ok := resp["files"].([]any); !ok || len(files) != 0 {
+		t.Fatalf("expected empty files array, got %s", rec.Body.String())
+	}
+	if _, ok := resp["workspace_root"]; ok {
+		t.Fatalf("empty list unexpectedly has workspace_root: %s", rec.Body.String())
 	}
 }
 
@@ -85,9 +87,51 @@ func TestCommandsEndpointEmptyList(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
-	cmds, _ := resp["commands"].([]any)
-	if len(cmds) != 0 {
-		t.Fatalf("expected empty commands, got %d", len(cmds))
+	if cmds, ok := resp["commands"].([]any); !ok || len(cmds) != 0 {
+		t.Fatalf("expected empty commands array, got %s", rec.Body.String())
+	}
+}
+
+func TestFilesEndpointLegacySession(t *testing.T) {
+	srv := testServer(t, false)
+	id := seedSessionForTracking(t, srv)
+	db := srv.stateStore.DB()
+	if _, err := db.Exec(`DELETE FROM sessions WHERE agent_id = ?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`
+INSERT INTO tracked_files(agent_id, path, abs_path, first_seq, last_seq, first_ts, last_ts, has_diff, diff_refs)
+VALUES (?, 'legacy.go', '/workspace/legacy.go', 9, 9, '2026-06-28T10:00:01Z', '2026-06-28T10:00:01Z', 1, '{invalid'),
+       (?, 'recent.go', '/workspace/recent.go', 1, 1, '2026-06-28T10:00:02Z', '2026-06-28T10:00:02Z', 1, '[{"seq":1,"tool_call_id":"tc_recent"}]'),
+       ('a_other', 'other.go', '/workspace/other.go', 10, 10, '2026-06-28T10:00:03Z', '2026-06-28T10:00:03Z', 0, '[]')`, id, id); err != nil {
+		t.Fatal(err)
+	}
+	rec := doGET(t, srv.routes(), "/api/sessions/"+id+"/files")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d body=%s, want 200", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		Files []struct {
+			Path     string            `json:"path"`
+			HasDiff  bool              `json:"has_diff"`
+			DiffRefs []json.RawMessage `json:"diff_refs"`
+		} `json:"files"`
+		WorkspaceRoot json.RawMessage `json:"workspace_root"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.WorkspaceRoot != nil || len(resp.Files) != 2 ||
+		resp.Files[0].Path != "recent.go" || resp.Files[1].Path != "legacy.go" {
+		t.Fatalf("unexpected legacy file list: %s", rec.Body.String())
+	}
+	recent, legacy := resp.Files[0], resp.Files[1]
+	if !recent.HasDiff || len(recent.DiffRefs) != 1 ||
+		string(recent.DiffRefs[0]) != `{"seq":1,"tool_call_id":"tc_recent"}` {
+		t.Fatalf("lost transcript diff reference: %s", rec.Body.String())
+	}
+	if !legacy.HasDiff || legacy.DiffRefs == nil || len(legacy.DiffRefs) != 0 {
+		t.Fatalf("malformed references should leave an empty array: %s", rec.Body.String())
 	}
 }
 
