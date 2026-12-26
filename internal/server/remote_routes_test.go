@@ -296,6 +296,21 @@ func TestRemoteTrackedFileRead(t *testing.T) {
 	}
 }
 
+func TestRemoteTrackedFileReadStorageFailure(t *testing.T) {
+	s := testServer(t, true)
+	seedReadableWorkspace(t, s, "a_remote")
+	h := s.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "n"}))
+	token := pairTestDevice(t, s, "d1", "n")
+	if _, err := s.stateStore.DB().Exec(`DROP TABLE tracked_files`); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, phoneRequest(http.MethodGet, "/api/sessions/a_remote/file?path=main.go", "", token))
+	if rec.Code != http.StatusInternalServerError || errorCode(t, rec) != "internal" || strings.Contains(rec.Body.String(), "package main") {
+		t.Fatalf("tracking storage failure = %d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestRemoteConversationSharedResourceRead(t *testing.T) {
 	s := testServer(t, true)
 	checkout := seedReadableWorkspace(t, s, "a_first")

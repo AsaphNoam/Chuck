@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -643,15 +642,14 @@ func (s *Server) remoteConversationFileFilter(next http.Handler) http.Handler {
 			serveResource(agent.Project, rel)
 			return
 		}
-		var found int
-		err := s.stateStore.DB().QueryRow(`SELECT 1 FROM tracked_files WHERE agent_id = ? AND path = ? LIMIT 1`, id, path).Scan(&found)
-		if errors.Is(err, sql.ErrNoRows) {
-			writeRemoteError(w, http.StatusNotFound, codeRemoteFileNotTracked, "that file is not tracked by this agent")
-			return
-		}
+		tracked, err := s.stateStore.HasTrackedFile(r.Context(), id, path)
 		if err != nil {
 			s.log.Error("remote: tracked file", "err", err)
 			writeRemoteError(w, http.StatusInternalServerError, "internal", "internal error")
+			return
+		}
+		if !tracked {
+			writeRemoteError(w, http.StatusNotFound, codeRemoteFileNotTracked, "that file is not tracked by this agent")
 			return
 		}
 		agent, agentErr := s.stateStore.ReadAgent(id)

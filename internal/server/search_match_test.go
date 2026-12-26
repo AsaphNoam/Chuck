@@ -1,9 +1,11 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"reflect"
 	"strings"
 	"testing"
@@ -13,6 +15,37 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
+
+func TestSearchMatchSessionHistoryRead(t *testing.T) {
+	s := testServer(t, true)
+	const id = "a_search_history"
+	if err := index.New(s.stateStore.DB()).UpsertSessionMeta(id, runtime.SessionMetaData{Name: "Search history", Interface: "chat"}); err != nil {
+		t.Fatal(err)
+	}
+	h := s.routes()
+	suffix := "/search-match?document_id=turn:2&sha256=" + strings.Repeat("0", 64) + "&start=0&end=1"
+	// Occupy the writer connection. Session and document reads must still work
+	// through the separate history connection.
+	conn, err := s.stateStore.DB().Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if rec := doGET(t, h, "/api/sessions/a_missing"+suffix); rec.Code != http.StatusNotFound {
+		t.Fatalf("unknown session=%d %s", rec.Code, rec.Body)
+	}
+	url := "/api/sessions/" + id + suffix
+	if rec := doGET(t, h, url); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "The indexed passage is no longer available.") {
+		t.Fatalf("missing document=%d %s", rec.Code, rec.Body)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, newLocalRequest(http.MethodGet, url, nil).WithContext(ctx))
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "cannot read chat") {
+		t.Fatalf("cancelled session read=%d %s", rec.Code, rec.Body)
+	}
+}
 
 // These real HTTP reads must resolve independently known UTF-8 source offsets,
 // including repeated text and an artificial event separator, without writes.
@@ -144,6 +177,18 @@ func TestSearchMatchInvalidProvenanceAndReadBudget(t *testing.T) {
 	if rec := doGET(t, s.routes(), url); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"status":"unavailable"`) {
 		t.Fatalf("forged=%d %s", rec.Code, rec.Body.String())
 	}
+	if _, err := s.stateStore.DB().Exec(`UPDATE session_search_spans SET version=2 WHERE agent_id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if rec := doGET(t, s.routes(), url); rec.Code != 200 || !strings.Contains(rec.Body.String(), "The stored passage location is incompatible.") {
+		t.Fatalf("unsupported version=%d %s", rec.Code, rec.Body.String())
+	}
+	if _, err := s.stateStore.DB().Exec(`UPDATE session_search_spans SET version='broken' WHERE agent_id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	if rec := doGET(t, s.routes(), url); rec.Code != 500 {
+		t.Fatalf("corrupt version=%d %s", rec.Code, rec.Body.String())
+	}
 	if _, err := s.stateStore.DB().Exec(`DELETE FROM session_search_spans WHERE agent_id=?`, id); err != nil {
 		t.Fatal(err)
 	}
@@ -157,6 +202,9 @@ func TestSearchMatchInvalidProvenanceAndReadBudget(t *testing.T) {
 	url = strings.Replace(url, digest, index.ContentSHA256(oversize), 1)
 	if rec := doGET(t, s.routes(), url); rec.Code != 200 || !strings.Contains(rec.Body.String(), "size limit") {
 		t.Fatalf("document budget=%d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doGET(t, s.routes(), strings.Replace(url, "end=4", fmt.Sprintf("end=%d", len(oversize)+1), 1)); rec.Code != 422 {
+		t.Fatalf("range beyond oversized document=%d %s", rec.Code, rec.Body.String())
 	}
 	if rec := doGET(t, s.routes(), strings.Replace(url, "turn:2", "made-up", 1)); rec.Code != 422 {
 		t.Fatalf("document identity=%d", rec.Code)

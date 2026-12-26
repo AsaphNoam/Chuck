@@ -2,7 +2,9 @@ package state
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 )
 
@@ -26,6 +28,16 @@ type TrackedCommand struct {
 	ToolCallID string `json:"tool_call_id"`
 	ExitStatus string `json:"exit_status"`
 	ExitError  string `json:"exit_error"`
+}
+
+// HasTrackedFile checks the exact path recorded for this agent.
+func (s *Store) HasTrackedFile(ctx context.Context, agentID, path string) (bool, error) {
+	var found int
+	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM tracked_files WHERE agent_id = ? AND path = ? LIMIT 1`, agentID, path).Scan(&found)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
 // ListTrackedFiles returns an agent's tracked paths, most recently touched first.

@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -16,6 +15,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/index"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
@@ -66,12 +66,13 @@ func (s *Server) handleSearchMatch(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	// Establish identity from authoritative state before any filesystem access,
 	// under the same cancellation/read budget as the selected document.
-	var known int
-	if err := s.stateStore.HistoryDB().QueryRowContext(ctx, `SELECT 1 FROM sessions WHERE agent_id=?`, id).Scan(&known); errors.Is(err, sql.ErrNoRows) {
-		writeAPIError(w, apiError(runtime.CodeNotFound, "chat not found"))
-		return
-	} else if err != nil {
+	known, err := s.stateStore.HasHistorySession(ctx, id)
+	if err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, "cannot read chat"))
+		return
+	}
+	if !known {
+		writeAPIError(w, apiError(runtime.CodeNotFound, "chat not found"))
 		return
 	}
 	resp, validation, err := s.resolveSearchMatch(ctx, id, doc, strings.ToLower(digest), start, end)
@@ -85,10 +86,8 @@ func (s *Server) handleSearchMatch(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) resolveSearchMatch(ctx context.Context, id, doc, digest string, start, end int) (searchMatchResponse, bool, error) {
-	db := s.stateStore.HistoryDB()
-	var size int
-	err := db.QueryRowContext(ctx, `SELECT length(CAST(content AS BLOB)) FROM sessions_fts WHERE agent_id=? AND document_id=?`, id, doc).Scan(&size)
-	if errors.Is(err, sql.ErrNoRows) {
+	size, content, err := s.stateStore.ReadSearchMatchDocument(ctx, id, doc, end, maxSearchDocumentBytes)
+	if errors.Is(err, state.ErrNotFound) {
 		return unavailableSearchMatch("The indexed passage is no longer available."), false, nil
 	}
 	if err != nil {
@@ -100,34 +99,24 @@ func (s *Server) resolveSearchMatch(ctx context.Context, id, doc, digest string,
 	if size > maxSearchDocumentBytes {
 		return unavailableSearchMatch("This passage exceeds the lookup size limit."), false, nil
 	}
-	var content string
-	if err := db.QueryRowContext(ctx, `SELECT content FROM sessions_fts WHERE agent_id=? AND document_id=?`, id, doc).Scan(&content); err != nil {
-		return searchMatchResponse{}, false, err
-	}
 	if end > len(content) || !utf8.ValidString(content[:start]) || !utf8.ValidString(content[:end]) {
 		return searchMatchResponse{}, true, nil
 	}
 	if index.ContentSHA256(content) != digest {
 		return unavailableSearchMatch("The indexed passage has changed. Search again."), false, nil
 	}
-	var version, provenanceSize int
-	var storedDigest string
-	err = db.QueryRowContext(ctx, `SELECT version,content_sha256,length(CAST(spans_json AS BLOB)) FROM session_search_spans WHERE agent_id=? AND document_id=?`, id, doc).Scan(&version, &storedDigest, &provenanceSize)
+	raw, compatible, err := s.stateStore.ReadSearchMatchProvenance(ctx, id, doc, digest, index.MaxSearchProvenanceBytes)
 	var provenance *index.SearchProvenance
 	if err == nil {
-		if version != 1 || storedDigest != digest || provenanceSize > index.MaxSearchProvenanceBytes {
+		if !compatible {
 			return unavailableSearchMatch("The stored passage location is incompatible."), false, nil
-		}
-		var raw string
-		if err := db.QueryRowContext(ctx, `SELECT spans_json FROM session_search_spans WHERE agent_id=? AND document_id=?`, id, doc).Scan(&raw); err != nil {
-			return searchMatchResponse{}, false, err
 		}
 		var p index.SearchProvenance
 		if decodeSearchProvenance(raw, &p) != nil {
 			return unavailableSearchMatch("The stored passage location is invalid."), false, nil
 		}
 		provenance = &p
-	} else if !errors.Is(err, sql.ErrNoRows) {
+	} else if !errors.Is(err, state.ErrNotFound) {
 		return searchMatchResponse{}, false, err
 	}
 	return s.resolveSearchSource(ctx, id, doc, content, provenance, start, end)
