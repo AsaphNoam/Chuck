@@ -125,8 +125,9 @@ Follow the selected skill. Archives are not live queues.
   Focused shuffled plain SQLite and FTS5 race checks passed on `8cc9e9e4` plus
   this checkpoint, including the dispatch inventory, snapshot precheck and notice repair.
   Spec checks passed. Removing cursor advancement failed the contention test.
-  Next, characterize check and continuation revalidation before moving their
-  settlement policy. Broad checks stay with the shared coordinator.
+  Review of `18c3f6e6` passed focused shuffled plain SQLite and FTS5 race checks,
+  including R79 room continuation and refusal. Follow R80-STORE-1 in Review findings
+  before moving check and continuation settlement. Broad checks stay with the shared coordinator.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -400,11 +401,6 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
-
-- [Application services R80 due quota admission](../ready-changes/application-services-and-server-composition.md) —
-  review the checkpoint titled `Extract due quota admission` for TS-01.R63/R76/R80 and
-  TS-10.R40/R43. Check cursor progress past contended rows, missing-owner holds,
-  policy lock ordering, and the distinct scheduled and deferred dispatch paths.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1430,6 +1426,25 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### [Application services R80 due quota admission](../ready-changes/application-services-and-server-composition.md) (`18c3f6e6`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** R80-STORE-1 (TS-01.R49/R63/R80, TS-10.R40/R43, INV §§5/7/18).
+  Inventory unstarted claim failures across due dispatch and check admission.
+  In `internal/server/quota_due.go:82–90`, a successful claim followed by a failed
+  `GetQuota` loses the attempt token locally and leaves the row outside the sweep
+  until restart. A disposable SQLite authorizer denied just the first SELECT after
+  the claim UPDATE on both `8cc9e9e4` and `18c3f6e6`. After another tick the row
+  was still claimed at revision 2, provider unstarted, absent even an hour ahead.
+  The same read error at `quota_check.go:249` returns silently. In that file's
+  `admitQuotaCheck` owner lookup, denying one task_lineage read after claim in
+  `TestQuotaCheckDefersAtTaskCapacity` instead produced needs_attention with
+  owner_unavailable for an existing task. Reserve that hold for confirmed absence.
+  Retain the exact winning episode, revision and token, reject replaced claims
+  and reuse the continuation's fenced store_failure deferral on transient reads.
+  Surface non-conflict claim write errors and policy read errors currently folded
+  into ordinary refusal. Verify re-admission, untouched replacements, no check
+  allowance spent, and unchanged R79 room admission and refusal.
 
 ### [Application services R79 judge and teardown](../ready-changes/application-services-and-server-composition.md) (`ccf18fc9`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
