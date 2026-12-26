@@ -54,8 +54,13 @@ func TestAntigravityInstalledStartRefusesLauncherChangedAfterPreflight(t *testin
 		t.Fatalf("refused start recorded a running generation: %+v", row)
 	}
 
-	// Restoring the bytes the qualifier proves lets the next start admit them.
-	if err := os.WriteFile(agy, original, 0o700); err != nil {
+	// Restore on a fresh inode. macOS can kill a previously executed Mach-O
+	// after an in-place rewrite even when its original signed bytes are back.
+	restored := filepath.Join(filepath.Dir(agy), "agy-restored")
+	if err := os.WriteFile(restored, original, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(restored, agy); err != nil {
 		t.Fatal(err)
 	}
 	srv.registry.Chat().SetAntigravityChatQualifier(func(string, []string, []string) runtime.AntigravityChatQualification {

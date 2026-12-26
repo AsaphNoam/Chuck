@@ -1439,6 +1439,16 @@ broad Go coverage and the build.
   before closing the finding. Logs are under `r79-room-capture/combined-06726ad5/`
   in project resources.
 
+  Repair pending independent fix check. The macOS crash diagnostic records the
+  fixture child killed by code-signing validation. A standalone fake ACP control
+  reproduced four SIGKILLs in 24 in-place restores with identical original bytes.
+  All 24 restores by rename launched. The HTTP regression still changes the
+  launcher in place after preflight and checks the typed refusal and absence of
+  a running generation. It restores the signed bytes by rename before Resume.
+  All three focused server tests passed 20 shuffled repetitions in plain Go.
+  Evidence is under `agy-installed-restore-test-1/` in project resources. The
+  shared coordinator owns both full Go variants and the build.
+
 ### Conversation and frontend architecture R193 (`9c386fa5`, TS-08.R193, TS-04.R144–R145) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Independent check `tk_fd0bbe029964f60a` verified R193-CATALOG-1, R193-CATALOG-2,
