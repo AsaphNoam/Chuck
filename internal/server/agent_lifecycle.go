@@ -30,6 +30,8 @@ type agentLifecycle struct {
 	log       *slog.Logger
 	// port is read at registration: the listener's port can be set after New.
 	port func() int
+	// admitTerminal gives and stamps the verdict on an Antigravity terminal start.
+	admitTerminal func(spec *runtime.LaunchSpec, fresh bool) *runtime.APIError
 	// touch republishes the agent's state snapshot.
 	touch func(agentID string)
 

@@ -283,53 +283,27 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 	if _, ae := continuedContract(snap, resumeAgent, backend, model, false); ae != nil {
 		return ae
 	}
-	// Mail commits its non-replayable attempt before checkout preparation and
-	// registration.
-	// All preceding validation must leave the claimed opportunity releasable.
-	if before != nil {
-		if err := before(backend); err != nil {
-			var ae *runtime.APIError
-			if errors.As(err, &ae) {
-				return ae
-			}
-			return apiError(runtime.CodeInternal, err.Error())
-		}
-	}
 	// Override the frozen federation object with the freshly-resolved one when the
 	// caller asked to resume with the latest setup, so the composer preflights
 	// the object this start actually carries.
 	if refreshSetup {
 		snap.LaunchConfig = refreshedConfig
 	}
-	var generation string
-	if ae, _ := s.startRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
-		spec, ae := s.composeResumeSpecContextWithSource(ctx, resumeAgent, snap, backend, model, "", notice, sourceRevision)
-		generation = spec.Generation
-		return spec, ae
-	}, nil); ae != nil {
-		return ae
+	// Mail commits its non-replayable attempt in authorize, before checkout
+	// preparation and registration. All preceding validation must leave the
+	// claimed opportunity releasable.
+	op := resumeOperation{
+		compose: func() (runtime.LaunchSpec, *runtime.APIError) {
+			return s.composeResumeSpecContextWithSource(ctx, resumeAgent, snap, backend, model, "", notice, sourceRevision)
+		},
+		readBack: func() *runtime.APIError { return s.readBackRewindOnStart(ctx, id) },
+		activate: after,
+		stop:     func() *runtime.APIError { return s.stopAgentClaimed(ctx, id) },
 	}
-	// A sent rewind whose answer was lost is read back before any input,
-	// Clone, Fork, Edit or switch reaches the conversation (TS-04.R127).
-	if ae := s.readBackRewindOnStart(ctx, id); ae != nil {
-		return ae
+	if before != nil {
+		op.authorize = func() error { return before(backend) }
 	}
-	if after != nil {
-		if err := after(generation); err != nil {
-			// Registry.Resume already created the process, running row, hook token,
-			// MCP registration, and hook-settings file. Returning here left a newly
-			// running agent behind whose activation was already retired as attempted
-			// — unread mail, no turn, and a live process nobody asked for. Route the
-			// failure through the one shared stop-and-teardown every other exit path
-			// uses; the lifecycle claim is still held, so use the claimed variant
-			// (INV §4, TS-01.R16).
-			if sae := s.stopAgentClaimed(ctx, id); sae != nil {
-				s.log.Warn("stop after failed post-resume activation", "agent_id", id, "err", sae.Message)
-			}
-			return apiError(runtime.CodeInternal, err.Error())
-		}
-	}
-	return nil
+	return s.resumeClaimed(ctx, id, op)
 }
 
 // wakeAgent is the shared wake seam for an incoming message (FS-01.R33): it

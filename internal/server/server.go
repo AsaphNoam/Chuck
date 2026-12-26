@@ -378,6 +378,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		messaging:     msg,
 		log:           log,
 		port:          func() int { return s.cfg.Port },
+		admitTerminal: s.admitAntigravityTerminal,
 		touch:         s.touchState,
 		hookTokens:    map[string]string{},
 		registrations: map[string]*agentRegistration{},

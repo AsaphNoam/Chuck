@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/json"
+	"log/slog"
 	"slices"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
@@ -37,8 +38,12 @@ func publicAntigravityReport(rep *configsource.Report) *configsource.Report {
 }
 
 func (s *Server) traceAntigravitySourceRefusal(operation, backendID, agentID, generation string, refusal *runtime.APIError) {
+	logAntigravitySourceRefusal(s.log, operation, backendID, agentID, generation, refusal)
+}
+
+func logAntigravitySourceRefusal(log *slog.Logger, operation, backendID, agentID, generation string, refusal *runtime.APIError) {
 	if refusal != nil {
-		s.log.Warn("Antigravity configuration refused", "operation", operation,
+		log.Warn("Antigravity configuration refused", "operation", operation,
 			"backend_id", boundedLogID(backendID), "agent_id", boundedLogID(agentID),
 			"generation", boundedLogID(generation), "reason", refusal.Code)
 	}

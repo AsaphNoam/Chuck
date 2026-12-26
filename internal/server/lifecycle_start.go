@@ -12,74 +12,74 @@ import (
 )
 
 // recoverIncompleteLaunches runs before request handling and background starts.
-func (s *Server) recoverIncompleteLaunches() {
-	s.recoverTerminalStarts()
-	s.recoverTerminalSwitches()
-	if pending, err := s.stateStore.PendingAntigravityForks(); err == nil {
+func (l *agentLifecycle) recoverIncompleteLaunches() {
+	l.recoverTerminalStarts()
+	l.recoverTerminalSwitches()
+	if pending, err := l.store.PendingAntigravityForks(); err == nil {
 		for _, a := range pending {
 			if err := runtime.StopRecordedProcess(a.PID, a.ProcessBirth, runtime.StopGrace); err != nil {
-				s.log.Warn("reap unpublished Antigravity fork", "attempt", a.Attempt, "err", err)
+				l.log.Warn("reap unpublished Antigravity fork", "attempt", a.Attempt, "err", err)
 				continue
 			}
-			s.teardownAgentRegistration(a.CandidateAgent, "")
-			if err := s.indexer.RemovePrivateAntigravityFork(s.configStore.Home(), a.CandidateAgent); err != nil {
-				s.log.Warn("remove unpublished Antigravity fork", "attempt", a.Attempt, "err", err)
+			l.teardownAgentRegistration(a.CandidateAgent, "")
+			if err := l.indexer.RemovePrivateAntigravityFork(l.home, a.CandidateAgent); err != nil {
+				l.log.Warn("remove unpublished Antigravity fork", "attempt", a.Attempt, "err", err)
 			}
 		}
 	} else {
-		s.log.Warn("read interrupted Antigravity forks", "err", err)
+		l.log.Warn("read interrupted Antigravity forks", "err", err)
 	}
-	if err := s.stateStore.RestoreInterruptedSwitches(); err != nil {
-		s.log.Warn("recover interrupted switches", "err", err)
+	if err := l.store.RestoreInterruptedSwitches(); err != nil {
+		l.log.Warn("recover interrupted switches", "err", err)
 	}
-	ids, err := s.stateStore.AgentsWithoutSession()
+	ids, err := l.store.AgentsWithoutSession()
 	if err != nil {
-		s.log.Warn("read incomplete launches", "err", err)
+		l.log.Warn("read incomplete launches", "err", err)
 		return
 	}
 	for _, id := range ids {
-		if _, err := s.stateStore.ReadTerminalStart(id); !errors.Is(err, state.ErrNotFound) {
+		if _, err := l.store.ReadTerminalStart(id); !errors.Is(err, state.ErrNotFound) {
 			continue
 		}
-		if row, err := s.stateStore.ReadRunning(id); err == nil {
+		if row, err := l.store.ReadRunning(id); err == nil {
 			// A legacy live process can predate session snapshots. Preserve its
 			// ownership and any process whose identity cannot be proved.
 			if runtime.ClassifyProcess(row.PID, row.ProcessBirth) != runtime.ProcessExited || runtime.LeaderlessGroup(row.PID) {
 				continue
 			}
 		} else if !errors.Is(err, state.ErrNotFound) {
-			s.log.Warn("read incomplete launch process", "agent_id", id, "err", err)
+			l.log.Warn("read incomplete launch process", "agent_id", id, "err", err)
 			continue
 		}
-		s.teardownAgentRegistration(id, "")
-		if err := s.stateStore.DeleteAgent(id); err != nil {
-			s.log.Warn("delete incomplete launch", "agent_id", id, "err", err)
+		l.teardownAgentRegistration(id, "")
+		if err := l.store.DeleteAgent(id); err != nil {
+			l.log.Warn("delete incomplete launch", "agent_id", id, "err", err)
 		}
 	}
 }
 
-func (s *Server) recoverTerminalStarts() {
-	ids, err := s.stateStore.ListTerminalStarts()
+func (l *agentLifecycle) recoverTerminalStarts() {
+	ids, err := l.store.ListTerminalStarts()
 	if err != nil {
-		s.log.Warn("read incomplete terminal starts", "err", err)
+		l.log.Warn("read incomplete terminal starts", "err", err)
 		return
 	}
 	for _, id := range ids {
-		if !s.claimLifecycle(id) {
+		if !l.claimLifecycle(id) {
 			continue
 		}
-		if err := s.reapOrphanRuntime(id); err != nil {
-			s.log.Warn("terminal start cleanup pending", "agent_id", id, "err", err)
+		if err := l.reapOrphanRuntime(id); err != nil {
+			l.log.Warn("terminal start cleanup pending", "agent_id", id, "err", err)
 		}
-		s.releaseLifecycle(id)
+		l.releaseLifecycle(id)
 	}
 }
 
 // startRuntimeClaimed owns registration through the applied-field write.
 // The origin retains its admission checks and holds its claim across this step
 // and any origin-specific work before or after it.
-func (s *Server) startRuntimeClaimed(ctx context.Context, id string, fresh bool, compose func() (runtime.LaunchSpec, *runtime.APIError), prepare func(*runtime.LaunchSpec) *runtime.APIError) (*runtime.APIError, error) {
-	if !s.lifecycleInFlight(id) {
+func (l *agentLifecycle) startRuntimeClaimed(ctx context.Context, id string, fresh bool, compose func() (runtime.LaunchSpec, *runtime.APIError), prepare func(*runtime.LaunchSpec) *runtime.APIError) (*runtime.APIError, error) {
+	if !l.lifecycleInFlight(id) {
 		return apiError(runtime.CodeConflict, "agent start requires a lifecycle claim"), nil
 	}
 	spec, ae := compose()
@@ -89,10 +89,10 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, id string, fresh bool,
 	if spec.Agent.AgentID != id {
 		return apiError(runtime.CodeInternal, "composed start does not match the claimed agent"), nil
 	}
-	if s.registry.Owns(id) {
+	if l.registry.Owns(id) {
 		return apiError(runtime.CodeConflict, runtime.ErrAlreadyStarted.Error()), nil
 	}
-	if ae := s.registerStart(&spec); ae != nil {
+	if ae := l.registerStart(&spec); ae != nil {
 		return ae, nil
 	}
 	// A terminal start commits its running row before the applied identity.
@@ -100,38 +100,38 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, id string, fresh bool,
 	var priorAgent *state.Agent
 	var priorSession state.SessionSnapshot
 	if !fresh && spec.Agent.Interface == "terminal" {
-		if a, err := s.stateStore.ReadAgent(id); err == nil {
-			if snap, err := s.stateStore.ReadSession(id); err == nil {
+		if a, err := l.store.ReadAgent(id); err == nil {
+			if snap, err := l.store.ReadSession(id); err == nil {
 				priorAgent, priorSession = &a, snap
 			}
 		}
 	}
 	if prepare != nil {
 		if ae := prepare(&spec); ae != nil {
-			s.teardownAgentRegistration(id, spec.Generation)
+			l.teardownAgentRegistration(id, spec.Generation)
 			return ae, nil
 		}
 	}
-	if ae := s.admitAntigravityTerminal(&spec, fresh); ae != nil {
-		s.teardownAgentRegistration(id, spec.Generation)
+	if ae := l.admitTerminal(&spec, fresh); ae != nil {
+		l.teardownAgentRegistration(id, spec.Generation)
 		if fresh {
-			s.discardFreshLaunch(id)
+			l.discardFreshLaunch(id)
 		}
 		return ae, nil
 	}
-	start, startError := s.registry.Resume, resumeStartError
+	start, startError := l.registry.Resume, resumeStartError
 	if fresh {
-		start, startError = s.registry.Launch, launchStartError
+		start, startError = l.registry.Launch, launchStartError
 	}
 	handle, err := start(ctx, spec)
 	if err != nil && spec.AntigravityConfig != nil {
-		s.traceAntigravitySourceRefusal("start_candidate", spec.Agent.Backend, id, spec.Generation, startError(err))
+		logAntigravitySourceRefusal(l.log, "start_candidate", spec.Agent.Backend, id, spec.Generation, startError(err))
 	}
 	if spec.AntigravityConfig != nil {
 		if err != nil {
-			s.teardownAgentRegistration(id, spec.Generation)
+			l.teardownAgentRegistration(id, spec.Generation)
 			if fresh {
-				s.discardFreshLaunch(id)
+				l.discardFreshLaunch(id)
 			}
 			return startError(err), nil
 		}
@@ -141,56 +141,110 @@ func (s *Server) startRuntimeClaimed(ctx context.Context, id string, fresh bool,
 		// Runtime commits the private prefix and applied identity together.
 		// An exit after publication leaves that committed child discoverable.
 		if err == nil {
-			s.touchState(id)
+			l.touch(id)
 			return nil, nil
 		}
-		s.teardownAgentRegistration(id, spec.Generation)
-		if _, readErr := s.stateStore.ReadAgent(id); readErr == nil {
-			s.touchState(id)
+		l.teardownAgentRegistration(id, spec.Generation)
+		if _, readErr := l.store.ReadAgent(id); readErr == nil {
+			l.touch(id)
 			return nil, nil
 		}
 		return startError(err), nil
 	}
 	if err != nil {
 		if spec.Agent.Interface == "terminal" {
-			s.teardownAgentRegistration(id, spec.Generation)
+			l.teardownAgentRegistration(id, spec.Generation)
 			if errors.Is(err, runtime.ErrTerminalCleanupPending) {
 				ae := apiError(runtime.CodeConflict, "Terminal startup cleanup is pending. Use Stop to retry.")
 				// A fresh Launch keeps the agent that owns the cleanup; name it.
 				ae.Details = map[string]any{"agent_id": id}
-				s.touchState(id)
+				l.touch(id)
 				return ae, err
 			}
 			if fresh {
-				s.discardFreshLaunch(id)
+				l.discardFreshLaunch(id)
 			}
 			return startError(err), nil
 		}
 		if fresh {
-			_ = s.stateStore.DeleteRunning(id)
-			_ = s.stateStore.DeleteStatus(id)
-			_ = s.stateStore.DeleteAgent(id)
+			_ = l.store.DeleteRunning(id)
+			_ = l.store.DeleteStatus(id)
+			_ = l.store.DeleteAgent(id)
 		}
-		s.teardownAgentRegistration(id, spec.Generation)
+		l.teardownAgentRegistration(id, spec.Generation)
 		return startError(err), nil
 	}
 	spec.Agent.Fast = handle.Fast
-	if err := s.stateStore.WriteAgentRuntimeIdentity(spec.Agent); err != nil {
-		stopErr := s.stopFailedStart(id)
+	if err := l.store.WriteAgentRuntimeIdentity(spec.Agent); err != nil {
+		stopErr := l.stopFailedStart(id)
 		if fresh && stopErr == nil {
-			s.discardFreshLaunch(id)
+			l.discardFreshLaunch(id)
 		}
 		if priorAgent != nil && stopErr == nil {
-			if err := s.stateStore.RestoreSwitchSource(*priorAgent, priorSession); err != nil {
+			if err := l.store.RestoreSwitchSource(*priorAgent, priorSession); err != nil {
 				stopErr = fmt.Errorf("restore the committed archive: %w", err)
-			} else if err := s.appendRestoredSessionMeta(*priorAgent, priorSession); err != nil {
-				s.log.Warn("record restored archive", "agent_id", id, "err", err)
+			} else if err := l.appendRestoredSessionMeta(*priorAgent, priorSession); err != nil {
+				l.log.Warn("record restored archive", "agent_id", id, "err", err)
 			}
-			s.touchState(id)
+			l.touch(id)
 		}
 		return apiError(runtime.CodeInternal, "write applied session configuration: "+err.Error()), stopErr
 	}
 	return nil, nil
+}
+
+// resumeOperation is what one origin brings to a stopped agent's resume. Each
+// step runs at its fixed boundary under the caller's claim (TS-01.R62–R63).
+type resumeOperation struct {
+	// authorize is the origin's last decision before the first side effect. A
+	// mail opportunity it spends stays spent if a later step fails. Optional.
+	authorize func() error
+	compose   func() (runtime.LaunchSpec, *runtime.APIError)
+	// readBack settles a sent rewind whose answer was lost before any input
+	// reaches the conversation (TS-04.R127).
+	readBack func() *runtime.APIError
+	// activate is the origin's work on the resumed generation. Optional.
+	activate func(generation string) error
+	// stop is ordinary claimed Stop, including the caller's quota cancellation.
+	stop func() *runtime.APIError
+}
+
+// resumeClaimed runs a validated resume from authorization through activation.
+func (l *agentLifecycle) resumeClaimed(ctx context.Context, id string, op resumeOperation) *runtime.APIError {
+	if op.authorize != nil {
+		if err := op.authorize(); err != nil {
+			var ae *runtime.APIError
+			if errors.As(err, &ae) {
+				return ae
+			}
+			return apiError(runtime.CodeInternal, err.Error())
+		}
+	}
+	var generation string
+	if ae, _ := l.startRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
+		spec, ae := op.compose()
+		generation = spec.Generation
+		return spec, ae
+	}, nil); ae != nil {
+		return ae
+	}
+	if ae := op.readBack(); ae != nil {
+		return ae
+	}
+	if op.activate == nil {
+		return nil
+	}
+	if err := op.activate(generation); err != nil {
+		// The start already created the process, running row, hook token, MCP
+		// registration and hook settings. Returning here would leave a running
+		// agent whose activation was already retired as attempted, so end it
+		// through ordinary Stop while the claim is still held (INV §4).
+		if ae := op.stop(); ae != nil {
+			l.log.Warn("stop after failed post-resume activation", "agent_id", id, "err", ae.Message)
+		}
+		return apiError(runtime.CodeInternal, err.Error())
+	}
+	return nil
 }
 
 type startSpec struct {
