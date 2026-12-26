@@ -200,6 +200,11 @@ Follow the selected skill. Archives are not live queues.
   SQLite and FTS5 race checks and `make check-specs` passed on `cf15c397` plus
   the three R81 files. Moving agent authorization ahead of the lock failed the
   contention test in that disposable snapshot.
+  Independent review closed Cancel on `3cc92e37` without findings. Focused
+  server checks passed before and after extraction. Plain SQLite and FTS5
+  race checks passed across server, messaging and state. Removing the agent
+  check failed the masked-refusal assertion. The coordinator owns the combined
+  Go suites and build.
   Retry and Re-arm are the next R81 checkpoints. Dispatch and its recovery,
   failure, waiter and cleanup cycle still move together after the controls.
 
@@ -426,11 +431,6 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
-
-- [Application services R81 Cancel](../ready-changes/application-services-and-server-composition.md)
-  (`3cc92e37`, TS-01.R81, TS-10.R19/R20/R26). Review authority under start
-  contention, stage refusals, cleanup context and post-commit ordering.
-  The combined full Go suites and build remain with the coordinator.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
