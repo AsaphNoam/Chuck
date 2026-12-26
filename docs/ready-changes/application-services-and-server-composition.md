@@ -3,8 +3,13 @@
 **State:** In progress. The [handoff](../features/HANDOFF.md#active-change) records review
 closure for the overnight R78 reads, R79 room progression, landed R80–R82 checkpoints,
 R83 submission commands and R84 pipeline and workspace checkpoints. R80 terminal
-evidence settlement passed independent review. R82 Revisit
-selection admission has its review outcome in the [handoff](../features/HANDOFF.md#active-change).
+evidence settlement passed independent review. R82 Revisit selection admission closed in
+`0b76f7cc` after independent verification of R82-RESERVE-1 and R82-CLIP-1.
+
+**Pending verification:** The requester coordinates the combined full Go suites and build.
+The rendered desktop Follow-ups journeys remain outstanding under
+[TS-16.R12](../specs/tech/TS-16-follow-ups.md#6-verification).
+
 **Why:** The operator wants to change and verify feature policy independently of HTTP and provider startup.
 **Relevant requirements:** [TS-01.R75–R84](../specs/tech/TS-01-architecture.md#server-composition-and-application-services),
 TS-01.R19–R21/R39/R47–R50/R56–R64, TS-02.R45/R68/R73, TS-03.R74/R99, TS-04.R140–R141/R143, TS-05.R23,

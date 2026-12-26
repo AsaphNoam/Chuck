@@ -64,8 +64,9 @@ None.
   physical phone acceptance remain open.
 
 - [Application services and server composition](application-services-and-server-composition.md) —
-  overnight checkpoints and R80 terminal evidence settlement reviewed. R82
-  Revisit selection admission remains open. See the handoff for checkpoint evidence and combined checks.
+  overnight checkpoints and R80 terminal evidence settlement reviewed. R82 Revisit
+  selection admission closed in `0b76f7cc`. Combined Go suites and build are pending.
+  The TS-16.R12 rendered desktop Follow-ups journeys remain outstanding.
 
 - [Agent execution and lifecycle](agent-execution-and-lifecycle.md) — fixture, opener, archive,
   checkout and lifecycle claim checkpoints reviewed. R61–R64 review closed with EXEC-RETIRE-1
