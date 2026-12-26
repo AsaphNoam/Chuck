@@ -55,8 +55,10 @@ func (p *taskProgression) failTaskStart(task state.Task, reason string) {
 // either live dispatch or recovery. Only a dependency failure propagates.
 func (p *taskProgression) publishUnsuccessfulStart(task state.Task) {
 	p.publish(task)
-	p.recoverParkedStage(task)
 	p.propagateTaskFailure(task)
+	// Stage recovery may convert the park into an interruption. Evaluate
+	// its dependents while the park can still be read as a durable fact.
+	p.recoverParkedStage(task)
 }
 
 // evaluateTaskResult releases the arms waiting on a task that just recorded its
@@ -136,14 +138,7 @@ func (p *taskProgression) propagateTaskFailure(task state.Task) {
 	if task.State != state.TaskDependencyFailed {
 		return
 	}
-	changed, err := p.store.MarkSourceUnsatisfiable(state.SourceTask, task.TaskID)
-	if err != nil {
-		p.log.Debug("propagate task failure", "task", task.TaskID, "err", err)
-		return
-	}
-	for _, dependent := range changed {
-		p.publish(dependent)
-		p.propagateTaskFailure(dependent)
-	}
-	p.notifyTaskWaiters(task.TaskID)
+	// The publication can outlive Retry or Re-arm. Re-evaluate the durable
+	// source through the same path as the missed-hint sweep.
+	p.evaluateTaskResult(task.TaskID)
 }

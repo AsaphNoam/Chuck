@@ -24,6 +24,9 @@ func TestTaskWaitYieldsAndWakesAfterWatchedResult(t *testing.T) {
 	if err != nil || len(changes) != 0 || !waiting.PendingYield {
 		t.Fatalf("wait = changes %+v task %+v err %v", changes, waiting, err)
 	}
+	if _, err := st.CancelTask(child.TaskID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := st.NotifyTaskWaiters(child.TaskID); err != nil {
 		t.Fatal(err)
 	}

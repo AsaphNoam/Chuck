@@ -442,13 +442,19 @@ func TestUnsatisfiableArmParksTheDependent(t *testing.T) {
 		t.Fatalf("arm states = %v, want the satisfied one kept and the other unsatisfiable", states)
 	}
 
-	// A prerequisite that is itself parked, or deleted, makes the same arms
-	// unsatisfiable without any registered result.
+	// A parked prerequisite makes the same arms unsatisfiable without a result.
 	other := newTask(t, st, "my-app", "other")
 	waiting := newTask(t, st, "my-app", "waiting", taskArm(other.TaskID, OutcomeSuccess))
-	parked, err := st.MarkSourceUnsatisfiable(SourceTask, other.TaskID)
+	attempt := TaskReservation{AgentID: "a_other", Generation: "g_other", AttemptID: "attempt_other", Claim: ClaimCreated}
+	if _, ok, _, err := st.AdmitReadyTask(other.TaskID, attempt, 10); err != nil || !ok {
+		t.Fatalf("admit prerequisite: ok=%v err=%v", ok, err)
+	}
+	if _, ok, err := st.ParkTaskStart(other.TaskID, attempt.AttemptID, "invalid configuration"); err != nil || !ok {
+		t.Fatalf("park prerequisite: ok=%v err=%v", ok, err)
+	}
+	parked, err := st.EvaluateSource(SourceTask, other.TaskID)
 	if err != nil {
-		t.Fatalf("MarkSourceUnsatisfiable: %v", err)
+		t.Fatalf("EvaluateSource for parked prerequisite: %v", err)
 	}
 	if len(parked) != 1 || parked[0].TaskID != waiting.TaskID || parked[0].State != TaskDependencyFailed {
 		t.Fatalf("parking a prerequisite produced %+v, want the dependent parked", parked)

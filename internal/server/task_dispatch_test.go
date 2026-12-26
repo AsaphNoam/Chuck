@@ -663,6 +663,9 @@ func TestYieldedTaskReleasesThenResumesOnWatchedResult(t *testing.T) {
 	if waiting.RuntimeClaim != "" || waiting.AssignedAgentID != running.AssignedAgentID {
 		t.Fatalf("yielded task lost assignment or capacity: %+v", waiting)
 	}
+	if _, err := srv.stateStore.CancelTask(child.TaskID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := srv.stateStore.NotifyTaskWaiters(child.TaskID); err != nil {
 		t.Fatal(err)
 	}
@@ -677,8 +680,6 @@ func TestYieldedTaskReleasesThenResumesOnWatchedResult(t *testing.T) {
 	// execution handle arrive inline.
 	srv.dispatchReadyTasks(context.Background())
 	resumed := waitTaskState(t, srv, owner.TaskID, state.TaskRunning)
-	// The child's own launch prompt may land on either side of the owner's
-	// continuation, so find the continuation by its heading.
 	var text string
 	for deadline := time.Now().Add(10 * time.Second); text == "" && time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		raw, err := os.ReadFile(promptLog)

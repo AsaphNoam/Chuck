@@ -1590,6 +1590,13 @@ a wait at the retried revision. Return and complete yield. The child became
 `waiting`. Fence propagation and wake writes against superseded source and
 watch versions atomically. Keep valid transitive failure and missed-hint recovery.
 
+Repair implemented. Dependency propagation uses the same durable source evaluation as the
+parked-source sweep. The wake write checks the current watch and actionable source together.
+The Retry-in-publication regression failed both assertions before the repair. Focused plain
+SQLite and shuffled FTS5 race checks passed across server, state and messaging. The unit stays
+open pending an independent medium-band check of the stale notification, transitive recovery
+and the regression. The shared coordinator owns the combined Go suites and build.
+
 ### Installed Antigravity restore test (`06726ad5`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 AGY-INSTALLED-RESTORE-TEST-1 closed after independent check `tk_8a681bf2fcf0aa23`

@@ -1229,23 +1229,6 @@ ORDER BY t.task_id LIMIT ?`, after, limit)
 	return ids, rows.Err()
 }
 
-// MarkSourceUnsatisfiable parks every arm still waiting on a source that can no
-// longer produce a result — a prerequisite task that was itself parked, or one
-// that was deleted. An arm a result already satisfied is untouched, so deleting a
-// finished prerequisite leaves its dependents completely unaffected (FS-16.R8,
-// R18).
-func (s *Store) MarkSourceUnsatisfiable(sourceKind, sourceID string) ([]Task, error) {
-	return s.resolveArms(func(tx *sql.Tx, _ time.Time) error {
-		if _, err := tx.Exec(`
-UPDATE task_arms SET state = ?
-WHERE kind = ? AND source_kind = ? AND source_id = ? AND state = ?`,
-			ArmUnsatisfiable, ArmWorkResult, sourceKind, sourceID, ArmUnsatisfied); err != nil {
-			return fmt.Errorf("state: park arms for source: %w", err)
-		}
-		return nil
-	}, armsNamingSource(sourceKind, sourceID))
-}
-
 // FireSignal satisfies every signal arm in a project waiting on that name at this
 // moment. A signal is not a stored object: firing a name no arm is waiting on
 // succeeds and changes nothing, and an arm may name a signal never fired

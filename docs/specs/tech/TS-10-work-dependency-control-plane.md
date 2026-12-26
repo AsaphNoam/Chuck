@@ -450,8 +450,11 @@ parallel copy of them.
   Startup and each dispatcher tick also reconcile a bounded batch of actionable saved watches,
   excluding closed runs and already-coalesced wakes before the limit. Recovery preserves the
   assignee and wait version and uses R29's ordinary continuation admission; cancellation and
-  pending yield retain their existing fences. Notifications are latency hints, never the sole
-  evidence that work changed.
+  pending yield retain their existing fences. Notification and recovery both check the current
+  watch version and the source's actionable state in the wake write. Park propagation likewise
+  re-evaluates the durable prerequisite inside the arm transaction. If Retry or Re-arm has
+  superseded the park, a delayed notification cannot park new dependents or wake a watcher of
+  the now-active task.
 
 - **R50 (implemented 2026-10-22) — Blocked prefixes cannot hide eligible work.** Task and mail
   recovery scans retain a process-local cursor across bounded passes. Tasks use the durable

@@ -195,86 +195,49 @@ func (s *Store) WaitForTasks(agentID, generation, executionHandle string, observ
 	return []TaskWaitChange{}, updated, err
 }
 
-// NotifyTaskWaiters coalesces a watched change. A task whose old runtime still
-// owns capacity records resume_needed; a settled waiter becomes ready once.
+// NotifyTaskWaiters checks actionable watches of the hinted source.
 func (s *Store) NotifyTaskWaiters(sourceTaskID string) ([]Task, error) {
-	rows, err := s.db.Query(`SELECT DISTINCT w.waiting_task_id FROM task_waits w
-JOIN tasks ON tasks.task_id = w.waiting_task_id AND tasks.wait_version = w.wait_version
-WHERE w.source_task_id = ?`, sourceTaskID)
-	if err != nil {
-		return nil, err
-	}
-	var ids []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	// A mid-scan failure otherwise looks exactly like the end of the list, and
-	// the waiters it dropped would never be woken (INV §7).
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, fmt.Errorf("state: iterate task waiters: %w", err)
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
-	return s.wakeTaskWaiters(ids)
+	return s.wakeTaskWaiters(` AND w.source_task_id = ?`, []any{sourceTaskID}, -1)
 }
 
-// wakeTaskWaiters commits the coalesced resume-needed marker for each waiter.
-// A watched change can fire long after the stage that authorized the wait
-// completed or its run was stopped. Waking the waiter then is the same escape a
-// ready child is, so it takes the same inherited-closure fence (TS-09.R42,
-// TS-10.R29). The durable watch row is untouched. Only an unsettled watch wakes:
-// a waiting assignment, or a running one still yielding. A running execution
-// without a pending yield was confirmed after this wait set and already reads
-// it as continuation context, so it must not be woken again (TS-10.R53).
-func (s *Store) wakeTaskWaiters(ids []string) ([]Task, error) {
-	now := formatTime(timeNow())
-	var changed []Task
-	for _, id := range ids {
-		res, err := s.db.Exec(`UPDATE tasks SET resume_needed = 1, state = CASE WHEN state = ? AND pending_yield = 0 THEN ? ELSE state END, continuation_pending = CASE WHEN state = ? AND pending_yield = 0 THEN 1 ELSE continuation_pending END, ready_at = CASE WHEN state = ? AND pending_yield = 0 THEN ? ELSE ready_at END, revision = revision + 1, updated_at = ? WHERE task_id = ? AND (state = ? OR (state = ? AND pending_yield = 1)) AND resume_needed = 0`+taskRunOpenClause, TaskWaiting, TaskReady, TaskWaiting, TaskWaiting, now, now, id, TaskWaiting, TaskRunning)
-		if err != nil {
-			return nil, err
-		}
-		n, rowsErr := res.RowsAffected()
-		if rowsErr != nil {
-			return nil, rowsErr
-		}
-		if n == 1 {
-			task, err := s.ReadTask(id)
-			if err != nil {
-				return nil, err
-			}
-			changed = append(changed, task)
-		}
-	}
-	return changed, nil
-}
-
-// ReconcileTaskWaits is the durable half of wake delivery: it finds a bounded
-// batch of unwoken waiters whose saved watch already names actionable work — a
-// result, an interruption, a park, or a deleted source — and wakes them. A
-// notification lost to a crash or a dropped hint therefore costs latency, never
-// the assignment (TS-10.R2/R30/R49). Closed-run waiters are excluded by the same
-// fence the wake applies, so they cannot pin the head of the batch.
+// ReconcileTaskWaits finds a bounded batch of actionable watches independently
+// of notifications. Closed runs and coalesced wakes cannot pin the batch.
 func (s *Store) ReconcileTaskWaits(limit int) ([]Task, error) {
 	if limit <= 0 || limit > 8 {
 		limit = 8
 	}
-	rows, err := s.db.Query(`SELECT DISTINCT tasks.task_id FROM tasks
-JOIN task_waits w ON w.waiting_task_id = tasks.task_id AND w.wait_version = tasks.wait_version
-LEFT JOIN tasks src ON src.task_id = w.source_task_id
-WHERE (tasks.state = ? OR (tasks.state = ? AND tasks.pending_yield = 1)) AND tasks.resume_needed = 0
-  AND (src.task_id IS NULL OR src.state IN (?, ?, ?))`+taskRunOpenClause+`
-ORDER BY tasks.task_id LIMIT ?`,
-		TaskWaiting, TaskRunning, TaskFinished, TaskInterrupted, TaskDependencyFailed, limit)
+	return s.wakeTaskWaiters("", nil, limit)
+}
+
+// wakeTaskWaiters checks the current watch version, source and inherited run
+// closure inside the write (TS-09.R42, TS-10.R29/R49). A superseded park is no
+// longer actionable. An execution still yielding records resume_needed; a
+// settled waiter becomes ready. The durable watch remains as context for the
+// continuation, and a confirmed execution does not wake again (TS-10.R53).
+func (s *Store) wakeTaskWaiters(sourceFilter string, sourceArgs []any, limit int) ([]Task, error) {
+	now := formatTime(timeNow())
+	args := []any{TaskWaiting, TaskReady, TaskWaiting, TaskWaiting, now, now,
+		TaskWaiting, TaskRunning, TaskFinished, TaskInterrupted, TaskDependencyFailed}
+	args = append(args, sourceArgs...)
+	args = append(args, limit)
+	rows, err := s.db.Query(`
+UPDATE tasks SET resume_needed = 1,
+  state = CASE WHEN state = ? AND pending_yield = 0 THEN ? ELSE state END,
+  continuation_pending = CASE WHEN state = ? AND pending_yield = 0 THEN 1 ELSE continuation_pending END,
+  ready_at = CASE WHEN state = ? AND pending_yield = 0 THEN ? ELSE ready_at END,
+  revision = revision + 1, updated_at = ?
+WHERE task_id IN (
+  SELECT DISTINCT tasks.task_id FROM task_waits w
+  JOIN tasks ON tasks.task_id = w.waiting_task_id AND tasks.wait_version = w.wait_version
+  LEFT JOIN tasks src ON src.task_id = w.source_task_id
+  WHERE (tasks.state = ? OR (tasks.state = ? AND tasks.pending_yield = 1))
+    AND tasks.resume_needed = 0
+    AND (src.task_id IS NULL OR src.state IN (?, ?, ?))`+sourceFilter+taskRunOpenClause+`
+  ORDER BY tasks.task_id LIMIT ?
+)
+RETURNING task_id`, args...)
 	if err != nil {
-		return nil, fmt.Errorf("state: list actionable task waits: %w", err)
+		return nil, fmt.Errorf("state: wake task waiters: %w", err)
 	}
 	var ids []string
 	for rows.Next() {
@@ -287,12 +250,21 @@ ORDER BY tasks.task_id LIMIT ?`,
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()
-		return nil, fmt.Errorf("state: iterate actionable task waits: %w", err)
+		return nil, fmt.Errorf("state: iterate woken task waiters: %w", err)
 	}
 	if err := rows.Close(); err != nil {
 		return nil, err
 	}
-	return s.wakeTaskWaiters(ids)
+
+	var changed []Task
+	for _, id := range ids {
+		task, err := s.ReadTask(id)
+		if err != nil {
+			return nil, err
+		}
+		changed = append(changed, task)
+	}
+	return changed, nil
 }
 
 // CompleteTaskYield drops runtime ownership after the reporting turn safely
