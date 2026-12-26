@@ -245,14 +245,16 @@ func TestSwitchRollbackRestoresPreviousBridge(t *testing.T) {
 	if _, err := srv.stateStore.DB().Exec(`UPDATE sessions SET history_primer = 'target bridge', launch_config_json = '{}' WHERE agent_id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
-	recorder := httptest.NewRecorder()
 	if !srv.claimLifecycle(id) {
 		t.Fatal("could not claim switch rollback")
 	}
 	defer srv.releaseLifecycle(id)
-	srv.rollbackSwitch(recorder, a, state.RunningEntry{SessionID: prior}, snap, false, errors.New("target startup failed"))
-	if recorder.Code < 400 {
-		t.Fatalf("rollback unexpectedly returned success: %s", recorder.Body.String())
+	failure := srv.rollbackReplacement(executionReplacement{
+		source: a, previous: state.RunningEntry{SessionID: prior}, snapshot: snap,
+		composeSource: srv.composeSwitchRollback(a, prior, snap),
+	}, errors.New("target startup failed"))
+	if failure == nil || failure.api.Code != runtime.CodeSwitchFailedRolledBack {
+		t.Fatalf("rollback outcome = %+v, want %s", failure, runtime.CodeSwitchFailedRolledBack)
 	}
 	got, err := srv.stateStore.ReadSession(id)
 	if err != nil || got.HistoryPrimer != bridge || string(got.LaunchConfig) != provenance || runningSessionID(t, srv, id) != prior {

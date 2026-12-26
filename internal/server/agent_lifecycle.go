@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"log/slog"
 	"sync"
 
@@ -21,7 +22,9 @@ import (
 type agentLifecycle struct {
 	lifecycleGate
 
-	home      string
+	home string
+	// lifetime ends when shutdown begins; it bounds starts that outlive a request.
+	lifetime  context.Context
 	store     *state.Store
 	registry  *runtime.Registry
 	terminal  *terminal.Runtime

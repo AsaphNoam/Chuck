@@ -371,6 +371,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 	s.agentLifecycle = agentLifecycle{
 		lifecycleGate: newLifecycleGate(),
 		home:          cfgStore.Home(),
+		lifetime:      lifetime,
 		store:         stateStore,
 		registry:      registry,
 		terminal:      term,

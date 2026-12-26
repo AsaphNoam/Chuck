@@ -291,82 +291,47 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		s.cancelAndWait(stopCtx, id, switchCancelTimeout)
 		checkCtx = s.lifetime
 	}
-	terminalCutover := sourceDriver != "" || targetDriver != ""
-	if ae := s.stopSwitchSource(checkCtx, stopCtx, agent, prev, previousSnapshot, terminalCutover, targetSetup, rollbackSetup); ae != nil {
-		s.logSwitchFailure(id, ae.Code, ae.Message)
-		writeAPIError(w, ae)
-		return
-	}
-
-	// 2. Retire the source registration before installing the target.
-	s.teardownAgentRegistration(id, "")
-
-	// 3. Compose, register, and start the target.
-	// Any failure from here on happens AFTER the old runtime was stopped + cleaned,
-	// so it must roll back to the previous identity (re-register + re-resume) rather
-	// than leave the agent dead with no running row — the same recovery step 5 uses.
 	var worktreeNotice worktreeStartNotice
-	ctx := s.lifetime
-	ae, stopErr := s.startRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
-		return s.composeSwitchSpecContext(ctx, target, resumeID, &worktreeNotice, targetProvider)
-	}, func(spec *runtime.LaunchSpec) *runtime.APIError {
-		spec.Driver = targetDriver
-		if agent.Interface == "chat" && target.Interface == "terminal" {
-			spec.TerminalOperation = string(terminal.ChatToTerminal)
-		}
-		spec.TerminalAdmission = targetAdmission
-		// Preserve the frozen selection on interface-only switches. Record
-		// an explicit choice when switching the backend or model.
-		if target.Backend != agent.Backend || target.Model != agent.Model {
-			var err error
-			spec.LaunchConfig, err = explicitModelConfig(spec.LaunchConfig)
-			if err != nil {
-				return apiError(runtime.CodeInternal, "record model choice: "+err.Error())
+	replacement := executionReplacement{
+		source: agent, previous: prev, snapshot: previousSnapshot,
+		target: target, resumeID: resumeID,
+		terminalCutover: sourceDriver != "" || targetDriver != "",
+		checks:          []func(context.Context) error{targetSetup, rollbackSetup},
+		lockChecks:      s.lockAntigravityStartAuthority,
+		composeTarget: func(ctx context.Context) (runtime.LaunchSpec, *runtime.APIError) {
+			return s.composeSwitchSpecContext(ctx, target, resumeID, &worktreeNotice, targetProvider)
+		},
+		prepareTarget: func(ctx context.Context, spec *runtime.LaunchSpec) *runtime.APIError {
+			spec.Driver = targetDriver
+			if agent.Interface == "chat" && target.Interface == "terminal" {
+				spec.TerminalOperation = string(terminal.ChatToTerminal)
 			}
-		}
-		if usePrimer {
-			primer, err := s.buildHistoryPrimer(ctx, *spec, s.switchPrimerTokenBudget())
-			if err != nil {
-				return apiError(runtime.CodeInternal, "build history primer: "+err.Error())
+			spec.TerminalAdmission = targetAdmission
+			// Preserve the frozen selection on interface-only switches. Record
+			// an explicit choice when switching the backend or model.
+			if target.Backend != agent.Backend || target.Model != agent.Model {
+				var err error
+				spec.LaunchConfig, err = explicitModelConfig(spec.LaunchConfig)
+				if err != nil {
+					return apiError(runtime.CodeInternal, "record model choice: "+err.Error())
+				}
 			}
-			// Replace the prior bridge without stacking it into the persona.
-			spec.HistoryPrimer = primer
-		}
-		if spec.AntigravityConfig == nil {
-			if err := s.stateStore.WriteAgentRuntimeIdentity(target); err != nil {
-				return apiError(runtime.CodeInternal, "persist identity: "+err.Error())
+			if usePrimer {
+				primer, err := s.buildHistoryPrimer(ctx, *spec, s.switchPrimerTokenBudget())
+				if err != nil {
+					return apiError(runtime.CodeInternal, "build history primer: "+err.Error())
+				}
+				// Replace the prior bridge without stacking it into the persona.
+				spec.HistoryPrimer = primer
 			}
-		}
-		return nil
-	})
-	if stopErr != nil {
-		s.failSwitch(w, id, "stop failed target: "+stopErr.Error())
+			return nil
+		},
+		composeSource: s.composeSwitchRollback(agent, prev.SessionID, previousSnapshot),
+	}
+	if f := s.replaceClaimed(checkCtx, stopCtx, replacement); f != nil {
+		s.logSwitchFailure(id, f.api.Code, f.reason)
+		writeAPIError(w, f.api)
 		return
-	}
-	if ae != nil {
-		s.rollbackSwitch(w, agent, prev, previousSnapshot, terminalCutover, errors.New(ae.Message))
-		return
-	}
-	if terminalCutover && resumeID != "" {
-		// Native history is claimed only for the exact requested conversation.
-		if row, err := s.stateStore.ReadRunning(id); err != nil || row.Interface != target.Interface || row.SessionID != resumeID {
-			if stopErr := s.stopFailedStart(id); stopErr != nil {
-				s.failSwitch(w, id, "stop unconfirmed switch target: "+stopErr.Error())
-				return
-			}
-			s.rollbackSwitch(w, agent, prev, previousSnapshot, terminalCutover, errors.New("the target did not confirm the requested native conversation"))
-			return
-		}
-	}
-	if terminalCutover {
-		if err := s.stateStore.DeleteTerminalSwitch(id); err != nil {
-			if stopErr := s.stopFailedStart(id); stopErr != nil {
-				s.failSwitch(w, id, "stop unpublished switch target: "+stopErr.Error())
-				return
-			}
-			s.rollbackSwitch(w, agent, prev, previousSnapshot, terminalCutover, errors.New("could not commit terminal switch checkpoint"))
-			return
-		}
 	}
 	if usePrimer {
 		if err := appendBackendSwitchMarker(s.registry, id, agent.Backend+"/"+agent.Model, target.Backend+"/"+target.Model, time.Now().UTC()); err != nil {
@@ -394,86 +359,13 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// rollbackSwitch re-launches the previous identity after a failed Resume (§5.4).
-// If rollback also fails, it leaves the status row at error and returns 500
-// switch_failed.
-//
-// A terminal cutover reports a rollback only after the exact source returns:
-// the same interface, native conversation and driver on a fresh generation
-// (FS-01.R26/R28, TS-04.R135). Anything else is settled and the original
-// archive kept with the failure reason.
-func (s *Server) rollbackSwitch(w http.ResponseWriter, prevAgent state.Agent, previous state.RunningEntry, previousSnapshot state.SessionSnapshot, exact bool, cause error) {
-	prevSessionID := previous.SessionID
-	rollbackCtx, cancel := context.WithTimeout(s.lifetime, switchRollbackTimeout)
-	defer cancel()
-	// A target that got as far as its transcript replaced the session snapshot.
-	// Put the previous selection and native session back together before the
-	// rollback start, which may fail before it writes a snapshot of its own.
-	restored := previousSnapshot
-	if prevAgent.Interface == "terminal" {
-		restored.TerminalDriver = effectiveTerminalDriver(previous.Driver)
+// composeSwitchRollback composes the source again from its pre-switch snapshot:
+// a target startup may already have written its own metadata (bridge, launch
+// object, contract) before failing.
+func (s *Server) composeSwitchRollback(source state.Agent, sessionID string, snap state.SessionSnapshot) func(context.Context) (runtime.LaunchSpec, *runtime.APIError) {
+	return func(ctx context.Context) (runtime.LaunchSpec, *runtime.APIError) {
+		return s.composeSwitchSpecFrom(ctx, source, sessionID, snap, nil, frozenSwitchRuntime(snap))
 	}
-	if prevSessionID != "" {
-		restored.LastSessionID = prevSessionID // the ID the rollback start resumes
-	}
-	if err := s.stateStore.RestoreSwitchSource(prevAgent, restored); err != nil {
-		s.failSwitch(w, prevAgent.AgentID, "restore identity: "+err.Error())
-		return
-	}
-	// The transcript's last session record rebuilds the row on reindex and
-	// carries the search metadata; supersede the target's there too.
-	if err := s.appendRestoredSessionMeta(prevAgent, restored); err != nil {
-		s.log.Warn("record restored switch source", "agent_id", prevAgent.AgentID, "err", err)
-	}
-	// Compose from the pre-switch snapshot: a target startup may already have
-	// written its own metadata (bridge, launch object, contract) before failing.
-	ae, stopErr := s.startRuntimeClaimed(rollbackCtx, prevAgent.AgentID, false, func() (runtime.LaunchSpec, *runtime.APIError) {
-		spec, ae := s.composeSwitchSpecFrom(rollbackCtx, prevAgent, prevSessionID, previousSnapshot, nil, frozenSwitchRuntime(previousSnapshot))
-		if ae != nil {
-			return runtime.LaunchSpec{}, apiError(ae.Code, "recompose previous: "+ae.Message)
-		}
-		if prevAgent.Interface == "terminal" {
-			spec.Driver = effectiveTerminalDriver(previous.Driver)
-		}
-		return spec, nil
-	}, nil)
-	if stopErr != nil {
-		s.failSwitch(w, prevAgent.AgentID, "stop failed rollback: "+stopErr.Error())
-		return
-	}
-	if ae != nil {
-		s.failSwitch(w, prevAgent.AgentID, ae.Message)
-		return
-	}
-	if exact || frozenSwitchRuntime(previousSnapshot).source != "" {
-		row, err := s.stateStore.ReadRunning(prevAgent.AgentID)
-		if err != nil || row.Interface != prevAgent.Interface || row.SessionID != prevSessionID ||
-			row.Generation == "" || row.Generation == previous.Generation ||
-			(prevAgent.Interface == "terminal" && row.Driver != restored.TerminalDriver) {
-			if err := s.stopFailedStart(prevAgent.AgentID); err != nil {
-				s.failSwitch(w, prevAgent.AgentID, "stop unconfirmed rollback: "+err.Error())
-				return
-			}
-			if err := s.stateStore.RestoreSwitchSource(prevAgent, restored); err != nil {
-				s.failSwitch(w, prevAgent.AgentID, "restore archive after unconfirmed rollback: "+err.Error())
-				return
-			}
-			if err := s.appendRestoredSessionMeta(prevAgent, restored); err != nil {
-				s.log.Warn("record restored switch source", "agent_id", prevAgent.AgentID, "err", err)
-			}
-			if err := s.stateStore.DeleteTerminalSwitch(prevAgent.AgentID); err != nil {
-				s.log.Warn("commit restored switch archive", "agent_id", prevAgent.AgentID, "err", err)
-			}
-			s.failSwitch(w, prevAgent.AgentID, "rollback did not confirm the source interface, driver and conversation; the original conversation is kept: "+cause.Error())
-			return
-		}
-	}
-	if err := s.stateStore.DeleteTerminalSwitch(prevAgent.AgentID); err != nil {
-		s.failSwitch(w, prevAgent.AgentID, "could not commit the restored switch checkpoint")
-		return
-	}
-	s.logSwitchFailure(prevAgent.AgentID, runtime.CodeSwitchFailedRolledBack, cause.Error())
-	writeAPIError(w, apiError(runtime.CodeSwitchFailedRolledBack, "switch failed, rolled back to previous runtime: "+cause.Error()))
 }
 
 // logSwitchFailure writes the one correlated record for a switch that answers
@@ -482,87 +374,11 @@ func (s *Server) logSwitchFailure(agentID, code, reason string) {
 	s.log.Warn("switch runtime failed", "agent_id", agentID, "operation", "switch-runtime", "code", code, "reason", clipDetail(reason))
 }
 
-// failSwitch records the unrecoverable state (status error) and returns 500
-// switch_failed; the agent is recoverable via archive resume (§5.4).
-func (s *Server) failSwitch(w http.ResponseWriter, agentID, detail string) {
-	s.logSwitchFailure(agentID, runtime.CodeSwitchFailed, detail)
-	if st, err := s.stateStore.ReadStatus(agentID); err == nil {
-		st.State = state.ComposeChatStatus(state.ChatProcessFailed, state.ConversationTurn{}, false)
-		st.Detail = "switch failed: " + clipDetail(detail)
-		st.BusySince = nil
-		_ = s.stateStore.WriteStatus(st)
-		if _, terr := s.stateMgr.Touch(agentID); terr != nil {
-			s.log.Debug("touch after failed switch", "agent", agentID, "err", terr)
-		}
-	}
-	writeAPIError(w, apiError(runtime.CodeSwitchFailed, detail))
-}
-
 // validateSwitchTarget checks the target identity is launchable — the frozen
 // session snapshot exists and the target backend/model are known — without any
 // registration side effects, so the switch can reject a bad request before it
 // stops the live agent. composeSwitchSpec repeats these lookups (and does the
 // registration) once the old artifacts are cleaned.
-func (s *Server) stopSwitchSource(requestCtx, stopCtx context.Context, agent state.Agent, prev state.RunningEntry, snap state.SessionSnapshot, terminalCutover bool, checks ...func(context.Context) error) *runtime.APIError {
-	for _, check := range checks {
-		if check != nil {
-			release := s.lockAntigravityStartAuthority()
-			defer release()
-			break
-		}
-	}
-	for _, check := range checks {
-		if check == nil {
-			continue
-		}
-		if err := check(requestCtx); err != nil {
-			var ae *runtime.APIError
-			if errors.As(err, &ae) {
-				return ae
-			}
-			return apiError(runtime.CodeConflict, "Antigravity Switch preflight was canceled.")
-		}
-	}
-	id := agent.AgentID
-	current, err := s.stateStore.ReadRunning(id)
-	if err != nil || current.Generation != prev.Generation || current.SessionID != prev.SessionID || current.Driver != prev.Driver {
-		return apiError(runtime.CodeConflict, "source execution changed during switch preflight")
-	}
-	if requestCtx.Err() != nil || s.lifetime.Err() != nil {
-		return apiError(runtime.CodeConflict, "Switch was canceled before source stop.")
-	}
-	if terminalCutover {
-		if prev.SessionID != "" {
-			snap.LastSessionID = prev.SessionID
-		}
-		snap.TerminalDriver = effectiveTerminalDriver(prev.Driver)
-		if agent.Interface != "terminal" {
-			snap.TerminalDriver = ""
-		}
-		if err := s.stateStore.SaveTerminalSwitch(state.TerminalSwitchCheckpoint{
-			Source: agent, Snapshot: snap, Generation: prev.Generation,
-		}); err != nil {
-			return apiError(runtime.CodeInternal, "could not record the source terminal switch checkpoint")
-		}
-	}
-	err = s.registry.Stop(stopCtx, id)
-	action := "stop current runtime: "
-	if errors.Is(err, runtime.ErrNoHandle) {
-		err = s.reapOrphanRuntime(id)
-		action = "reap orphan runtime: "
-	}
-	if err != nil {
-		if terminalCutover && runtime.ProcessStopRefused(err) {
-			if clearErr := s.stateStore.DeleteTerminalSwitch(id); clearErr != nil {
-				s.log.Error("clear refused terminal switch", "agent_id", id, "err", clearErr)
-				return apiError(runtime.CodeInternal, "Switch was refused and its checkpoint could not be cleared. Use Stop to complete recovery.")
-			}
-		}
-		return orphanReapAPIError(action, err)
-	}
-	return nil
-}
-
 func (s *Server) validateSwitchTarget(target state.Agent) *runtime.APIError {
 	return s.validateSwitchTargetFor(context.Background(), target, "", nil, nil)
 }
