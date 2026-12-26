@@ -419,7 +419,8 @@ Follow the selected skill. Archives are not live queues.
   The full UI suite passed all 2,039 tests in 158 files on the UI tree shared by
   `448589ed` and `da319830`. On `da319830`, `make embed` passed the UI build,
   the embedded files matched `ui/dist`, and `make build` passed. The combined
-  Go suites remain with `a_2169c7`. Selection admission remains a separate slice.
+  Go suites for the receipt checkpoint remain with `a_2169c7`. See the review queue
+  for the selection admission checkpoint.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -646,9 +647,16 @@ chooses a look.
 
 ## Review queue
 
-No completed overnight unit is awaiting review. R80 terminal evidence settlement and
-R82 Revisit selection admission remain implementation work. Outstanding acceptance
-and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
+**Application services R82 Revisit selection admission** (`Extract Revisit selection admission`)
+is ready for independent review against FS-23.R5, TS-01.R75/R82, TS-16.R1/R10–R11 and
+INV §§5/15/17/19/23. The Revisit operation owns validation, replay, recipient selection,
+bounded payload and reservation. The reviewed SQLite and HTTP probes cover refused
+commands, retained incarnation identity and a second-item edit before the receipt commits.
+Focused shuffled checks passed in plain SQLite, FTS5 and FTS5 with the race detector.
+Spec checks passed. Logs are in project resources under `r82-selection-implementation/`.
+The coordinating requester owns the combined Go suites and build with R80.
+
+Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against

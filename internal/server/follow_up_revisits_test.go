@@ -125,7 +125,7 @@ func projectAgents(t *testing.T, srv *Server) int {
 func TestFollowUpRevisitNewAgentRecoversAfterLostResponse(t *testing.T) {
 	srv, h, agentID, _ := followUpServer(t, nil)
 	f := agentItem(t, srv, agentID, "n1")
-	r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-new", []state.FollowUp{f}, "new", "")))
+	r, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-new", []state.FollowUp{f}, "new", "")))
 	if err != nil || r.TargetAgentID == "" || r.State != state.RevisitPrepared {
 		t.Fatalf("accept = %+v %v", r, err)
 	}
@@ -186,7 +186,7 @@ func TestFollowUpRevisitNewAgentRecoversAfterLostResponse(t *testing.T) {
 func TestFollowUpRevisitRejectsPreHandshakeIdentity(t *testing.T) {
 	srv, h, agentID, _ := followUpServer(t, nil)
 	f := agentItem(t, srv, agentID, "pre-handshake")
-	r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-before-ready", []state.FollowUp{f}, "new", "")))
+	r, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-before-ready", []state.FollowUp{f}, "new", "")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestFollowUpRevisitRefusesReplacementProjectOnResume(t *testing.T) {
 		t.Run(fmt.Sprintf("launched=%t", launched), func(t *testing.T) {
 			srv, h, agentID, _ := followUpServer(t, nil)
 			f := agentItem(t, srv, agentID, "replacement")
-			r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-replacement", []state.FollowUp{f}, "new", "")))
+			r, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-replacement", []state.FollowUp{f}, "new", "")))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -376,7 +376,7 @@ func TestFollowUpRevisitSourceDeliversOnce(t *testing.T) {
 	// A crash after the prompt call leaves the receipt sending; the retained
 	// chat-input receipt settles it without another prompt.
 	g := agentItem(t, srv, agentID, "s2")
-	r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-lost", []state.FollowUp{g}, "source", "")))
+	r, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-lost", []state.FollowUp{g}, "source", "")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -418,7 +418,7 @@ func TestFollowUpRevisitDiscardSettlesStrandedSource(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			item := agentItem(t, srv, agentID, tc.name)
 			items := []state.FollowUp{item}
-			r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest(tc.name, items, "source", "")))
+			r, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest(tc.name, items, "source", "")))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -460,7 +460,7 @@ func TestFollowUpRevisitDiscardSettlesStrandedSource(t *testing.T) {
 					t.Fatalf("discard = %d %s (%v)", code, body, err)
 				}
 			}
-			next, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest(tc.name+"-next", items, "source", "")))
+			next, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest(tc.name+"-next", items, "source", "")))
 			if err != nil || next.RequestID != tc.name+"-next" {
 				t.Fatalf("admit fresh overlapping command = %+v (%v)", next, err)
 			}
@@ -681,7 +681,7 @@ func TestFollowUpRevisitReconcilesInputMovedByAssignmentHandoff(t *testing.T) {
 		srv.taskAdmission.slots <- struct{}{}
 	}
 	f := agentItem(t, srv, agentID, "handoff")
-	r, err := srv.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-handoff", []state.FollowUp{f}, "source", "")))
+	r, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-handoff", []state.FollowUp{f}, "source", "")))
 	if err != nil {
 		t.Fatal(err)
 	}

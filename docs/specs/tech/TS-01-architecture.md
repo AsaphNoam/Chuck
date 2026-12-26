@@ -1492,8 +1492,10 @@ Server supplies the isolated execution callback and sequences cleanup reconcilia
 The private Revisit receipt operation serializes advancement and discard for each command.
 It owns source prompt settlement and recovery from accepted input, and checks durable
 post-handshake evidence for the reserved recipient. Server supplies lifecycle-bound launch,
-conversation delivery, project-guarded mail commit and post-commit notification. Selection
-admission retains its revision and overlap checks in the receipt transaction.
+conversation delivery, project-guarded mail commit and post-commit notification. The same
+operation owns selection validation, replay, recipient selection and the frozen payload.
+Server supplies scoped item and collection lookup and the existing wake eligibility check.
+State rechecks selection revisions and overlap in the receipt transaction.
 
 **R83 (planned) — Extract submission one command at a time.** Extend TS-03.R74/R99 and
 TS-08.R188. Verify actual Go writers against its independently reviewed shared examples before

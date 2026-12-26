@@ -12,8 +12,13 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
-// followUpRevisitOperation advances durable receipts using server-owned effects.
+// followUpRevisitOperation admits commands and advances durable receipts.
 type followUpRevisitOperation struct {
+	readItem         func(string) (state.FollowUp, state.FollowUpCollection, error)
+	agentCollection  func(string) (state.FollowUpCollection, error)
+	activeCollection func(string) (state.FollowUpCollection, error)
+	canWake          func(string) bool
+
 	store         *state.Store
 	launch        func(context.Context, state.FollowUpRevisit) error
 	deliverPrompt func(context.Context, string, runtime.Message) (string, *runtime.APIError)

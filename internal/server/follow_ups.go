@@ -72,6 +72,14 @@ func (s *Server) followUps() *followUpRuntime {
 			},
 			revisit: followUpRevisitOperation{
 				store: s.stateStore, inFlight: make(map[string]bool),
+				readItem: func(id string) (state.FollowUp, state.FollowUpCollection, error) {
+					return s.followUpItem(followUpCaller{}, id)
+				},
+				agentCollection: s.followUpCollectionForAgent, activeCollection: s.activeFollowUpCollection,
+				canWake: func(id string) bool {
+					_, ok, ae := s.wakeCandidate(id)
+					return ae == nil && ok
+				},
 				launch: s.launchRevisitAgent, deliverPrompt: s.deliverRevisitPrompt,
 				commitMail: s.commitRevisitMail, notifyMail: s.notifyRevisitMail,
 			},
