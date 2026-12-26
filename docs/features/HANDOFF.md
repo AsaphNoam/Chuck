@@ -350,9 +350,9 @@ Follow the selected skill. Archives are not live queues.
   that let a busy yield release capacity early failed at the retained-claim
   assertion. Spec checks passed. Six focused restart, deletion, capacity and
   pipeline repair checks passed with FTS5 and race on `b883704e` plus the checkpoint.
-  Review found four cleanup defects in the extracted path (R81-CLEANUP-1–4).
+  Independent check `tk_733d2b97b97df9d1` passed repair `de401295` and closed
+  R81-CLEANUP-1–4. All four regressions failed on the old code.
   Assignment preparation and delivery remain in the dispatcher.
-  The operator coordinates combined Go suites and the build.
   The R84 pipeline checkpoint injects late SQLite failures in room-stage creation and
   acceptance of a finalized judge entry. Reopening the store and manager recovers one room
   visit with frozen input provenance and one accepted synthesis at the approval gate.
@@ -634,8 +634,6 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
-
-R81 guarded runtime cleanup moved to Review findings for `/fix`.
 
 R80 post-admission refusal moved to Review findings for `/fix`.
 
@@ -1664,49 +1662,16 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### Application services R81 guarded runtime cleanup (`64397a09`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Application services R81 guarded runtime cleanup (`64397a09`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-The extraction carries forward these gaps in `internal/server/task_cleanup.go`
-(TS-01.R81). Each failed twice in a disposable FTS5 race probe on `25be28f2`.
-Keep the shared settlement operation. Combined suites and build stay with the operator.
-
-Repair awaits independent check. The locked reread now fences turn-end identity and
-unsafe retry eligibility. Deferred borrowed reports and watched yields retain their
-claims until turn end, verified quiescence or verified exit. Lifecycle contention
-preserves the existing failure streak. The regressions reproduced all four findings
-on the old path, including premature borrowed report and yield settlement. Focused
-plain SQLite and FTS5 race checks passed twice shuffled, including restart and pipeline
-repair. Spec and whitespace checks passed. The independent reviewer owns the guarded
-boundary, an adjacent restart or consumer path, and the regression checks before closure.
-
-**Must fix R81-CLEANUP-1** (FS-16.R4, TS-10.R19/R48, INV §§5/23).
-The turn-end lookups pass only task ID and turn to `finish`. Between lookup and
-lock, settle the yield, admit the same task on a new generation and record its
-agent result. The probe saw the old turn passed to `stopOwned` with the new
-generation. Chat turn numbers restart, so `claimIdleStop` can accept the same
-first turn ID and cut off the new reporter. Revalidate the observed agent and
-generation against the locked row before granting the settling-turn exception.
-
-**Must fix R81-CLEANUP-2** (FS-16.R4/R34, TS-10.R19/R28/R29, INV §§5/15/18).
-Borrowed yields and agent reports skip the busy gate. Hold a borrowed fake ACP
-prompt open, register a wait, cancel its child, notify and run the due pass.
-The task became ready with continuation pending and no claim before turn end.
-Retain deferred borrowed claims until matching turn end or verified quiescence
-or exit, without stopping the conversation. Cover reports and watched wake.
-
-**Must fix R81-CLEANUP-3** (TS-10.R35, INV §§5/15).
-Only the due query excludes unsafe effects. After it selects a release, let
-immediate cleanup record permission denial before the pass takes the lock.
-The locked reread sees no deadline and calls stop a second time without repair
-or changed safety evidence. Revalidate eligibility under lock and prove that
-explicit repair still permits one guarded attempt.
-
-**Must fix R81-CLEANUP-4** (TS-10.R35/R48, INV §§5/18).
-Hold the assignee lifecycle claim while cancelling a created runtime.
-`stopTaskRuntime` in `task_dispatcher.go` returns a transition error and
-`finish` records failure one without attempting a stop. Repeated contention
-can cause exponential delay and false attention. Use busy deferral, preserve
-any earlier failure streak and verify settlement after the claim is released.
+Independent check `tk_733d2b97b97df9d1` passed `de401295` and closed
+R81-CLEANUP-1–4 (FS-16.R4/R34, TS-10.R19/R28/R29/R35/R48, INV §§5/15/17/18/23).
+All four regressions failed on the old code. The repair rechecks the turn-end
+identity and unsafe retry eligibility under task-start serialization. Deferred
+borrowed reports and watched yields retain their claims until turn end, verified
+quiescence or verified exit. Busy lifecycle claims preserve the failure streak.
+Focused plain SQLite and FTS5 race checks passed twice shuffled, including
+restart and pipeline repair.
 
 ### Application services R80 post-admission refusal (`1d3d1a73`) — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
