@@ -354,6 +354,12 @@ Follow the selected skill. Archives are not live queues.
   Independent check `tk_733d2b97b97df9d1` passed repair `de401295` and closed
   R81-CLEANUP-1–4. All four regressions failed on the old code.
   Assignment preparation and delivery remain in the dispatcher.
+  Isolated `448589ed` passed both full Go suites, spec checks and `make build`
+  with the default macOS temporary path and the verified embed. The pin covers
+  every Go checkpoint after `86a5ec4d`, including R78 phone reads, R80 quota
+  startup recovery, R81 cleanup, the R84 cwd fix and the R82 fixture repair.
+  The receipt and logs are in project resources under
+  `r81-cleanup/combined-448589ed/`. The integration slot is released.
   The R84 pipeline checkpoint injects late SQLite failures in room-stage creation and
   acceptance of a finalized judge entry. Reopening the store and manager recovers one room
   visit with frozen input provenance and one accepted synthesis at the approval gate.
@@ -1708,8 +1714,8 @@ ACP New, Fork and Load send the frozen cwd spelling. Process startup and
 durable publication retain the admitted checkout identity. The explicit
 symlink wire regression and failed-reindex Resume passed on the repair and
 failed on the parent overlay. Focused plain SQLite and FTS5 checks passed,
-including checkout exclusion after restart. Combined Go verification is with
-`a_2169c7`.
+including checkout exclusion after restart. Combined Go verification passed
+on `448589ed` with the default macOS temporary path.
 
 ### Application services R82 retrieval revocation fixture (`b0e13cd6`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
