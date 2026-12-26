@@ -277,9 +277,9 @@ func TestQuotaCleanupUsesCreatingSelection(t *testing.T) {
 	}
 	dir := t.TempDir()
 	delLog := dir + "/delete.json"
-	s.quotaCleanupSpecs = map[string]runtime.QuotaCheckSpec{id + "\x00probe-exact": {BackendType: "codex-acp",
+	s.quotaCheckSettlement.cleanupSpecs = map[string]runtime.QuotaCheckSpec{id + "\x00probe-exact": {BackendType: "codex-acp",
 		Env: []string{"HOME=" + dir, "FAKEACP_SCENARIO=stream_text", "FAKEACP_CAPS=1", "FAKEACP_DELETE_LOG=" + delLog}}}
-	s.cleanupQuotaChecks(context.Background())
+	s.quotaCheckSettlement.cleanup(context.Background())
 	if deleted, _ := os.ReadFile(delLog); !strings.Contains(string(deleted), `"probe-exact"`) {
 		t.Fatalf("cleanup did not use the creating selection: %s", deleted)
 	}

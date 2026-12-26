@@ -16,7 +16,7 @@ func (s *Server) dispatchQuotaContinuations(ctx context.Context) {
 	if s.registry == nil {
 		return
 	}
-	s.startQuotaCleanup(ctx)
+	s.quotaCheckSettlement.startCleanup(ctx)
 	s.quotaDue.dispatchDueQuota(ctx, func(ctx context.Context, q state.QuotaIntent, precheck bool) {
 		if precheck && s.postponeToSnapshotReset(q) {
 			return
@@ -238,7 +238,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			var cancel context.CancelFunc
 			resumeCtx, cancel = context.WithCancel(ctx)
 			defer cancel()
-			go s.watchUnstartedQuotaClaim(resumeCtx, q, cancel)
+			go watchUnstartedQuotaClaim(resumeCtx, s.stateStore, q, cancel)
 		}
 		beforeResume := func(backend config.Backend) error {
 			if q.AntigravitySelection == "" {

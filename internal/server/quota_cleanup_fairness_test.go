@@ -18,9 +18,9 @@ import (
 func TestQuotaCleanupAdvancesPastBlockedBatch(t *testing.T) {
 	s := testServer(t, true)
 	s.registry.Chat().SetCommand(buildFakeACP(t))
-	s.quotaCleanupTried = make(map[string]time.Time)
-	s.quotaCleanupSpecs = make(map[string]runtime.QuotaCheckSpec)
-	s.quotaChecks = make(map[string]bool)
+	s.quotaCheckSettlement.cleanupTried = make(map[string]time.Time)
+	s.quotaCheckSettlement.cleanupSpecs = make(map[string]runtime.QuotaCheckSpec)
+	s.quotaCheckSettlement.running = make(map[string]bool)
 	var last string
 	for i := 0; i <= state.MaxQuotaDueBatch; i++ {
 		id := fmt.Sprintf("cleanup_%02d", i)
@@ -52,25 +52,25 @@ func TestQuotaCleanupAdvancesPastBlockedBatch(t *testing.T) {
 		}
 		switch {
 		case i < 3:
-			s.quotaChecks[id] = true
+			s.quotaCheckSettlement.running[id] = true
 		case i < 6:
-			s.quotaCleanupTried[id+"\x00"+id] = time.Now()
+			s.quotaCheckSettlement.cleanupTried[id+"\x00"+id] = time.Now()
 		case i < state.MaxQuotaDueBatch:
 			// A provider failing initialization cannot resolve its recorded
 			// reference; the later healthy selection still must run.
-			s.quotaCleanupSpecs[id+"\x00"+id] = runtime.QuotaCheckSpec{BackendType: "codex-acp", Env: []string{"HOME=" + t.TempDir(), "FAKEACP_INIT_STDERR=cleanup unavailable"}}
+			s.quotaCheckSettlement.cleanupSpecs[id+"\x00"+id] = runtime.QuotaCheckSpec{BackendType: "codex-acp", Env: []string{"HOME=" + t.TempDir(), "FAKEACP_INIT_STDERR=cleanup unavailable"}}
 		}
 	}
 	dir := t.TempDir()
 	deleted := filepath.Join(dir, "deleted.json")
-	s.quotaCleanupSpecs[last+"\x00"+last] = runtime.QuotaCheckSpec{BackendType: "codex-acp",
+	s.quotaCheckSettlement.cleanupSpecs[last+"\x00"+last] = runtime.QuotaCheckSpec{BackendType: "codex-acp",
 		Env: []string{"HOME=" + dir, "FAKEACP_SCENARIO=stream_text", "FAKEACP_CAPS=1", "FAKEACP_DELETE_LOG=" + deleted}}
 	// First sweep visits exactly one bounded batch; second reaches the ninth.
-	s.cleanupQuotaChecks(context.Background())
+	s.quotaCheckSettlement.cleanup(context.Background())
 	if q, _ := s.stateStore.GetQuota(last); q.CheckSession == "" {
 		t.Fatal("cleanup exceeded its batch")
 	}
-	s.cleanupQuotaChecks(context.Background())
+	s.quotaCheckSettlement.cleanup(context.Background())
 	if q, err := s.stateStore.GetQuota(last); err != nil || q.CheckSession != "" {
 		t.Fatalf("healthy cleanup starved: %+v err=%v", q, err)
 	}
@@ -78,9 +78,9 @@ func TestQuotaCleanupAdvancesPastBlockedBatch(t *testing.T) {
 		t.Fatalf("exact session not deleted: %s err=%v", raw, err)
 	}
 	// Exhaustion wraps the cursor; skipped references remain owned and retryable.
-	s.cleanupQuotaChecks(context.Background())
-	if s.quotaCleanupCursor != "" {
-		t.Fatalf("cursor did not wrap: %q", s.quotaCleanupCursor)
+	s.quotaCheckSettlement.cleanup(context.Background())
+	if s.quotaCheckSettlement.cleanupCursor != "" {
+		t.Fatalf("cursor did not wrap: %q", s.quotaCheckSettlement.cleanupCursor)
 	}
 	if refs, err := s.stateStore.PendingQuotaCheckCleanups(state.MaxQuotaDueBatch); err != nil || len(refs) != state.MaxQuotaDueBatch {
 		t.Fatalf("blocked references lost: %d err=%v", len(refs), err)
@@ -96,7 +96,7 @@ func TestStalledQuotaCleanupDoesNotDelayIndependentClaim(t *testing.T) {
 	if _, err := s.stateStore.DB().Exec(`UPDATE quota_intents SET state='needs_attention', due_at=NULL, check_session='probe', check_backend='codex-acp' WHERE agent_id=?`, q.AgentID); err != nil {
 		t.Fatal(err)
 	}
-	s.quotaCleanupSpecs = map[string]runtime.QuotaCheckSpec{q.AgentID + "\x00probe": {BackendType: "codex-acp", Env: []string{"HOME=" + t.TempDir(), "FAKEACP_INIT_HANG=1"}}}
+	s.quotaCheckSettlement.cleanupSpecs = map[string]runtime.QuotaCheckSpec{q.AgentID + "\x00probe": {BackendType: "codex-acp", Env: []string{"HOME=" + t.TempDir(), "FAKEACP_INIT_HANG=1"}}}
 	other := seedQuotaHTTP(t, s, "independent")
 	if _, err := s.stateStore.DB().Exec(`UPDATE quota_intents SET due_at=? WHERE agent_id=?`, time.Now().UTC().Add(-time.Second).Format(time.RFC3339), other.AgentID); err != nil {
 		t.Fatal(err)
@@ -109,16 +109,16 @@ func TestStalledQuotaCleanupDoesNotDelayIndependentClaim(t *testing.T) {
 	if fresh, err := s.stateStore.GetQuota(other.AgentID); err != nil || fresh.State == state.QuotaScheduled {
 		t.Fatalf("independent due row did not advance during cleanup: %+v err=%v", fresh, err)
 	}
-	s.quotaCheckMu.Lock()
-	busy := s.quotaCleanupBusy
-	s.quotaCheckMu.Unlock()
+	s.quotaCheckSettlement.mu.Lock()
+	busy := s.quotaCheckSettlement.cleanupBusy
+	s.quotaCheckSettlement.mu.Unlock()
 	if !busy {
 		t.Fatal("cleanup did not stay owned while its provider stalled")
 	}
 	for deadline := time.Now().Add(15 * time.Second); busy && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		s.quotaCheckMu.Lock()
-		busy = s.quotaCleanupBusy
-		s.quotaCheckMu.Unlock()
+		s.quotaCheckSettlement.mu.Lock()
+		busy = s.quotaCheckSettlement.cleanupBusy
+		s.quotaCheckSettlement.mu.Unlock()
 	}
 	if busy {
 		t.Fatal("bounded cleanup never released its sweep")

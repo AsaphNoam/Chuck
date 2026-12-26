@@ -1414,6 +1414,13 @@ after starting quota cleanup and supplies post-claim execution. Only a scheduled
 intent offers a fresh snapshot precheck. Check and continuation keep their own
 execution gates, including the room owner's admission.
 
+The check settlement checkpoint keeps exact probe-session receipts, check outcomes,
+episode-bound selection evidence and bounded cleanup retries in a private quota
+operation. Server supplies check admission, provider selection and isolated execution.
+Settlement clears a disposed session before recording the outcome and uses the
+started attempt to fence late results. Cleanup may settle an exact disposed session
+after invalidation and returns a displaced unstarted claim to the due sweep.
+
 **R81 (planned) — Share task controls without sharing authority.** Extend TS-10.R1–R6,
 R15, R17–R20, R26–R29, R38, R54–R60 and R63–R65. REST and agent tools call one operation per
 Cancel, Retry and Re-arm. Retain stage restrictions and creator or managed-work scoping,

@@ -122,80 +122,19 @@ func (s *Server) quotaCheckStillMatches(q state.QuotaIntent) bool {
 	if err != nil {
 		return false
 	}
-	s.quotaCheckMu.Lock()
-	defer s.quotaCheckMu.Unlock()
-	return s.quotaChecked[q.AgentID] == q.EpisodeID+"\x00"+quotaSelectionKey(spec)
+	return s.quotaCheckSettlement.matches(q, spec)
 }
 
-func (s *Server) markQuotaCheck(agentID string, running bool) {
-	s.quotaCheckMu.Lock()
-	defer s.quotaCheckMu.Unlock()
-	if s.quotaChecks == nil {
-		s.quotaChecks = map[string]bool{}
-	}
-	if running {
-		s.quotaChecks[agentID] = true
-	} else {
-		delete(s.quotaChecks, agentID)
-	}
-}
-
-// runQuotaCheck admits and runs one claimed check outside the interrupted
-// conversation. Eligibility and the allowance charge commit under the same
-// locks as continuation admission; the provider check runs after release.
+// runQuotaCheck admits one claimed check before handing it to isolated execution.
 func (s *Server) runQuotaCheck(ctx context.Context, q state.QuotaIntent) {
 	defer func() { _, _ = s.stateMgr.Touch(q.AgentID) }()
 	spec, specErr := s.quotaCheckSpec(q.AgentID)
-	started, ok := s.admitQuotaCheck(q, spec, specErr)
-	if !ok {
-		return
-	}
-	s.markQuotaCheck(q.AgentID, true)
-	defer s.markQuotaCheck(q.AgentID, false)
-	checkCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	// Any accepted cancellation, disable, supersession or deletion moves the
-	// row off this exact claim; stop the provider check promptly when it does.
-	go s.watchUnstartedQuotaClaim(checkCtx, started, cancel)
-	cleanupSpec := spec
-	spec.OnSessionCreated = func(sessionID string) error {
-		fresh, err := s.stateStore.GetQuota(q.AgentID)
-		if err != nil || fresh.AttemptToken != started.AttemptToken || fresh.State != state.QuotaClaimed {
-			return state.ErrQuotaConflict
-		}
-		s.quotaCheckMu.Lock()
-		if s.quotaCleanupSpecs == nil {
-			s.quotaCleanupSpecs = map[string]runtime.QuotaCheckSpec{}
-		}
-		s.quotaCleanupSpecs[q.AgentID+"\x00"+sessionID] = cleanupSpec
-		s.quotaCheckMu.Unlock()
-		return s.stateStore.RecordQuotaCheckSession(q.AgentID, fresh.EpisodeID, fresh.Revision, fresh.AttemptToken, sessionID)
-	}
-	out := s.registry.RunQuotaCheck(checkCtx, spec)
-	// Resolve a disposed probe first so its result never appears beside a
-	// stale cleanup reference.
-	if out.Cleaned && out.SessionID != "" {
-		s.resolveQuotaCleanup(q.AgentID, out.SessionID)
-	}
-	fresh, err := s.stateStore.GetQuota(q.AgentID)
-	if err == nil && fresh.AttemptToken == started.AttemptToken {
-		if out.Outcome == state.QuotaCheckReady {
-			s.quotaCheckMu.Lock()
-			if s.quotaChecked == nil {
-				s.quotaChecked = map[string]string{}
-			}
-			s.quotaChecked[q.AgentID] = fresh.EpisodeID + "\x00" + quotaSelectionKey(spec)
-			s.quotaCheckMu.Unlock()
-		}
-		if err := s.stateStore.FinishQuotaCheck(q.AgentID, fresh.EpisodeID, fresh.Revision, fresh.AttemptToken, state.QuotaCheckResult{
-			Outcome: out.Outcome, ResetAt: out.ResetAt, ResetSource: out.ResetSource, Intervention: out.Intervention, Cleaned: out.Cleaned,
-		}); err != nil && !errors.Is(err, state.ErrQuotaConflict) {
-			s.log.Error("record quota check", "err", err)
-		}
+	if started, ok := s.admitQuotaCheck(q, spec, specErr); ok {
+		s.quotaCheckSettlement.run(ctx, started, spec)
 	}
 }
 
-func (s *Server) watchUnstartedQuotaClaim(ctx context.Context, q state.QuotaIntent, cancel context.CancelFunc) {
+func watchUnstartedQuotaClaim(ctx context.Context, store *state.Store, q state.QuotaIntent, cancel context.CancelFunc) {
 	tick := time.NewTicker(500 * time.Millisecond)
 	defer tick.Stop()
 	for {
@@ -203,7 +142,7 @@ func (s *Server) watchUnstartedQuotaClaim(ctx context.Context, q state.QuotaInte
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			fresh, err := s.stateStore.GetQuota(q.AgentID)
+			fresh, err := store.GetQuota(q.AgentID)
 			if errors.Is(err, state.ErrNotFound) || err == nil &&
 				(fresh.State != state.QuotaClaimed || fresh.EpisodeID != q.EpisodeID || fresh.AttemptToken != q.AttemptToken) {
 				cancel()
@@ -214,17 +153,6 @@ func (s *Server) watchUnstartedQuotaClaim(ctx context.Context, q state.QuotaInte
 			}
 		}
 	}
-}
-
-func (s *Server) resolveQuotaCleanup(agentID, sessionID string) {
-	if err := s.stateStore.ResolveQuotaCheckCleanup(agentID, sessionID); err != nil {
-		s.log.Error("resolve quota check cleanup", "err", err)
-		return
-	}
-	s.quotaCheckMu.Lock()
-	delete(s.quotaCleanupSpecs, agentID+"\x00"+sessionID)
-	delete(s.quotaCleanupTried, agentID+"\x00"+sessionID)
-	s.quotaCheckMu.Unlock()
 }
 
 func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpec, specErr error) (state.QuotaIntent, bool) {
@@ -342,76 +270,4 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 		return deferBusy()
 	}
 	return started, true
-}
-
-// startQuotaCleanup runs one cleanup sweep outside the shared dispatch loop,
-// so a stalled provider cleanup cannot delay unrelated quota, task, pipeline
-// or timed-start admission (TS-10.R47). A sweep still running skips this tick.
-func (s *Server) startQuotaCleanup(ctx context.Context) {
-	s.quotaCheckMu.Lock()
-	if s.quotaCleanupBusy {
-		s.quotaCheckMu.Unlock()
-		return
-	}
-	s.quotaCleanupBusy = true
-	s.quotaCheckMu.Unlock()
-	go func() {
-		defer func() {
-			s.quotaCheckMu.Lock()
-			s.quotaCleanupBusy = false
-			s.quotaCheckMu.Unlock()
-		}()
-		s.cleanupQuotaChecks(ctx)
-	}()
-}
-
-// cleanupQuotaChecks retries exact disposal of recorded probe sessions that no
-// running check owns, never loading, prompting or scanning other history.
-func (s *Server) cleanupQuotaChecks(ctx context.Context) {
-	s.quotaCheckMu.Lock()
-	pending, err := s.stateStore.PendingQuotaCheckCleanupsAfter(state.MaxQuotaDueBatch, s.quotaCleanupCursor)
-	if err == nil {
-		if len(pending) == 0 {
-			s.quotaCleanupCursor = ""
-		} else {
-			s.quotaCleanupCursor = pending[len(pending)-1].AgentID
-		}
-	}
-	s.quotaCheckMu.Unlock()
-	if err != nil {
-		s.log.Error("read pending quota check cleanups", "err", err)
-		return
-	}
-	now := time.Now()
-	for _, q := range pending {
-		s.quotaCheckMu.Lock()
-		if s.quotaCleanupTried == nil {
-			s.quotaCleanupTried = map[string]time.Time{}
-		}
-		key := q.AgentID + "\x00" + q.CheckSession
-		skip := s.quotaChecks[q.AgentID] || now.Sub(s.quotaCleanupTried[key]) < quotaCleanupRetry
-		if !skip {
-			s.quotaCleanupTried[key] = now
-		}
-		spec, known := s.quotaCleanupSpecs[key]
-		s.quotaCheckMu.Unlock()
-		if skip {
-			continue
-		}
-		if !known {
-			// After a restart the creating selection is gone; the current one
-			// can still dispose the exact recorded session or fail visibly.
-			var err error
-			if spec, err = s.quotaCheckSpec(q.AgentID); err != nil {
-				continue
-			}
-		}
-		spec.BackendType = q.CheckBackend
-		if err := s.registry.CleanupQuotaCheckSession(ctx, spec, q.CheckSession); err != nil {
-			s.log.Warn("quota check cleanup failed; will retry", "agent", q.AgentID, "err", err)
-			continue
-		}
-		s.resolveQuotaCleanup(q.AgentID, q.CheckSession)
-		_, _ = s.stateMgr.Touch(q.AgentID)
-	}
 }

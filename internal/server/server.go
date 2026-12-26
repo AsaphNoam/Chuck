@@ -112,18 +112,7 @@ type Server struct {
 	quotaControlMu        sync.Mutex
 	quotaActionMu         sync.Mutex
 	quotaActions          map[string]bool
-	// quotaChecks marks agents with an isolated check running in this process;
-	// quotaCleanupTried rate-limits exact probe cleanup retries (TS-10.R47).
-	// quotaChecked holds each agent's last ready check selection fingerprint
-	// (by episode) for continuation revalidation; quotaCleanupSpecs keeps the
-	// exact selection that created each probe session (TS-10.R46/R47).
-	quotaCheckMu       sync.Mutex
-	quotaChecks        map[string]bool
-	quotaCleanupTried  map[string]time.Time
-	quotaCleanupCursor string // last visited agent, including skipped/failed cleanup rows
-	quotaCleanupBusy   bool   // a cleanup sweep runs off the shared dispatch loop
-	quotaChecked       map[string]string
-	quotaCleanupSpecs  map[string]runtime.QuotaCheckSpec
+	quotaCheckSettlement  quotaCheckSettlement
 	// Fixture verifier for R131. A native verifier needs its own FS-09.A61
 	// qualification for each route. Empty generation denotes frozen Resume.
 	antigravityQuotaSelection func(agentID, generation, route string) state.AntigravityQuotaSelection
@@ -427,6 +416,14 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 				s.quotaControlMu.Unlock()
 			}
 		},
+	}
+	s.quotaCheckSettlement = quotaCheckSettlement{
+		store:          stateStore,
+		log:            log,
+		checkSpec:      s.quotaCheckSpec,
+		runCheck:       registry.RunQuotaCheck,
+		disposeSession: registry.CleanupQuotaCheckSession,
+		touch:          func(agentID string) { _, _ = stateMgr.Touch(agentID) },
 	}
 	s.roomTurns = newRoomTurnService(stateStore, log, msg.ToolNames(),
 		func(activity state.ThinkTankActivity) {

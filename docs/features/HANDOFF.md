@@ -145,6 +145,13 @@ Follow the selected skill. Archives are not live queues.
   including R83 Send now extraction and request-ID repair, both R80 repairs,
   and R81 Cancel. Evidence is under `r80-store-1/combined-13502eee/` in project resources.
   The integration slot is released.
+  The R80 check settlement checkpoint moves exact probe receipts, ready selection evidence
+  and bounded cleanup into a private quota operation. A direct SQLite test verifies that
+  cleanup skips a live probe and a late ready result cannot revive a cancelled claim.
+  Focused quota characterization passed before the move on `6b7de9ff`. Spec checks and
+  focused shuffled plain SQLite and FTS5 race checks cover the scoped change on
+  `b8bfb246`. Full Go suites and build are owed on the next coordinated integration pin.
+  The next R80 checkpoint is continuation settlement.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -483,6 +490,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **R80 check settlement** — Review “Isolate quota check settlement” against
+  TS-01.R75/R80, TS-10.R45–R47 and INV §§5/15/17–18/23. Check the ordering of
+  exact-session cleanup and readiness, late results after cancellation, and
+  R80-STORE-1 requeue behavior when cleanup displaces an unstarted claim.
 
 - **R82 capture and generation lifecycle** — Review “Isolate follow-up capture and scheduling”
   against TS-01.R75/R82, TS-15.R8–R9 and TS-16.R5–R8. Check that durable capture survives
