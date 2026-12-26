@@ -182,6 +182,8 @@ Follow the selected skill. Archives are not live queues.
   checks passed for the R188 replies, quota reservation and replay, Stop, and queue recovery.
   Removing the Stop recheck failed the process-free test for an admission that wins before
   Stop. The combined-pin Go suites and build remain with the coordinator.
+  Independent review of `18ed3bc1` reproduced two request-ID collisions.
+  See R83-NOW-ID-1 in Review findings for the submission repair.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -406,11 +408,6 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
-
-- [Application services R83 Send now](../ready-changes/application-services-and-server-composition.md) —
-  review the checkpoint titled `Extract Send now submission` for TS-01.R83,
-  TS-02.R73, TS-03.R74/R99 and TS-08.R188. Check exact replay and selector conflicts,
-  the receipt recheck when Stop races admission, publication order, and wire projection.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1436,6 +1433,26 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### [Application services R83 Send now](../ready-changes/application-services-and-server-composition.md) (`18ed3bc1`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** R83-NOW-ID-1 (TS-01.R83, TS-02.R73, TS-03.R74/R99, INV §§2/11/19).
+  Inventory request-ID conflicts across Send now, Send and typed Steer. The admission
+  and receipt lookups each miss accepted commands. Two disposable loopback probes on
+  the checkpoint reproduced the inherited gap with a live fake chat runtime.
+  - After Send now admitted a held head, POST another text with its command ID.
+    `internal/server/send_submission.go:46` checks only attachment receipts. The second
+    input queued with 202 and a distinct held ID. Exact Send now replay still returned
+    the first receipt. Check the same lookup in `typed_steer_submission.go:39`.
+  - In the moved-input fixture, let the successor take the assignment receipt.
+    Queue a head in the source generation and use that moved request ID for Send now.
+    `internal/server/send_now_submission.go:35` checks only the local receipt and
+    ignores read failures. The idle source claimed the head with 202.
+  - Share conflict detection across both stores of command identity, including moved
+    receipts. Preserve exact replay and distinguish lookup failure from absence.
+    Assert structured 409 conflict in both directions before queue mutation, wake,
+    recovery publication or provider dispatch. Keep the Stop recheck and current
+    receipt projection. The focused plain and FTS5 race suites passed without these probes.
 
 ### [Application services R80 due quota admission](../ready-changes/application-services-and-server-composition.md) (`18c3f6e6`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
