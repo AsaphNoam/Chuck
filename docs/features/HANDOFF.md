@@ -165,7 +165,14 @@ Follow the selected skill. Archives are not live queues.
   verified embed. It covers all Go checkpoints after `13502eee` through
   `5aa5052d`, with R80–R83 receipts in project resources under
   `r80-settlement/combined-5aa5052d-plus-5d768c08/`. The integration slot is released.
-  Continuation settlement remains the next R80 checkpoint.
+  The R80 continuation checkpoint moves progress, notice and success receipts
+  and bounded repair into a private quota operation. A SQLite regression failed
+  on the old path when notice acknowledgement was followed by a replacement claim.
+  The repaired sweep leaves that claim eligible. Focused shuffled plain SQLite
+  and FTS5 race checks passed, including live progress, append and index repair,
+  interrupted input, refusal, room continuation and task restart. The operator
+  coordinates both full Go suites and the build on the next combined pin.
+  R80 continues with the remaining post-admission and restart decisions.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -534,7 +541,11 @@ chooses a look.
 
 ## Review queue
 
-No units awaiting review.
+- **Application services R80 continuation settlement** — review the checkpoint
+  titled “Isolate quota continuation settlement” after `dcba325d`. Verify exact
+  receipt identity across acknowledgement and restart, and that provider
+  progress, successful completion and input recovery retain their order
+  (TS-01.R80, TS-10.R42–R44, FS-01.R44–R45, INV §§15/17/18/23).
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native

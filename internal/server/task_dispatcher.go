@@ -34,7 +34,7 @@ func (s *Server) runTaskDispatcher(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if err := s.repairQuotaNotices(ctx); err != nil {
+			if err := s.quotaContinuation.repair(ctx); err != nil {
 				s.log.Error("repair quota continuation notices", "err", err)
 			}
 			s.dispatchQuotaContinuations(ctx)

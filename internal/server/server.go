@@ -113,6 +113,7 @@ type Server struct {
 	quotaActionMu         sync.Mutex
 	quotaActions          map[string]bool
 	quotaCheckSettlement  quotaCheckSettlement
+	quotaContinuation     quotaContinuationSettlement
 	// Fixture verifier for R131. A native verifier needs its own FS-09.A61
 	// qualification for each route. Empty generation denotes frozen Resume.
 	antigravityQuotaSelection func(agentID, generation, route string) state.AntigravityQuotaSelection
@@ -421,6 +422,19 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		disposeSession: registry.CleanupQuotaCheckSession,
 		touch:          func(agentID string) { _, _ = stateMgr.Touch(agentID) },
 	}
+	s.quotaContinuation = quotaContinuationSettlement{
+		store:         stateStore,
+		log:           log,
+		persistNotice: s.persistQuotaNotice,
+		ownsGeneration: func(agentID, generation string) bool {
+			return registry.Owns(agentID) && registry.Generation(agentID) == generation
+		},
+		touch: func(agentID string) error {
+			_, err := stateMgr.Touch(agentID)
+			return err
+		},
+		publishRecoveryChange: s.publishInputRecoveryChanged,
+	}
 	s.roomTurns = newRoomTurnService(stateStore, log, msg.ToolNames(),
 		func(activity state.ThinkTankActivity) {
 			eventBus.Publish("think_tank_activity", nil, thinkTankActivityLive(activity))
@@ -549,7 +563,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 				}
 			}
 			if obs.QuotaContinuation {
-				if err := s.confirmQuotaProgress(ev); err != nil {
+				if err := s.quotaContinuation.confirmProgress(ev); err != nil {
 					s.log.Error("confirm quota continuation progress", "agent", ev.AgentID, "err", err)
 				}
 			}
@@ -838,7 +852,7 @@ func (s *Server) recoverAndPublish(ctx context.Context) error {
 	if err := s.stateStore.RecoverQuotaClaims(); err != nil {
 		return fmt.Errorf("recover quota continuation: %w", err)
 	}
-	if err := s.repairQuotaNotices(ctx); err != nil {
+	if err := s.quotaContinuation.repair(ctx); err != nil {
 		return fmt.Errorf("recover quota continuation notices: %w", err)
 	}
 	if err := s.stateStore.RecoverMailActivations(); err != nil {

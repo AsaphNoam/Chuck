@@ -97,10 +97,35 @@ func seedQuotaNoticeClaim(t *testing.T, s *Server, id string, confirmed bool) st
 	return q
 }
 
+func TestQuotaNoticeRepairLeavesReplacementClaim(t *testing.T) {
+	s := testServer(t, true)
+	q := seedQuotaNoticeClaim(t, s, "quota-notice-replaced", false)
+	// Make a replacement visible at the first read after acknowledgement.
+	// The replacement has been claimed but has not started its provider turn.
+	if _, err := s.stateStore.DB().Exec(`CREATE TRIGGER replace_acknowledged_quota
+AFTER UPDATE OF notice_confirmed ON quota_intents WHEN NEW.notice_confirmed=1
+BEGIN
+  UPDATE quota_intents SET episode_id='replacement', attempt_token='replacement-attempt',
+    revision=NEW.revision+2, provider_started=0, continued_generation='', continued_turn='',
+    notice_key='', notice_confirmed=0
+  WHERE agent_id=NEW.agent_id;
+END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.quotaContinuation.repair(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.stateStore.GetQuota(q.AgentID)
+	if err != nil || got.EpisodeID != "replacement" || got.AttemptToken != "replacement-attempt" ||
+		got.State != state.QuotaClaimed || got.Revision != q.Revision+3 || got.ProviderStarted || got.NoticeKey != "" {
+		t.Fatalf("repair changed the replacement claim: %+v, err=%v", got, err)
+	}
+}
+
 func TestQuotaNoticeRepairHoldsProgressWithoutSuccessReceipt(t *testing.T) {
 	s := testServer(t, true)
 	q := seedQuotaNoticeClaim(t, s, "quota-notice-progress", false)
-	if err := s.repairQuotaNotices(context.Background()); err != nil {
+	if err := s.quotaContinuation.repair(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.stateStore.GetQuota(q.AgentID)
@@ -124,7 +149,7 @@ func TestQuotaNoticeRepairHoldsProgressWithoutSuccessReceipt(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("repaired continuation notices=%d, want one", count)
 	}
-	if err := s.repairQuotaNotices(context.Background()); err != nil {
+	if err := s.quotaContinuation.repair(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	events, _ = transcript.ReadFile(s.configStore.Home(), q.AgentID, transcript.ReadOptions{})
@@ -146,13 +171,13 @@ func TestQuotaNoticeRepairCompletesOnlyConfirmedSuccess(t *testing.T) {
 	defer unsubscribe()
 	progress, _ := json.Marshal(runtime.AssistantTextData{Delta: "visible reply"})
 	ev := runtime.Event{AgentID: q.AgentID, Generation: q.ContinuedGeneration, TurnID: q.ContinuedTurn, Type: runtime.EvAssistantText, Data: progress}
-	if err := s.confirmQuotaProgress(ev); err != nil {
+	if err := s.quotaContinuation.confirmProgress(ev); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.confirmQuotaProgress(ev); err != nil {
+	if err := s.quotaContinuation.confirmProgress(ev); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.repairQuotaNotices(context.Background()); err != nil {
+	if err := s.quotaContinuation.repair(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.stateStore.GetQuota(q.AgentID)
@@ -244,7 +269,7 @@ func TestQuotaNoticeRepairIndexesOnceAcrossAppendCrash(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := s.repairQuotaNotices(context.Background()); err != nil {
+			if err := s.quotaContinuation.repair(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			events, err := transcript.ReadFile(s.configStore.Home(), q.AgentID, transcript.ReadOptions{})
@@ -267,7 +292,7 @@ func TestQuotaNoticeRepairIndexesOnceAcrossAppendCrash(t *testing.T) {
 			if count != int64(len(events)) || lastSeq != last.Seq || !sameInstant(updatedAt, last.Ts) {
 				t.Fatalf("index after repair: count=%d seq=%d updated=%s, want %d/%d/%s", count, lastSeq, updatedAt, len(events), last.Seq, last.Ts)
 			}
-			if err := s.repairQuotaNotices(context.Background()); err != nil {
+			if err := s.quotaContinuation.repair(context.Background()); err != nil {
 				t.Fatal(err)
 			}
 			readIndex()
@@ -299,7 +324,7 @@ func TestQuotaNoticeRepairRetriesFailedIndexTransaction(t *testing.T) {
 	if _, err := s.stateStore.DB().Exec(`CREATE TRIGGER fail_notice_index BEFORE UPDATE OF event_count ON sessions BEGIN SELECT RAISE(FAIL, 'index unavailable'); END`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.repairQuotaNotices(context.Background()); err != nil {
+	if err := s.quotaContinuation.repair(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.stateStore.GetQuota(q.AgentID)
@@ -317,7 +342,7 @@ func TestQuotaNoticeRepairRetriesFailedIndexTransaction(t *testing.T) {
 	if _, err := s.stateStore.DB().Exec(`DROP TRIGGER fail_notice_index`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.repairQuotaNotices(context.Background()); err != nil {
+	if err := s.quotaContinuation.repair(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	got, err = s.stateStore.GetQuota(q.AgentID)
@@ -327,7 +352,7 @@ func TestQuotaNoticeRepairRetriesFailedIndexTransaction(t *testing.T) {
 	if count := countPublishedNotices(); count != 0 {
 		t.Fatalf("index repair republished the notice %d times, want zero", count)
 	}
-	if err := s.repairQuotaNotices(context.Background()); err != nil {
+	if err := s.quotaContinuation.repair(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	if count := countPublishedNotices(); count != 0 {

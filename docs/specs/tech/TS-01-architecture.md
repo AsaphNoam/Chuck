@@ -1421,6 +1421,12 @@ Settlement clears a disposed session before recording the outcome and uses the
 started attempt to fence late results. Cleanup may settle an exact disposed session
 after invalidation and returns a displaced unstarted claim to the due sweep.
 
+Continuation settlement owns progress qualification, exact-attempt notice and
+success receipts, and bounded repair. Server supplies the live and stopped
+transcript writers and publishes state changes. After acknowledgement, repair
+uses only the original episode and attempt with its matching generation, turn
+and notice key. A replacement remains with its own dispatcher or turn.
+
 **R81 (planned) — Share task controls without sharing authority.** Extend TS-10.R1–R6,
 R15, R17–R20, R26–R29, R38, R54–R60 and R63–R65. REST and agent tools call one operation per
 Cancel, Retry and Re-arm. Retain stage restrictions and creator or managed-work scoping,

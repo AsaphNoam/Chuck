@@ -40,8 +40,8 @@ func (s *Server) settleQuotaTurnWithoutEvidence(agentID, generation, turnID stri
 		if err != nil {
 			return err
 		}
-		if q.State == state.QuotaClaimed && q.ProviderStarted && q.ContinuedGeneration == generation && q.ContinuedTurn == turnID {
-			return s.confirmQuotaSuccess(agentID, generation, turnID)
+		if quotaNoticeClaimMatches(q, generation, turnID) {
+			return s.quotaContinuation.confirmSuccess(q)
 		}
 		if q.State == state.QuotaContinued {
 			return nil
@@ -65,7 +65,7 @@ func (s *Server) settleQuotaTurnWithoutEvidence(agentID, generation, turnID stri
 	if err != nil {
 		return err
 	}
-	if q.State == state.QuotaClaimed && q.ProviderStarted && q.ContinuedGeneration == generation && q.ContinuedTurn == turnID {
+	if quotaNoticeClaimMatches(q, generation, turnID) {
 		return s.stateStore.HoldQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, "non_quota_failure")
 	}
 	if q.ManualGeneration == generation && q.ManualTurn == turnID &&
