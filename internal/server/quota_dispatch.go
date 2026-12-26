@@ -123,6 +123,10 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		hold(reason)
 		return
 	}
+	if s.quotaCheckSettlement.owns(q.AgentID) || q.CheckSession != "" {
+		s.deferQuotaBusy(q)
+		return
+	}
 	started, passSettled, admitted := false, false, false
 	var reservationGeneration string
 	defer func() {

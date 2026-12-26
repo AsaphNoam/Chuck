@@ -346,3 +346,53 @@ func TestDeleteAgentRacesProbeRecording(t *testing.T) {
 		}
 	}
 }
+
+func TestFinishQuotaCheckReportsReadFailure(t *testing.T) {
+	st, _ := newTestStore(t)
+	const id = "read_failure"
+	now := timeNow()
+	if err := st.WriteAgent(testAgent(id, now)); err != nil {
+		t.Fatal(err)
+	}
+	observeCheck(t, st, id, "episode", "g", "t", now)
+	q := claimCheck(t, st, id)
+	if _, err := st.DB().Exec(`UPDATE quota_intents SET owner_json='{"kind":"ordinary","unknown":true}' WHERE agent_id=?`, id); err != nil {
+		t.Fatal(err)
+	}
+	err := st.FinishQuotaCheck(id, q.EpisodeID, q.Revision, q.AttemptToken, QuotaCheckResult{Outcome: QuotaCheckReady, Cleaned: true})
+	if err == nil || errors.Is(err, ErrQuotaConflict) {
+		t.Fatalf("finish hid unreadable receipt as a stale claim: %v", err)
+	}
+}
+
+func TestRetainQuotaCheckCleanupPreservesSuccessorReceipt(t *testing.T) {
+	st, _ := newTestStore(t)
+	const id = "replacement_check"
+	now := timeNow()
+	if err := st.WriteAgent(testAgent(id, now)); err != nil {
+		t.Fatal(err)
+	}
+	observeCheck(t, st, id, "first", "g1", "t1", now)
+	first := claimCheck(t, st, id)
+	if err := st.CancelQuota(id, first.EpisodeID, first.Revision, first.AttemptToken); err != nil {
+		t.Fatal(err)
+	}
+	observeCheck(t, st, id, "second", "g2", "t2", now)
+	second := claimCheck(t, st, id)
+	for _, session := range []string{"", "successor-probe"} {
+		if session != "" {
+			if err := st.RecordQuotaCheckSession(id, second.EpisodeID, second.Revision, second.AttemptToken, session); err != nil {
+				t.Fatal(err)
+			}
+			second.Revision++
+		}
+		if err := st.RetainQuotaCheckCleanup(second, first, "late-probe"); !errors.Is(err, ErrQuotaConflict) {
+			t.Fatalf("late ownership displaced started successor with session %q: %v", session, err)
+		}
+		got, err := st.GetQuota(id)
+		if err != nil || got.EpisodeID != second.EpisodeID || got.Revision != second.Revision ||
+			got.AttemptToken != second.AttemptToken || got.CheckSession != session || !got.CheckStarted {
+			t.Fatalf("successor receipt changed: %+v, %v", got, err)
+		}
+	}
+}

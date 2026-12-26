@@ -1549,6 +1549,17 @@ scheduled one continuation. Focused shuffled server and state race checks
 passed twice, including R80-STORE-1. Moving cleanup after finish broke the
 new ready assertion as expected (TS-06.R35, INV §17).
 
+**Repair pending independent check.** The cleanup sweep owns bounded retries
+of completed outcomes. Exact attempt fencing preserves the charge and leaves
+cancellation and replacement in force. A refused prompt can retain its exact
+cleanup receipt, and a failed receipt clear after successful disposal retries
+the SQLite write. The regressions cover a second SQLite writer, continuation
+eligibility, cancellation and replacement before retry, restart cleanup and
+successor receipt protection. Focused server, state and runtime checks passed
+shuffled in plain SQLite and with `-race -tags sqlite_fts5`. Spec checks
+passed. Both findings stay open for an independent check. Full Go suites and
+build stay with the shared coordinator.
+
 ### Application services R82 capture and generation lifecycle (`b8bfb246`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 **Must fix — R82-RECOVERY-1.** In `internal/server/follow_up_generation.go`,

@@ -128,9 +128,21 @@ func (s *Server) quotaCheckStillMatches(q state.QuotaIntent) bool {
 // runQuotaCheck admits one claimed check before handing it to isolated execution.
 func (s *Server) runQuotaCheck(ctx context.Context, q state.QuotaIntent) {
 	defer func() { _, _ = s.stateMgr.Touch(q.AgentID) }()
+	if !s.quotaCheckSettlement.reserve(q.AgentID) {
+		s.deferQuotaBusy(q)
+		return
+	}
 	spec, specErr := s.quotaCheckSpec(q.AgentID)
 	if started, ok := s.admitQuotaCheck(q, spec, specErr); ok {
 		s.quotaCheckSettlement.run(ctx, started, spec)
+	} else {
+		s.quotaCheckSettlement.release(q.AgentID)
+	}
+}
+
+func (s *Server) deferQuotaBusy(q state.QuotaIntent) {
+	if err := s.stateStore.DeferQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, time.Now().UTC().Add(taskDispatchInterval), "busy"); err != nil && !errors.Is(err, state.ErrQuotaConflict) {
+		s.log.Error("defer quota behind pending check", "agent", q.AgentID, "err", err)
 	}
 }
 

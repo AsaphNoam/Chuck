@@ -2,6 +2,7 @@ package state
 
 import (
 	"database/sql"
+	"errors"
 	"time"
 	"unicode/utf8"
 )
@@ -95,6 +96,22 @@ WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt
 	return quotaCASResult(res, err)
 }
 
+// RetainQuotaCheckCleanup records only disposal ownership. The caller supplies
+// the current row for the CAS and the original started receipt for the backend.
+// A successor with an in-flight provider operation or its own cleanup reference
+// keeps that receipt intact.
+func (s *Store) RetainQuotaCheckCleanup(current, started QuotaIntent, session string) error {
+	if current.AgentID != started.AgentID || session == "" || len(session) > 256 || !utf8.ValidString(session) {
+		return ErrQuotaConflict
+	}
+	res, err := s.db.Exec(`UPDATE quota_intents SET revision=revision+1, check_session=?, check_backend=?, updated_at=?
+WHERE agent_id=? AND episode_id=? AND revision=? AND check_session=''
+AND (state<>'claimed' OR (provider_started=0 AND (check_started=0 OR (episode_id=? AND attempt_token=?))))`,
+		session, started.CheckBackend, formatTime(timeNow()), current.AgentID, current.EpisodeID, current.Revision,
+		started.EpisodeID, started.AttemptToken)
+	return quotaCASResult(res, err)
+}
+
 // ResolveQuotaCheckCleanup drops an exact cleanup reference after its session
 // was disposed, independent of whatever the intent has become since.
 func (s *Store) ResolveQuotaCheckCleanup(agentID, session string) error {
@@ -126,8 +143,11 @@ func (s *Store) FinishQuotaCheck(agentID, episode string, revision int64, token 
 	defer tx.Rollback()
 	q, err := scanQuota(tx.QueryRow(quotaSelect+` WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt_token=? AND check_started=1`,
 		agentID, episode, revision, token))
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrQuotaConflict
+	}
+	if err != nil {
+		return err
 	}
 	state, action, reason := QuotaNeedsAttention, QuotaActionCheck, ""
 	var resetAt, due *time.Time

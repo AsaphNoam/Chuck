@@ -626,10 +626,17 @@ supply a verified reset time, so due-time dispatch has no provider-driven schedu
   the charge. If the checked continuation immediately returns quota with no new reliable reset, hold
   `check_ready_but_quota` rather than run repeated probes and failed wakes. Actual continuation progress
   still uses R44's receipt/notice path with FS-01.R50's honest wording for new notices.
+  A failed settlement read or write leaves the completed outcome with a bounded in-process
+  owner. The cleanup sweep retries settlement against the exact started attempt and current
+  revision without rerunning the check or spending another allowance. Cancellation or replacement
+  revokes that outcome. A restart uses R47's interrupted-check recovery.
 - **R47 (implemented 2026-10-17) — Recover checks without confusing them with work delivery.** Keep a check's
   process/session/cwd cleanup under one owner, bounded by TS-04.R97. Persist its session reference
-  before prompting, and retain at most one pending cleanup reference per conversation. A failed
-  cleanup holds further checks/continuation and exposes `check_cleanup_failed`; cleanup only
+  before prompting, and retain at most one pending cleanup reference per conversation. Prompt
+  refusal after session creation still retains the known ID for disposal. A late cleanup receipt
+  preserves cancellation and any successor's started operation or existing receipt. If a disposal
+  succeeded but its receipt could not be cleared, the in-process sweep retries the receipt write.
+  A failed cleanup holds further checks/continuation and exposes `check_cleanup_failed`; cleanup only
   closes/deletes that recorded probe, never loads it or scans unrelated native histories. On
   restart, an unstarted claim is readmittable under R43; a started check consumes its recorded
   allowance, cannot supply a recovered positive authorization, and becomes `check_interrupted`

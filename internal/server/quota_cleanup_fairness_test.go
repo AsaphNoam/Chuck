@@ -18,7 +18,7 @@ import (
 func TestQuotaCleanupAdvancesPastBlockedBatch(t *testing.T) {
 	s := testServer(t, true)
 	s.registry.Chat().SetCommand(buildFakeACP(t))
-	s.quotaCheckSettlement.cleanupTried = make(map[string]time.Time)
+	s.quotaCheckSettlement.cleanupTried = make(map[string]quotaCleanupAttempt)
 	s.quotaCheckSettlement.cleanupSpecs = make(map[string]runtime.QuotaCheckSpec)
 	s.quotaCheckSettlement.running = make(map[string]bool)
 	var last string
@@ -54,7 +54,7 @@ func TestQuotaCleanupAdvancesPastBlockedBatch(t *testing.T) {
 		case i < 3:
 			s.quotaCheckSettlement.running[id] = true
 		case i < 6:
-			s.quotaCheckSettlement.cleanupTried[id+"\x00"+id] = time.Now()
+			s.quotaCheckSettlement.cleanupTried[id+"\x00"+id] = quotaCleanupAttempt{at: time.Now()}
 		case i < state.MaxQuotaDueBatch:
 			// A provider failing initialization cannot resolve its recorded
 			// reference; the later healthy selection still must run.
