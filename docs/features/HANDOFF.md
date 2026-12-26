@@ -171,7 +171,11 @@ Follow the selected skill. Archives are not live queues.
   FTS5 and the race detector. Coverage includes the R188 reply examples, fallback,
   promotion, and file disposition on pre-admission refusal, provider refusal and uncertainty.
   Spec and diff checks passed. Full Go suites and build remain with the coordinator
-  on the combined pin. Send now is the next R83 checkpoint after typed Steer review.
+  on the combined pin. Independent review of `8cc9e9e4` found no defects. Focused
+  Steer and R188 tests passed in plain SQLite and with FTS5 under the race detector.
+  Disposable HTTP probes verified distinct legacy IDs, cleanup before admission,
+  and one retained file and one provider call across uncertainty, retry and conflict.
+  Send now is the next R83 checkpoint.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -401,11 +405,6 @@ chooses a look.
   review the checkpoint titled `Extract due quota admission` for TS-01.R63/R76/R80 and
   TS-10.R40/R43. Check cursor progress past contended rows, missing-owner holds,
   policy lock ordering, and the distinct scheduled and deferred dispatch paths.
-
-- [Application services R83 typed Steer](../ready-changes/application-services-and-server-composition.md) —
-  review the checkpoint titled `Extract typed Steer submission` for TS-01.R83,
-  TS-03.R74/R99 and TS-08.R188. Check legacy IDs, replay and conflict, the order of receipt
-  creation and marker retention, and final file ownership across refusal and uncertainty.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
