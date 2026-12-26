@@ -52,7 +52,7 @@ func (s *Server) resolveDueTimeArms() {
 	for _, task := range changed {
 		s.publishTaskUpdate(task)
 		if task.State == state.TaskDependencyFailed {
-			s.propagateTaskFailure(task)
+			s.taskProgress.propagateTaskFailure(task)
 		}
 	}
 }

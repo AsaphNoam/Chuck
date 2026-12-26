@@ -202,7 +202,7 @@ func (s *Server) PublishPipelineUpdate(update pipeline.PipelineUpdate) {
 	// released now. Evaluation reads that registration rather than this
 	// notification, so a dropped or repeated publish changes nothing (TS-10.R3).
 	if update.State == "completed" || update.State == "stopped" {
-		s.evaluateSourceResult(state.SourcePipelineRun, update.RunID)
+		s.taskProgress.evaluateSourceResult(state.SourcePipelineRun, update.RunID)
 	}
 }
 

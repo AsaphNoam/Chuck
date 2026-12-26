@@ -215,12 +215,22 @@ Follow the selected skill. Archives are not live queues.
   SQLite and shuffled FTS5 race checks passed across server, messaging and
   state, and `make check-specs` passed. Removing the archived-assignee check
   or Re-arm publication failed the corresponding regression. The operator
-  owns the combined Go suites and build. Dispatch and its recovery, failure,
-  waiter and cleanup cycle are the next R81 checkpoint.
+  owns the combined Go suites and build.
   Independent review closed Retry and Re-arm on `ef14dce2` without findings.
   Focused plain SQLite and shuffled FTS5 race tests passed across server,
   messaging and state. Omitting Retry publication in a disposable Go overlay
   failed the agent task update assertion.
+  The R81 dispatch progression checkpoint gives one private operation the
+  unsuccessful-start publications, result evaluation, recursive failure propagation,
+  waiter notification and parked-source cursor. Live start, restart recovery and
+  yield cleanup use it. Focused plain SQLite and shuffled FTS5 race checks passed,
+  including dispatch order, assignment binding, restart, and owned and borrowed
+  cleanup. A SQLite test without Server verifies that a missed park notification
+  reaches a transitive dependent and wakes its yielded watcher once. Removing
+  recursive propagation in a disposable overlay failed that test. Spec checks passed.
+  The next R81 checkpoint can group ready admission,
+  startup retry state and guarded runtime cleanup around this operation.
+  The coordinator owns the combined Go suites and build.
   The initial R82 checkpoint moves guarded formulation publication and cleanup settlement
   into a private operation. The pre-extraction SQLite characterization passed for a current
   attempt, an active lifecycle claim, a replaced origin, cancellation, deadline and resolution.
@@ -459,7 +469,11 @@ chooses a look.
 
 ## Review queue
 
-No units awaiting review.
+- **R81 dispatch progression** — Review “Isolate task dispatch progression”
+  against TS-01.R75/R76/R81, TS-10.R3/R15/R19/R27/R35/R49 and INV §§5/15–18/23.
+  Check that start settlement keeps its attempt and publication rules, lost
+  notifications recover transitively, and waiters become eligible only after
+  yield cleanup.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native

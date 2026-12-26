@@ -954,7 +954,7 @@ func TestADependentStartsWhenItsPrerequisiteRecordsItsResult(t *testing.T) {
 		state.TaskResult{Outcome: state.OutcomeSuccess, Summary: "done"}); err != nil {
 		t.Fatalf("RecordAgentTaskResult: %v", err)
 	}
-	srv.evaluateTaskResult(first.TaskID)
+	srv.taskProgress.evaluateTaskResult(first.TaskID)
 
 	ready, err := srv.stateStore.ReadTask(second.TaskID)
 	if err != nil {
@@ -996,7 +996,7 @@ func TestAnUnsatisfyingResultParksTheDependent(t *testing.T) {
 		state.TaskResult{Outcome: state.OutcomeFailure, Summary: "could not"}); err != nil {
 		t.Fatalf("RecordAgentTaskResult: %v", err)
 	}
-	srv.evaluateTaskResult(first.TaskID)
+	srv.taskProgress.evaluateTaskResult(first.TaskID)
 
 	parked, err := srv.stateStore.ReadTask(second.TaskID)
 	if err != nil {

@@ -80,7 +80,7 @@ func TestActionableChangesWakeWaitingAssignment(t *testing.T) {
 				if err != nil || !ok {
 					t.Fatalf("park child: %v %v", ok, err)
 				}
-				srv.propagateTaskFailure(parked)
+				srv.taskProgress.propagateTaskFailure(parked)
 			}
 			ready, err := srv.stateStore.ReadTask(owner.TaskID)
 			if err != nil || ready.State != state.TaskReady || !ready.ResumeNeeded || !ready.ContinuationPending || ready.AssignedAgentID != "a_owner" || ready.WaitVersion != 1 {

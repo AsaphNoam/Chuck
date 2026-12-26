@@ -43,8 +43,8 @@ func (s *Server) runTaskDispatcher(ctx context.Context) {
 				s.pipelineMgr.ReconcilePending(ctx)
 				s.recoverMissedStageStalls()
 			}
-			s.reconcileTaskWaits()
-			s.reconcileParkedTaskSources()
+			s.taskProgress.reconcileTaskWaits()
+			s.taskProgress.reconcileParkedTaskSources()
 			s.resolveDueTimeArms()
 			s.processDueSchedules()
 			s.recoverStartingTasks(ctx)
@@ -354,7 +354,7 @@ func (s *Server) startLaunchedTask(ctx context.Context, task state.Task) {
 	// Launch mints the same agent-keyed registration as resume, so the claim
 	// covers the launch and its first assignment prompt (TS-01.R16, INV §4/§5).
 	if !s.claimLifecycle(task.AssignedAgentID) {
-		s.deferTaskStart(task, "lifecycle busy")
+		s.taskProgress.deferTaskStart(task, "lifecycle busy")
 		return
 	}
 	defer s.releaseLifecycle(task.AssignedAgentID)
@@ -363,14 +363,14 @@ func (s *Server) startLaunchedTask(ctx context.Context, task state.Task) {
 	// bounded start attempts surface a persistent failure (TS-09.R58).
 	instructions, err := s.pipelineOrchestratorInstructions(task)
 	if err != nil {
-		s.failTaskStart(task, "launch failed: "+err.Error())
+		s.taskProgress.failTaskStart(task, "launch failed: "+err.Error())
 		return
 	}
 	// Pipeline lineage, not the request, selects the run's checkout
 	// (TS-09.R62); a lineage read failure never falls back to the project.
 	workspaceID, err := s.stateStore.PipelineWorkspaceIDForTask(task.TaskID)
 	if err != nil {
-		s.failTaskStart(task, "launch failed: "+err.Error())
+		s.taskProgress.failTaskStart(task, "launch failed: "+err.Error())
 		return
 	}
 	_, ae := s.launchAgent(ctx, launchRequest{
@@ -379,10 +379,10 @@ func (s *Server) startLaunchedTask(ctx context.Context, task state.Task) {
 	}, launchOptions{AgentID: task.AssignedAgentID, Generation: task.AssignedGeneration, OrchestratorInstructions: instructions, WorkspaceID: workspaceID})
 	if ae != nil {
 		if ctx.Err() != nil {
-			s.deferTaskStart(task, "server shutting down")
+			s.taskProgress.deferTaskStart(task, "server shutting down")
 			return
 		}
-		s.failTaskStart(task, "launch failed: "+ae.Message)
+		s.taskProgress.failTaskStart(task, "launch failed: "+ae.Message)
 		return
 	}
 	// The task's instruction is the assignment input FS-00.R14–R15 permits, sent
@@ -397,7 +397,7 @@ func (s *Server) startLaunchedTask(ctx context.Context, task state.Task) {
 			// runtime. Keep it until recovery can stop the runtime (INV §4/§15).
 			return
 		}
-		s.failTaskStart(task, "assignment was not delivered: "+err.Error())
+		s.taskProgress.failTaskStart(task, "assignment was not delivered: "+err.Error())
 		return
 	}
 }
@@ -410,36 +410,36 @@ func (s *Server) startLaunchedTask(ctx context.Context, task state.Task) {
 func (s *Server) startExistingAgentTask(ctx context.Context, task state.Task) {
 	agent, err := s.stateStore.ReadAgent(task.AssignedAgentID)
 	if errors.Is(err, state.ErrNotFound) {
-		s.parkTaskStart(task, "the target agent no longer exists")
+		s.taskProgress.parkTaskStart(task, "the target agent no longer exists")
 		return
 	}
 	if err != nil {
-		s.deferTaskStart(task, "read target agent")
+		s.taskProgress.deferTaskStart(task, "read target agent")
 		return
 	}
 	// FS-07's messaging boundary: a terminal agent has no model turn to give, so
 	// this can never become startable and retrying it is not a repair (FS-16.R2).
 	if agent.Interface != "chat" {
-		s.parkTaskStart(task, "the target agent runs a terminal interface and cannot execute work")
+		s.taskProgress.parkTaskStart(task, "the target agent runs a terminal interface and cannot execute work")
 		return
 	}
 	if agent.Archived {
-		s.parkTaskStart(task, "the target agent is archived")
+		s.taskProgress.parkTaskStart(task, "the target agent is archived")
 		return
 	}
 	// The creation-time workspace rule is checked again here, so a target that
 	// moved checkouts after the task was written is still refused (FS-14.R95).
 	if err := s.stateStore.CheckPipelineTaskTarget(task.TaskID, agent.AgentID); errors.Is(err, state.ErrTaskTargetWorkspace) {
-		s.parkTaskStart(task, targetWorkspaceMismatch)
+		s.taskProgress.parkTaskStart(task, targetWorkspaceMismatch)
 		return
 	} else if err != nil {
-		s.deferTaskStart(task, "read target workspace")
+		s.taskProgress.deferTaskStart(task, "read target workspace")
 		return
 	}
 	activation, err := s.stateStore.EnsurePendingDependencyActivation(task.AssignedAgentID, task.TaskID)
 	if err != nil {
 		s.log.Debug("ensure dependency activation failed", "task", task.TaskID, "err", err)
-		s.deferTaskStart(task, "ensure activation")
+		s.taskProgress.deferTaskStart(task, "ensure activation")
 		return
 	}
 	token, claimed, err := s.stateStore.ClaimActivation(state.ActivationKindDependency, activation.ActivationID)
@@ -447,7 +447,7 @@ func (s *Server) startExistingAgentTask(ctx context.Context, task state.Task) {
 		s.log.Debug("claim dependency activation failed", "task", task.TaskID, "err", err)
 	}
 	if err != nil || !claimed {
-		s.deferTaskStart(task, "claim activation")
+		s.taskProgress.deferTaskStart(task, "claim activation")
 		return
 	}
 
@@ -474,7 +474,7 @@ func (s *Server) startExistingAgentTask(ctx context.Context, task state.Task) {
 		}
 		if agy, strict := s.registry.Chat().AntigravityTaskReportMode(task.AssignedAgentID, generation); agy && !strict {
 			s.releaseDependencyActivation(activation, token)
-			s.parkTaskStart(task, "Antigravity coordinated work requires a qualified report registration")
+			s.taskProgress.parkTaskStart(task, "Antigravity coordinated work requires a qualified report registration")
 			return
 		}
 		if generation != task.AssignedGeneration {
@@ -499,7 +499,7 @@ func (s *Server) startExistingAgentTask(ctx context.Context, task state.Task) {
 	}
 	if !ok {
 		s.releaseDependencyActivation(activation, token)
-		s.parkTaskStart(task, "the target agent cannot be woken for work")
+		s.taskProgress.parkTaskStart(task, "the target agent cannot be woken for work")
 		return
 	}
 	// The woken generation and its turn are bound by the turn's own confirmation,
@@ -517,11 +517,11 @@ func (s *Server) startExistingAgentTask(ctx context.Context, task state.Task) {
 func (s *Server) settleActivationStart(task state.Task, activation state.Activation, token string, attempted, started bool) {
 	if !attempted {
 		s.releaseDependencyActivation(activation, token)
-		s.deferTaskStart(task, "the activation turn did not start")
+		s.taskProgress.deferTaskStart(task, "the activation turn did not start")
 		return
 	}
 	if !started {
-		s.failTaskStart(task, "the assignment turn did not complete")
+		s.taskProgress.failTaskStart(task, "the assignment turn did not complete")
 	}
 	if err := s.stateStore.RetireActivation(state.ActivationKindDependency, activation.ActivationID, token); err != nil {
 		s.log.Debug("retire dependency activation failed", "activation", activation.ActivationID, "err", err)
@@ -566,41 +566,6 @@ func (s *Server) publishTaskPipelineOwner(taskID string) {
 		return
 	}
 	s.publishPipelineRun(run)
-}
-
-// parkTaskStart stops a task whose target can never become startable, spending no
-// attempt, because retrying it is not a repair (FS-16.R8, R19).
-func (s *Server) parkTaskStart(task state.Task, reason string) {
-	if parked, ok, err := s.stateStore.ParkTaskStart(task.TaskID, task.StartAttemptID, reason); err != nil {
-		s.log.Debug("park task start failed", "task", task.TaskID, "err", err)
-	} else if ok {
-		s.publishTaskUpdate(parked)
-		s.recoverParkedStageTask(parked)
-		s.propagateTaskFailure(parked)
-	}
-}
-
-// deferTaskStart gives an admitted reservation back without spending an attempt:
-// contention is not a failed start (FS-16.R25).
-func (s *Server) deferTaskStart(task state.Task, why string) {
-	if deferred, ok, err := s.stateStore.AbandonTaskStart(task.TaskID, task.StartAttemptID); err != nil {
-		s.log.Debug("abandon task start failed", "task", task.TaskID, "why", why, "err", err)
-	} else if ok {
-		s.publishTaskUpdate(deferred)
-	}
-}
-
-// failTaskStart spends one of the bounded attempts and parks the task on the
-// last one, so a start that keeps failing surfaces instead of retrying forever
-// (FS-16.R8, R25, INV §8).
-func (s *Server) failTaskStart(task state.Task, reason string) {
-	if failed, ok, err := s.stateStore.FailTaskStart(task.TaskID, task.StartAttemptID, reason); err != nil {
-		s.log.Debug("fail task start failed", "task", task.TaskID, "err", err)
-	} else if ok {
-		s.publishTaskUpdate(failed)
-		s.recoverParkedStageTask(failed)
-		s.propagateTaskFailure(failed)
-	}
 }
 
 // A zero budget defers charged work until the settings can be read again.
@@ -747,10 +712,7 @@ func (s *Server) finishTaskCleanupAt(ctx context.Context, task state.Task, endin
 			s.recordTaskCleanupFailureClassified(task, phase, err, isUnsafeTaskCleanupError(err))
 			return
 		}
-		s.publishTaskUpdate(settled)
-		if settled.State == state.TaskReady {
-			go s.dispatchCommittedTasks()
-		}
+		s.taskProgress.publishAndDispatchReady(settled)
 		s.reconcilePipelineForTask(task)
 		return
 	}
@@ -826,89 +788,6 @@ func isUnsafeTaskCleanupError(err error) bool {
 	return strings.Contains(text, "permission denied") || strings.Contains(text, "uncorroborated")
 }
 
-// evaluateTaskResult releases the arms waiting on a task that just recorded its
-// outcome. Evaluation reads the durable registration rather than an outcome
-// handed to it, so a dropped or repeated notification changes nothing
-// (TS-10.R3).
-func (s *Server) evaluateTaskResult(taskID string) {
-	s.evaluateSourceResult(state.SourceTask, taskID)
-	s.notifyTaskWaiters(taskID)
-}
-
-// notifyTaskWaiters is the fast path for every actionable watched change — a
-// result, an interruption, a park or a deletion (FS-16.R33, TS-10.R27). It is
-// only a hint: reconcileTaskWaits rediscovers anything it drops (TS-10.R49).
-func (s *Server) notifyTaskWaiters(taskID string) {
-	changed, err := s.stateStore.NotifyTaskWaiters(taskID)
-	if err != nil {
-		s.log.Debug("notify task waiters failed", "task", taskID, "err", err)
-		return
-	}
-	s.publishWokenWaiters(changed)
-}
-
-// reconcileTaskWaits wakes a bounded batch of waiters whose saved watches
-// already name actionable work, so a crash or a lost hint never strands one.
-func (s *Server) reconcileTaskWaits() {
-	changed, err := s.stateStore.ReconcileTaskWaits(taskDispatchBatch)
-	if err != nil {
-		s.log.Debug("reconcile task waits failed", "err", err)
-		return
-	}
-	s.publishWokenWaiters(changed)
-}
-
-func (s *Server) publishWokenWaiters(changed []state.Task) {
-	for _, task := range changed {
-		s.publishTaskUpdate(task)
-		if task.State == state.TaskReady {
-			go s.dispatchCommittedTasks()
-		}
-	}
-}
-
-func (s *Server) evaluateSourceResult(sourceKind, sourceID string) {
-	if changed, err := s.stateStore.EvaluateSource(sourceKind, sourceID); err != nil {
-		s.log.Debug("evaluate work result failed", "source_kind", sourceKind, "source_id", sourceID, "err", err)
-	} else {
-		for _, task := range changed {
-			s.publishTaskUpdate(task)
-			s.propagateTaskFailure(task)
-		}
-	}
-}
-
-func (s *Server) reconcileParkedTaskSources() {
-	ids, err := s.stateStore.ParkedTaskSourcesAfter(s.parkedTaskAfter, taskDispatchBatch)
-	if err != nil {
-		s.log.Warn("list parked prerequisites", "err", err)
-		return
-	}
-	for _, id := range ids {
-		s.parkedTaskAfter = id
-		s.evaluateSourceResult(state.SourceTask, id)
-	}
-	if len(ids) < taskDispatchBatch {
-		s.parkedTaskAfter = ""
-	}
-}
-
-func (s *Server) propagateTaskFailure(task state.Task) {
-	if task.State != state.TaskDependencyFailed {
-		return
-	}
-	changed, err := s.stateStore.MarkSourceUnsatisfiable(state.SourceTask, task.TaskID)
-	if err != nil {
-		s.log.Debug("propagate task failure", "task", task.TaskID, "err", err)
-		return
-	}
-	for _, dependent := range changed {
-		s.publishTaskUpdate(dependent)
-		s.propagateTaskFailure(dependent)
-	}
-	s.notifyTaskWaiters(task.TaskID)
-}
-
 // recoverTasks is the one bounded startup sweep over dependent work. It never
 // asks whether a pre-crash runtime survived, because the registry starts empty
 // and stale reconciliation deliberately never re-adopts a live process, so that
@@ -978,12 +857,12 @@ func (s *Server) recoverTasks(ctx context.Context) error {
 			if arm.Kind != state.ArmWorkResult || arm.State != state.ArmUnsatisfied {
 				continue
 			}
-			s.evaluateSourceResult(arm.SourceKind, arm.SourceID)
+			s.taskProgress.evaluateSourceResult(arm.SourceKind, arm.SourceID)
 		}
 	}
 	// A watched change committed just before the crash lost its notification.
 	// The first batch is rediscovered here; the dispatcher tick continues it.
-	s.reconcileTaskWaits()
+	s.taskProgress.reconcileTaskWaits()
 	return nil
 }
 
@@ -1013,9 +892,7 @@ func (s *Server) recoverStartAttempt(ctx context.Context, task state.Task) bool 
 		s.log.Warn("recover start attempt failed", "task", task.TaskID, "err", err)
 		return true
 	} else if ok {
-		s.publishTaskUpdate(failed)
-		s.recoverParkedStageTask(failed)
-		s.propagateTaskFailure(failed)
+		s.taskProgress.publishUnsuccessfulStart(failed)
 	}
 	return false
 }
@@ -1055,7 +932,7 @@ func (s *Server) interruptTask(task state.Task, reason string) {
 		s.log.Warn("interrupt task failed", "task", task.TaskID, "err", err)
 	} else if ok {
 		s.publishTaskUpdate(interrupted)
-		s.notifyTaskWaiters(interrupted.TaskID)
+		s.taskProgress.notifyTaskWaiters(interrupted.TaskID)
 		s.recoverStageTask(interrupted.TaskID, "restart_interrupted", false)
 	}
 }
@@ -1085,7 +962,7 @@ func (s *Server) interruptTaskOnExit(agentID, generation, cause string) {
 		s.log.Warn("interrupt task on agent exit", "agent_id", agentID, "err", err)
 	} else if ok {
 		s.publishTaskUpdate(task)
-		s.notifyTaskWaiters(task.TaskID)
+		s.taskProgress.notifyTaskWaiters(task.TaskID)
 		if s.pipelineMgr != nil && cause == "requested_stop" {
 			// A person stopped this owner: recovery never restarts stopped work.
 			s.pauseInterruptedOwner(task.TaskID, "interrupted")

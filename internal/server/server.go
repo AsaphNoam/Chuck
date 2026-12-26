@@ -106,7 +106,7 @@ type Server struct {
 	ownerStallNudgeOff bool
 	// pipelineRecoveryAfter is the dispatcher's rotating visit cursor.
 	pipelineRecoveryAfter string
-	parkedTaskAfter       string // task dispatcher cursor
+	taskProgress          taskProgression
 	roomPhaseAfter        string // room dispatcher cursor
 	quotaDue              quotaDueDispatch
 	quotaControlMu        sync.Mutex
@@ -488,10 +488,17 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 	// gets no runtime, bus, or lifecycle handle, so no context operation can
 	// start a model turn (TS-01.R22, FS-15.R10).
 	msg.SetContextService(contextref.New(stateStore, cfgStore.Home()))
+	s.taskProgress = taskProgression{
+		store:              stateStore,
+		log:                log,
+		publish:            s.publishTaskUpdate,
+		recoverParkedStage: s.recoverParkedStageTask,
+		dispatchCommitted:  s.dispatchCommittedTasks,
+	}
 	// An accepted task result releases the arms waiting on it. The registration is
 	// already committed when this fires, so a dropped notification only delays the
 	// dependent's start until the next dispatch sweep (TS-10.R2, R3).
-	msg.SetTaskResultSink(s.evaluateTaskResult)
+	msg.SetTaskResultSink(s.taskProgress.evaluateTaskResult)
 	// The task tools own identity, resolution, and shape; validating a target and
 	// committing the record stay here, with the plane that owns them (TS-10.R13).
 	msg.SetTaskControl(s)

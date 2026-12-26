@@ -567,7 +567,7 @@ func (s *Server) handleRecordTaskResult(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	s.finishInterruptedRelease(r.Context(), task)
-	s.evaluateTaskResult(task.TaskID)
+	s.taskProgress.evaluateTaskResult(task.TaskID)
 	s.publishTaskUpdate(task)
 	detail, err := s.taskDetail(s.rereadTask(task))
 	if err != nil {
@@ -644,9 +644,9 @@ func (s *Server) handleDeleteTask(w http.ResponseWriter, r *http.Request) {
 	s.eventBus.Publish("task_update", nil, map[string]any{"task_id": r.PathValue("id"), "deleted": true})
 	for _, dependent := range parked {
 		s.publishTaskUpdate(dependent)
-		s.propagateTaskFailure(dependent)
+		s.taskProgress.propagateTaskFailure(dependent)
 	}
-	s.notifyTaskWaiters(r.PathValue("id"))
+	s.taskProgress.notifyTaskWaiters(r.PathValue("id"))
 	w.WriteHeader(http.StatusNoContent)
 }
 

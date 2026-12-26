@@ -355,7 +355,7 @@ func TestRetryAndRearmRepairDifferentThings(t *testing.T) {
 			state.TaskResult{Outcome: prereq.outcome, Summary: "done"}); err != nil {
 			t.Fatalf("RecordAgentTaskResult: %v", err)
 		}
-		srv.evaluateTaskResult(prereq.task.TaskID)
+		srv.taskProgress.evaluateTaskResult(prereq.task.TaskID)
 		srv.dispatchTurnEnd(running.AssignedAgentID, running.AssignedGeneration, "")
 	}
 	parked, err := srv.stateStore.ReadTask(dependent.TaskID)
