@@ -22,52 +22,21 @@ func heldChangedError() *runtime.APIError {
 	return apiError(runtime.CodeHeldChanged, "This queued message changed or is no longer pending. Refresh the queue and try again.")
 }
 
-// handleSendNow admits the displayed head as an ordinary turn. A replay by its
-// request ID projects the head receipt's current state.
 func (s *Server) handleSendNow(w http.ResponseWriter, r *http.Request, id, requestID, heldID string, revision int64) {
-	if head, admittedID, admittedRevision, err := s.stateStore.ChatQueueAdmission(id, requestID); err == nil {
-		if admittedID != heldID || admittedRevision != revision {
-			writeAPIError(w, apiError(runtime.CodeConflict, errRequestContentConflict.Error()))
-			return
-		}
-		s.writeAttachmentReplay(w, head)
-		return
-	} else if !errors.Is(err, state.ErrNotFound) {
-		writeAPIError(w, apiError(runtime.CodeInternal, "cannot read message receipt"))
-		return
+	op := sendNowSubmission{
+		store:                  s.stateStore,
+		admitHead:              s.registry.SendNow,
+		publishRecoveryChanged: s.publishInputRecoveryChanged,
 	}
-	if _, err := s.stateStore.AttachmentReceipt(id, requestID); err == nil {
-		writeAPIError(w, apiError(runtime.CodeConflict, errRequestContentConflict.Error()))
-		return
+	result, ae := op.submit(r.Context(), id, requestID, heldID, revision)
+	switch {
+	case ae != nil:
+		writeAPIError(w, ae)
+	case result.replay:
+		s.writeAttachmentReplay(w, result.receipt)
+	default:
+		s.writeAttachmentAcceptance(w, result.receipt)
 	}
-	err := s.registry.SendNow(r.Context(), id, requestID, heldID, revision)
-	if errors.Is(err, runtime.ErrNoHandle) {
-		// Send now addresses the live generation's head. Stop and exit release
-		// that queue, so a stopped agent has no head to admit, and waking it
-		// would undo Stop. A request that won before teardown still replays
-		// its exact receipt (FS-03.R132/R134, TS-03.R99).
-		if head, admittedID, admittedRevision, rerr := s.stateStore.ChatQueueAdmission(id, requestID); rerr == nil && admittedID == heldID && admittedRevision == revision {
-			s.writeAttachmentReplay(w, head)
-			return
-		}
-		err = runtime.ErrHeldChanged
-	}
-	if err != nil {
-		switch {
-		case errors.Is(err, runtime.ErrHeldChanged), errors.Is(err, runtime.ErrNothingHeld):
-			writeAPIError(w, heldChangedError())
-		default:
-			writeAPIError(w, sessionOpError(err))
-		}
-		return
-	}
-	s.publishInputRecoveryChanged(id, requestID)
-	head, _, _, err := s.stateStore.ChatQueueAdmission(id, requestID)
-	if err != nil {
-		writeAPIError(w, apiError(runtime.CodeInternal, "message admitted; receipt temporarily unavailable"))
-		return
-	}
-	s.writeAttachmentAcceptance(w, head)
 }
 
 // chatQueueBody projects the ordered queue for GET (TS-03.R99).

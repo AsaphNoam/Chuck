@@ -176,7 +176,12 @@ Follow the selected skill. Archives are not live queues.
   Steer and R188 tests passed in plain SQLite and with FTS5 under the race detector.
   Disposable HTTP probes verified distinct legacy IDs, cleanup before admission,
   and one retained file and one provider call across uncertainty, retry and conflict.
-  Send now is the next R83 checkpoint.
+  The Send now checkpoint moves admission replay, selector conflicts and the Stop race
+  recheck into a private operation. It returns the original receipt or a typed refusal
+  for HTTP projection. On `8d790a5a` plus this checkpoint, focused plain SQLite and FTS5 race
+  checks passed for the R188 replies, quota reservation and replay, Stop, and queue recovery.
+  Removing the Stop recheck failed the process-free test for an admission that wins before
+  Stop. The combined-pin Go suites and build remain with the coordinator.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -401,6 +406,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- [Application services R83 Send now](../ready-changes/application-services-and-server-composition.md) —
+  review the checkpoint titled `Extract Send now submission` for TS-01.R83,
+  TS-02.R73, TS-03.R74/R99 and TS-08.R188. Check exact replay and selector conflicts,
+  the receipt recheck when Stop races admission, publication order, and wire projection.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native

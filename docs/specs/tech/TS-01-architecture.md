@@ -1474,6 +1474,13 @@ retention after receipt creation and before runtime admission, then uses the sam
 receipt settlement as promotion. The operation returns file ownership even when
 settlement returns an error. HTTP retains upload slots, cleanup, and reply projection.
 
+The Send now checkpoint uses a private operation to resolve exact admission replay
+and request conflicts before runtime admission. If the live generation disappears,
+the operation checks again for the matching admission before reporting a stale head.
+It publishes recovery changes on successful runtime admission and returns the current
+original receipt or a typed refusal. HTTP projects the reply. Send now creates no
+attachment assets and does not wake a stopped agent.
+
 **R84 (planned) — Retain run coordination and workspace ownership.** Keep the existing
 `internal/pipeline` manager responsible for reconciliation, stage decisions and output acceptance.
 Keep stage work, tasks, optional room, frozen input references and run pointer in one state
