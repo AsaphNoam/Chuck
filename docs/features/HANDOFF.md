@@ -214,8 +214,13 @@ Follow the selected skill. Archives are not live queues.
   inventory covers the quota pass internally and its position before mail recovery.
   Focused shuffled plain SQLite and FTS5 race checks passed twice. Reversing
   the quota phases in a temporary overlay repaired a notice even though claim
-  recovery failed, and the startup test caught it. Spec checks passed. Terminal
-  evidence settlement is the next R80 checkpoint.
+  recovery failed, and the startup test caught it. Spec checks passed.
+  Startup review of `25ba2c2b` closed clean. Focused shuffled SQLite and FTS5
+  race checks passed twice on that isolated commit. Disposable probes confirmed
+  a notice read failure blocked readiness and the ninth notice waited for the
+  next pass. The inventory caught reversed quota phases and mail before quota.
+  The operator owns the combined suites and build. Terminal evidence settlement
+  is the next R80 checkpoint.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -625,11 +630,6 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
-
-- **Application services R80 quota startup** (`Move quota startup recovery into continuation settlement`) —
-  review TS-01.R76/R80, TS-10.R44/R47 and INV §§9/17/18. Check the startup
-  order, fatal error propagation and bounded notice repair. The operator owns
-  the combined Go suites and build.
 
 R81 guarded runtime cleanup moved to Review findings for `/fix`.
 
