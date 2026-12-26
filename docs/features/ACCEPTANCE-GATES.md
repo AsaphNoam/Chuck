@@ -287,7 +287,8 @@ Keep each route unavailable until its own receipt qualifies it.
   still open suggestions. For SKILL-PICK-IME-1 on Android Chrome, type `/work` in an empty draft,
   tap **Work**, type `after`, and press Space. Verify the keyboard stays open, the blue `work`
   stays intact, and ordinary keyboard correction still works in the following text. The operator
-  waived this physical Android check for v0.30.0 on 2026-12-22 and for v0.31.0 on 2026-12-24.
+  waived this physical Android check for v0.30.0 on 2026-12-22, for v0.31.0 on 2026-12-24 and
+  for v0.32.0 on 2026-12-26. It is resolved by waiver for v0.32.0 and has not been run.
   Physical evidence remains owed. Also accept
   a real Codex `$` skill and a Claude command against live
   adapters. Rendered Chromium evidence with a stubbed API: `ui/scripts/skill-names-render.mjs`,
@@ -500,7 +501,8 @@ Keep each route unavailable until its own receipt qualifies it.
 <a id="ubuntu-lts-releases"></a>
 
 - **Ubuntu LTS releases (FS-10.A17–A19, TS-06.R41/R44).** On 2026-12-24 the operator
-  waived the desktop, SSH and signed-in provider rows for publishing v0.31.0 only. Those rows
+  waived the desktop, SSH and signed-in provider rows for publishing v0.31.0 only. On 2026-12-26
+  the operator resolved the same rows by waiver for v0.32.0 only, on x64 and ARM64. Those rows
   remain owed and unverified. The Mac row passed.
   ARM64 packaged install, adapter and provider start-up, full-text search, a headless dashboard and the fake-provider journey passed on disposable 24.04 and 26.04
   machines on 2026-12-24.

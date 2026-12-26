@@ -26,9 +26,9 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
-- **v0.32.0 is prepared, not tagged or pushed (2026-12-26).** Local checks and architecture
-  coverage passed. The operator approved pushing main and the tag, but must first decide the
-  expired Android and Ubuntu waivers. The gate refuses only SKILL-PICK-IME-1.
+- **v0.32.0 is prepared and approved for publication (2026-12-26).** Local checks and architecture
+  coverage passed. The operator resolved the physical Android and Ubuntu desktop, SSH and
+  signed-in provider blockers by waiver for this version only. Neither was tested.
   [Release notes](../archive/state/RELEASE-v0.32.0-notes.md) hold evidence and scope.
 - **v0.31.0 is published (2026-12-25).** [Release](https://github.com/AsaphNoam/Chuck/releases/tag/v0.31.0)
   from `ceefb78f`. The architecture receipt, [release run](https://github.com/AsaphNoam/Chuck/actions/runs/51675041580)
@@ -2349,8 +2349,8 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   Chromium with a Pixel profile verifies node replacement, focus, caret, the retained blue name,
   and canonical saved draft. Independent fix review found no material defects. Physical Android
   keyboard verification remains owed in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-  The operator waived this check for v0.30.0 on 2026-12-22 and for v0.31.0 on 2026-12-24. Each
-  waiver covers that version only.
+  The operator waived this check for v0.30.0 on 2026-12-22, for v0.31.0 on 2026-12-24 and for
+  v0.32.0 on 2026-12-26. Each waiver covers that version only.
 
   **SKILL-PICK-PAINT-1 repaired.** The active-pick selector now overrides the phone's default
   textarea color. The rendered phone matrix verifies transparent native text under the blue layer

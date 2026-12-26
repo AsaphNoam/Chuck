@@ -55,13 +55,20 @@ All checks ran on 2026-12-26 on an Apple-silicon Mac with Go 1.26.6, Node 22.23.
 - **UI:** all 2,039 tests passed on `946ddf88`. UI source is unchanged since.
 - **Build:** `make dist VERSION=0.32.0` passed on `bbc4f03c`. The binary reports 0.32.0 with
   `sqlite_fts5`, and the generated embedded index matches the tracked one.
-- **Release gate:** its 13 tests passed. The gate still refuses the candidate for SKILL-PICK-IME-1.
+- **Release gate:** its 13 tests passed. At that point the gate refused the candidate for
+  SKILL-PICK-IME-1. With the exception below added, all 14 tests pass.
 
 The [architecture receipt](../reviews/architecture/v0.31.0-next.json) reuses the review of
 `99d93c93`, with verified coverage of the later repairs and this preparation. No release archive
 was assembled locally. Hosted CI does that. Logs are in shared resources under `release-v0.32.0/`.
 
-## Decision needed
+## Blockers resolved by waiver
 
-The v0.31.0 waivers for the physical Android keyboard check and the Ubuntu desktop, SSH and
-signed-in provider rows covered that version only. Both sets of checks remain unverified.
+On 2026-12-26 the operator approved both waivers and marked both blockers resolved for v0.32.0
+only. None of these checks has been run. They stay listed in the
+[acceptance gates](../../features/ACCEPTANCE-GATES.md) for later releases.
+
+- **Android keyboard (SKILL-PICK-IME-1).** The skill picker repair has not been confirmed on a
+  physical Android phone. The release gate excepts the finding for this version alone.
+- **Ubuntu.** Desktop install and first-run setup, access over SSH from another computer, and
+  signed-in Claude and Codex use have not been checked on x64 or ARM64.
