@@ -1323,6 +1323,14 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   folded each time a chat opens. This changes no apply rule in R47 or R88 (operator request
   2026-12-24).
 
+- **R144 — File view and edit limits.** Supersedes the size limits of R52 and R111.
+  Read HTML (.html/.htm) through 25 MiB, plain text and logs (.txt/.log) through 10 MiB,
+  and other text including code, Markdown, JSON and CSV through 5 MiB, case-insensitively.
+  Larger text keeps the labelled partial read. Above 512 KiB show Source without syntax
+  highlighting, preserving selection, annotations and cited lines. Keep HTML preview for
+  complete pages and existing image, table and JSON formatting safeguards. Only complete
+  text through 2 MiB qualifies for editing. Explain larger read-only snapshots.
+
 ## 3. States & transitions
 
 - **Open/reload:** panel fetches durable events → normalizes/folds them → subscribes to live SSE
@@ -2449,6 +2457,9 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   each applies one mode and focus stays in the group. After a refusal focus also stays there.
   Focus the person moves elsewhere while a change is pending is not pulled back.
   *Verify:* `PermissionModeToggle.test.tsx` and a rendered browser pass.
+
+- **A113** (R144) — Server and UI tests cover exact and excess reads, escaped saves,
+  large source citations, draft overflow and complete HTML preview.
 
 ## 6. Deviations & open decisions
 

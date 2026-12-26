@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { getFileContent, probeFileContent } from "../../api/client";
 import type { FileContent, FileProbe } from "../../api/types";
 import { useFileFreshness } from "../../features/fileTabs/useFileFreshness";
@@ -28,6 +28,7 @@ import { ReadDropped, type ReadKind } from "../../features/fileTabs/readLimiter"
 
 const MARKDOWN_LANGUAGES = new Set(["markdown"]);
 const editRefusal = (reason?: string) => ({
+  too_large: "Editing is limited to 2 MiB.",
   incomplete_text: "Only complete text files can be edited.",
   remote_read_only: "Phone previews are read-only.",
   symlink: "Symbolic links are read-only.", hard_link: "Hard-linked files are read-only.",
@@ -303,9 +304,11 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
   const shownPath = view.status === "loaded" ? view.file.path : link.path;
   const isMarkdown = view.status === "loaded" && MARKDOWN_LANGUAGES.has(view.file.language);
   const isHtml = view.status === "loaded" && isHtmlPath(view.file.path);
+  const largeFile = view.status === "loaded" && view.file.size > 512 * 1024;
   const canPreviewHtml = isHtml && view.status === "loaded" && !view.file.truncated;
   const formattedJSON = useMemo(() => {
     if (view.status !== "loaded" || view.file.language !== "json" || view.file.truncated) return null;
+    if (view.file.content.length > 2 * 1024 * 1024) return null;
     try { return formatJSON(view.file.content); }
     catch { return null; }
   }, [view]);
@@ -470,14 +473,18 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
             onHeaderChange={(enabled) => setCsvHeaderState({ path: shownPath, enabled })} />
         ) : showRendered ? (
           <div className="file-viewer-rendered">
-            <SanitizedMarkdown text={view.file.content} onOpenFile={onOpenFile} sourcePath={view.file.path} onOpenInBrowser={onOpenInBrowser} localLinks={pathScoped} />
+            <SanitizedMarkdown highlightCode={!largeFile} text={view.file.content} onOpenFile={onOpenFile} sourcePath={view.file.path} onOpenInBrowser={onOpenInBrowser} localLinks={pathScoped} />
           </div>
         ) : (
           <>
             {csvNote && <p className="file-viewer-note" role="status">{csvNote}</p>}
-            <CodeBlock language={view.file.language || "text"} className={`language-${view.file.language || "text"}`} showLineNumbers={!showFormatted} markedLine={link.line}>
-              {showFormatted ? formattedJSON! : view.file.content}
-            </CodeBlock>
+            {largeFile ? (
+              <PlainSource text={showFormatted ? formattedJSON! : view.file.content} lines={showFormatted ? 0 : view.file.line_count} markedLine={link.line} />
+            ) : (
+              <CodeBlock language={view.file.language || "text"} className={`language-${view.file.language || "text"}`} showLineNumbers={!showFormatted} markedLine={link.line}>
+                {showFormatted ? formattedJSON! : view.file.content}
+              </CodeBlock>
+            )}
           </>
         ))}
       </div>
@@ -507,6 +514,38 @@ function FileImage({ image, path, onRetry }: { image: NonNullable<FileContent["i
   return failed ? <p className="file-viewer-error" role="alert">This image could not be displayed. {onRetry ? <button type="button" className="file-viewer-inline-action" onClick={onRetry}>Retry</button> : "Choose Reload to try again."}</p>
     : <img className="file-viewer-image" src={src || undefined} alt={path} onError={() => setFailed(true)} />;
 }
+
+// Keep native selection across the entire source. Group lines to bound DOM
+// size even for newline-heavy logs, isolating the cited line for scrolling.
+const PlainSource = memo(function PlainSource({ text, lines, markedLine }: {
+  text: string; lines: number; markedLine?: number;
+}) {
+  if (!lines) return <pre className="file-plain-source"><code>{text}</code></pre>;
+  const blocks: ReactNode[] = [];
+  const stride = Math.max(1, Math.ceil(lines / 2048));
+  let start = 0;
+  for (let first = 1; start < text.length;) {
+    const marked = first === markedLine;
+    const count = marked ? 1 : markedLine && markedLine > first ? Math.min(stride, markedLine - first) : stride;
+    let end = start;
+    for (let i = 0; i < count && end < text.length; i++) {
+      const newline = text.indexOf("\n", end);
+      end = newline < 0 ? text.length : newline + 1;
+    }
+    // Bound gutter text too. For exceptionally dense files label block starts.
+    const numbers = lines > 200_000 ? String(first) : Array.from(
+      { length: Math.min(count, lines - first + 1) }, (_, i) => first + i,
+    ).join("\n");
+    blocks.push(
+      <span key={first} data-file-line={first} data-numbers={numbers} data-file-marked={marked || undefined}>
+        {text.slice(start, end)}
+      </span>,
+    );
+    start = end;
+    first += count;
+  }
+  return <pre className="file-plain-source"><code>{blocks}</code></pre>;
+});
 
 // Validate first, then change whitespace only: parsing and reserializing would
 // round large integer IDs and could change escaped strings in the displayed file.
@@ -610,8 +649,9 @@ function selectionDraft(host: HTMLElement | null, path: string, rendered: boolea
   if (!text.trim()) return null;
   const draft: AnnotationDraft = { anchor_kind: "file", path, excerpt: clipAnnotationExcerpt(text.trim()), instruction: "" };
   if (!rendered) {
-    const start = fileLineForNode(selection.getRangeAt(0).startContainer, host);
-    const end = fileLineForNode(selection.getRangeAt(0).endContainer, host);
+    const range = selection.getRangeAt(0);
+    const start = fileLineForNode(range.startContainer, host, range.startOffset);
+    const end = fileLineForNode(range.endContainer, host, range.endOffset);
     if (!start || !end) return null;
     draft.start_line = Math.min(start, end);
     draft.end_line = Math.max(start, end);
@@ -619,10 +659,14 @@ function selectionDraft(host: HTMLElement | null, path: string, rendered: boolea
   return { text, draft };
 }
 
-function fileLineForNode(node: Node, host: HTMLElement): number | null {
+function fileLineForNode(node: Node, host: HTMLElement, offset: number): number | null {
   const element = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
   const line = element?.closest<HTMLElement>("[data-file-line]");
   if (!line || !host.contains(line)) return null;
-  const value = Number(line.dataset.fileLine);
+  let value = Number(line.dataset.fileLine);
+  if (line.closest(".file-plain-source") && node.nodeType === Node.TEXT_NODE) {
+    const text = node.nodeValue!;
+    for (let i = 0; i < offset; i++) if (text[i] === "\n") value++;
+  }
   return value > 0 ? value : null;
 }

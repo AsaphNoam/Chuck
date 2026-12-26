@@ -1540,7 +1540,7 @@ R146 replaces the tail task-list slot with a composer-side running indicator.
 The shared reader formats complete valid JSON for display only, retaining exact Source text and
 source line numbers for citations and annotations. Formatted JSON has no source-line annotation
 mapping; whitespace-only formatting preserves literal numbers and escapes, falls back to Source
-above 128 nesting levels or 2 MiB of formatted text, and retains its scroll offset across display
+above 128 nesting levels or 2,097,152 UTF-16 code units of input or formatted text, and retains its scroll offset across display
 changes. Supported image payloads use host-validated bytes and an owned Blob URL, revoked when the
 snapshot changes or unmounts; previews fit the document width and preserve aspect ratio. Code
 surfaces use content width bounded by the reader, with local horizontal scrolling. The existing
@@ -1642,7 +1642,10 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   access to the full path. Keep all authored labels, accessible names and messages intentional
   English (FS-03.R97), and reuse repository icons instead of arbitrary text glyphs. Do not
   modify source text, normalize away Unicode, alter sanitization/link handling, load new remote
-  assets, or change the existing 512 KiB read bound or R64 read authority. Shared document
+  assets, or change R64 read authority. FS-03.R144 supersedes the 512 KiB read bound.
+  Above 512 KiB bypass Prism for source and Markdown code fences. Group plain source lines
+  into at most 2,048 blocks plus citation splits. Above 200,000 lines number block starts
+  and the isolated cited line to bound gutter memory. Shared document
   styling reaches the existing room viewer; resize/focus orchestration does not.
 
 - **R132 — Presentation and verification extend existing contracts.**
@@ -2092,7 +2095,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   drafts but cannot bypass server conflict checks. Store exact source draft, base revision and
   prior display mode; never persist rendered DOM, save promises, server authority tokens or image
   bytes. Admit at most 50 drafts and 32 MiB of encoded draft records in this origin; each edited
-  text is at most 512 KiB UTF-8. Validate version/schema/count/bytes on restore and bound reads
+  text is at most 2 MiB UTF-8. Validate version/schema/count/bytes on restore and bound reads
   before accumulating values. Capacity refuses new work; no silent expiry or eviction. Stop typing
   beyond the per-file limit with a visible explanation while retaining admitted text. Persist
   changed text promptly and flush before controlled navigation; label recovery available only

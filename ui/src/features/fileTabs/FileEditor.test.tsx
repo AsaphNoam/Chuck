@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FileContent } from "../../api/types";
 import { editedSource, FileEditor } from "./FileEditor";
-import { draftKey, getDraft, MAX_DRAFT_TEXT_BYTES } from "./drafts";
+import { draftKey, getDraft } from "./drafts";
 
 afterEach(cleanup);
 function snapshot(content: string, revision: string): FileContent {
@@ -36,8 +36,11 @@ describe("file source editor", () => {
     render(<FileEditor identity={identity} initial={snapshot("base", "r1")} load={async () => snapshot("external", "r2")} save={save} onSaved={vi.fn()} onCancel={vi.fn()} />);
     const field = screen.getByLabelText("File source draft");
     await waitFor(() => expect(field).not.toBeDisabled());
+    const exact = "λ".repeat(1024 * 1024);
+    fireEvent.change(field, { target: { value: exact } });
+    expect(getDraft(identity)?.text.length).toBe(exact.length);
     fireEvent.change(field, { target: { value: "draft" } });
-    fireEvent.change(field, { target: { value: "x".repeat(MAX_DRAFT_TEXT_BYTES + 1) } });
+    fireEvent.change(field, { target: { value: exact + "x" } });
     expect(field).toHaveValue("draft");
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByRole("button", { name: "Use this version as save base" });

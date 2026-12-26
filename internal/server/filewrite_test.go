@@ -298,13 +298,29 @@ func TestFileViewerUnstableReadAndUncertainSave(t *testing.T) {
 	}
 }
 
+func TestFileViewerEscapedSaveLimit(t *testing.T) {
+	s := testServer(t, false)
+	seedReadableWorkspace(t, s, "viewer_limit")
+	h := s.routes()
+	old := readFileOK(t, h, "viewer_limit", "main.go")
+	// Each angle bracket expands to six bytes in the JSON request.
+	want := strings.Repeat("<", 2<<20)
+	w := putViewerFile(t, h, "/api/sessions/viewer_limit/file", "main.go", old.Revision, want)
+	if w.Code != 200 {
+		t.Fatalf("exact limit save: %d", w.Code)
+	}
+	if got := readFileOK(t, h, "viewer_limit", "main.go"); !got.Editable || got.Revision == "" || got.Content != want {
+		t.Fatal("exact limit did not round-trip as editable text")
+	}
+}
+
 func TestFileViewerSaveValidationAndLocalGuard(t *testing.T) {
 	s := testServer(t, false)
 	dir := seedReadableWorkspace(t, s, "viewer_validate")
 	h := s.routes()
 	old := readFileOK(t, h, "viewer_validate", "main.go")
 	valid, _ := json.Marshal(map[string]string{"path": "main.go", "base_revision": old.Revision, "content": "updated"})
-	for _, body := range []string{`{}`, `{"path":"main.go","base_revision":"bad","content":"oops"}`, string(valid[:len(valid)-1]) + `,"force":true}`, string(valid) + `{}`, `{"path":"main.go","base_revision":"` + old.Revision + `","content":"` + strings.Repeat("a", fileReadLimit+1) + `"}`} {
+	for _, body := range []string{`{}`, `{"path":"main.go","base_revision":"bad","content":"oops"}`, string(valid[:len(valid)-1]) + `,"force":true}`, string(valid) + `{}`, `{"path":"main.go","base_revision":"` + old.Revision + `","content":"` + strings.Repeat("a", (2<<20)+1) + `"}`} {
 		r := newLocalRequest(http.MethodPut, "/api/sessions/viewer_validate/file", strings.NewReader(body))
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)

@@ -102,7 +102,7 @@ function WebLink({ href, children, ...rest }: ComponentProps<"a"> & { href: stri
   );
 }
 
-export function SanitizedMarkdown({ text, onOpenFile, agentId, sourcePath, onOpenInBrowser, localLinks = true }: { text: string; onOpenFile?: (link: FileLink) => void; agentId?: string; sourcePath?: string; onOpenInBrowser?: (path: string) => Promise<unknown>;
+export function SanitizedMarkdown({ text, onOpenFile, agentId, sourcePath, onOpenInBrowser, localLinks = true, highlightCode = true }: { text: string; highlightCode?: boolean; onOpenFile?: (link: FileLink) => void; agentId?: string; sourcePath?: string; onOpenInBrowser?: (path: string) => Promise<unknown>;
   /** False where the text has no workspace location, such as an uploaded copy:
    *  a local link then names no reachable file and offers no file actions. */
   localLinks?: boolean }) {
@@ -141,7 +141,7 @@ export function SanitizedMarkdown({ text, onOpenFile, agentId, sourcePath, onOpe
       if (!match) return <code className={className}>{children}</code>;
       const value = String(children).replace(/\n$/, "");
       if (match[1] === "mermaid" && fenceIsClosed(textRef.current, node)) return <MermaidDiagram source={value} />;
-      return <CodeBlock language={match[1]}>{value}</CodeBlock>;
+      return highlightCode ? <CodeBlock language={match[1]}>{value}</CodeBlock> : <code>{children}</code>;
     },
     // A wide table scrolls inside its own box instead of widening the reading
     // surface; the GFM table markup itself is unchanged (FS-03.R79, TS-08.R108).
@@ -180,7 +180,7 @@ export function SanitizedMarkdown({ text, onOpenFile, agentId, sourcePath, onOpe
         </button>
       );
     },
-  }), []);
+  }), [highlightCode]);
   // A settled message is not parsed again when a streamed delta elsewhere in the
   // transcript re-renders it: the element is reused until its own text or search
   // ranges change. Click handlers are read through refs; the values the build

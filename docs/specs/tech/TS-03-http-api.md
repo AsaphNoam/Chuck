@@ -639,8 +639,8 @@ For FS-03.R52 image previews, R40 also returns optional `image: {mime_type, data
 is base64 of host-validated PNG/JPEG/WebP/GIF bytes. Images use attachment inspection and its
 10 MiB/40 million pixel bounds, are never truncated, and have empty text and zero lines. The
 existing safe regular-file open and phone/retained-context authorization apply unchanged. The
-response remains JSON; the UI owns and revokes a Blob URL for the loaded snapshot. Text retains
-the 512 KiB bound. Unsupported or corrupt image-extension files return a typed validation error.
+response remains JSON; the UI owns and revokes a Blob URL for the loaded snapshot. Text uses
+the inclusive suffix limits in FS-03.R144, superseding 512 KiB. Unsupported or corrupt image-extension files return a typed validation error.
 
 **R48 (shipped 2026-09-30) — The existing file read deliberately accepts unrestricted local paths.** This
 supersedes R40's working-directory containment when it ships without adding or renaming a route.
@@ -1237,12 +1237,13 @@ room's recorded source and Cwd lookup, independent of live session existence. Er
 existing envelope and read error vocabulary; no listing or filesystem watcher subscription is added.
 
 Ordinary file reads retain the existing response and add `observed_revision`, plus an opaque
-`revision` for complete text and `editable: boolean` with a bounded `edit_refusal` code when false.
+`revision` for complete text through 2 MiB and `editable: boolean` with a bounded `edit_refusal` code when false.
 Phone returns `editable:false`. Text revision binds resolved target identity, exact full text digest
 and access metadata relevant to saving. It is a precondition, never authorization or a path supplied
 back as authority. Check metadata before/after reading; an unstable read returns retryable
 `409 file_changing` rather than advertising mixed content as a stable revision. Complete text
-retains the 512 KiB bound; images/truncated reads never receive a writable revision. Metadata probes
+above 2 MiB is read-only (edit_refusal `too_large` for local editable contexts).
+Images and truncated reads never receive a writable revision. Metadata probes
 detect observed changes, not every transient write between samples. These additions supersede
 R48's no-polling clause only; old clients can keep ordinary GET/Reload.
 
@@ -1253,7 +1254,7 @@ R48's no-polling clause only; old clients can keep ordinary GET/Reload.
 source membership/Cwd exactly as their GET, including after the source session is removed. Both
 PUTs are explicitly remote-denied in the shared route inventory. TS-05.R29 owns write admission.
 Reject unknown fields, missing/invalid bounded revision, NUL paths, invalid UTF-8 and content over
-512 KiB before mutation; bound the encoded JSON request to 4 MiB to allow escaped text. A single
+2 MiB before mutation. Bound the encoded JSON request to 13 MiB to allow escaped text. A single
 shared save helper owns validation, target serialization, version checking and replacement for
 both route families. Reject `409 file_conflict` when current exact bytes, identity or relevant
 metadata differ from the supplied base; conflict carries no replacement and clients reread via

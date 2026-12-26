@@ -383,6 +383,27 @@ describe("FileViewer", () => {
     }
   });
 
+  it("keeps large source exact, with a cited line and selection inside a grouped block", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const onSelectionMenu = vi.fn();
+    const content = "a".repeat(524288) + "\nsecond\n" + "x\n".repeat(4096) + "last";
+    server.use(http.get("/api/sessions/:id/file", () => HttpResponse.json(fileBody({
+      path: "big.go", content, size: content.length, line_count: 4099,
+    }))));
+    render(<FileViewer agentId="a_1" link={{ path: "big.go", line: 4099 }} onClose={vi.fn()} onSelectionMenu={onSelectionMenu} />);
+    const last = await screen.findByText("last");
+    expect(last).toHaveAttribute("data-file-marked", "true");
+    const code = document.querySelector(".file-viewer-body code")!;
+    expect(code.textContent === content).toBe(true);
+    expect(code.childElementCount).toBeLessThan(2100);
+    const node = code.firstElementChild!.firstChild!;
+    window.getSelection()!.setBaseAndExtent(node, 524289, node, 524295);
+    fireEvent.contextMenu(code);
+    expect(onSelectionMenu).toHaveBeenCalledWith(expect.objectContaining({
+      draft: expect.objectContaining({ start_line: 2, end_line: 2, excerpt: "second" }),
+    }));
+  });
+
   // FS-03.A35 (R52) — the viewer's content, its line anchor, replace-on-open,
   // Reload, and the Markdown toggle.
   it("renders the file's text with line numbers and names the file it read", async () => {

@@ -389,7 +389,7 @@ func TestFileReadRejectsInvalidAndOversizedImages(t *testing.T) {
 func TestFileReadLabelsPartialRead(t *testing.T) {
 	srv := testServer(t, false)
 	root := seedReadableWorkspace(t, srv, "a_big")
-	big := strings.Repeat("abcdefgh\n", (fileReadLimit/9)+512)
+	big := strings.Repeat("abcdefgh\n", ((10<<20)/9)+512)
 	writeFile(t, filepath.Join(root, "big.txt"), big)
 	h := srv.routes()
 
@@ -397,14 +397,30 @@ func TestFileReadLabelsPartialRead(t *testing.T) {
 	if !got.Truncated {
 		t.Fatalf("oversized read not labelled truncated")
 	}
-	if len(got.Content) > fileReadLimit {
-		t.Fatalf("content length %d exceeds limit %d", len(got.Content), fileReadLimit)
+	if len(got.Content) != 10<<20 {
+		t.Fatalf("content length %d, want 10 MiB", len(got.Content))
 	}
 	if got.Size != int64(len(big)) {
 		t.Fatalf("size = %d, want the file's full size %d", got.Size, len(big))
 	}
 	if !strings.HasPrefix(got.Content, "abcdefgh\n") {
 		t.Fatalf("partial read does not start at the file's beginning")
+	}
+}
+
+func TestFileReadSizeClasses(t *testing.T) {
+	dir := t.TempDir()
+	for name, mib := range map[string]int{"guide.HTML": 25, "p.htm": 25, "app.LOG": 10, "x.go": 5, "x.md": 5, "x.csv": 5, "x.json": 5, "x.other": 5} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(dir, name)
+			for _, extra := range []int{0, 1} {
+				writeFile(t, path, strings.Repeat("a", (mib<<20)+extra))
+				got, err := readLocalFile(path, name)
+				if err != nil || got.Truncated != (extra == 1) || len(got.Content) != mib<<20 || got.Editable || got.Revision != "" || (extra == 0 && got.EditRefusal != "too_large") {
+					t.Fatalf("extra=%d: size=%d truncated=%v editable=%v refusal=%q error=%v", extra, len(got.Content), got.Truncated, got.Editable, got.EditRefusal, err)
+				}
+			}
+		})
 	}
 }
 

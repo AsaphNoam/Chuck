@@ -129,7 +129,7 @@ export function FileEditor({ identity, initial, displayMode = "source", load, sa
       <section aria-label="Your draft"><AutoGrowTextarea ref={input} aria-label="File source draft" spellCheck={false} rows={16} maxHeight="60vh" value={draft.text} disabled={!ready}
         onChange={(event) => {
           const text = editedSource(current.current.text, event.target.value);
-          if (new TextEncoder().encode(text).length > MAX_DRAFT_TEXT_BYTES) { setNotice("Edits are limited to 512 KiB. The previous draft is retained."); return; }
+          if (new TextEncoder().encode(text).length > MAX_DRAFT_TEXT_BYTES) { setNotice("Edits are limited to 2 MiB. The previous draft is retained."); return; }
           update({ ...current.current, text, generation: current.current.generation + 1 });
         }} /></section>
     </div>

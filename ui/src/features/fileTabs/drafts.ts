@@ -3,7 +3,7 @@ import { pathKey, type DisplayMode } from "./model";
 
 export type DraftIdentity = { owner: string; source?: string; path: string };
 export type FileDraft = DraftIdentity & { version: 1; key: string; lineage: string; generation: number; text: string; baseRevision: string; displayMode: DisplayMode };
-export const MAX_DRAFT_TEXT_BYTES = 512 * 1024;
+export const MAX_DRAFT_TEXT_BYTES = 2 * 1024 * 1024;
 export const MAX_DRAFTS = 50;
 export const MAX_DRAFT_BYTES = 32 * 1024 * 1024;
 export const draftKey = (id: DraftIdentity) => JSON.stringify([id.owner, id.source ?? "", pathKey(id.path)]);

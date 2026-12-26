@@ -133,7 +133,7 @@ type fileSaveRequest struct {
 }
 
 func (s *Server) serveFileSave(w http.ResponseWriter, r *http.Request, cwd, agentID string) {
-	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 4*1024*1024))
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 13<<20))
 	if err != nil || !utf8.Valid(raw) {
 		writeAPIError(w, apiError(runtime.CodeValidation, "invalid or oversized save request"))
 		return
@@ -145,7 +145,7 @@ func (s *Server) serveFileSave(w http.ResponseWriter, r *http.Request, cwd, agen
 		writeAPIError(w, apiError(runtime.CodeValidation, "path, base_revision and content are required"))
 		return
 	}
-	if _, err := hex.DecodeString(*req.BaseRevision); err != nil || len(*req.BaseRevision) != 64 || len(*req.Content) > fileReadLimit || !utf8.ValidString(*req.Content) {
+	if _, err := hex.DecodeString(*req.BaseRevision); err != nil || len(*req.BaseRevision) != 64 || len(*req.Content) > fileEditLimit || !utf8.ValidString(*req.Content) {
 		writeAPIError(w, apiError(runtime.CodeValidation, "invalid revision or text content"))
 		return
 	}
@@ -209,7 +209,7 @@ func saveLocalFile(path, display, base string, content []byte, prepared func()) 
 }
 
 func saveLocalFileWithHooks(path, display, base string, content []byte, prepared func(), syncDirectory func(int) error) (fileContent, *runtime.APIError) {
-	if len(content) > fileReadLimit || !utf8.Valid(content) {
+	if len(content) > fileEditLimit || !utf8.Valid(content) {
 		return fileContent{}, apiError(runtime.CodeValidation, "invalid text content")
 	}
 	parent, err := filepath.EvalSymlinks(filepath.Dir(path))
@@ -287,13 +287,13 @@ func saveLocalFileWithHooks(path, display, base string, content []byte, prepared
 		if _, err := f.Seek(0, io.SeekStart); err != nil {
 			return "", err
 		}
-		body, err := io.ReadAll(io.LimitReader(f, fileReadLimit+1))
+		body, err := io.ReadAll(io.LimitReader(f, fileEditLimit+1))
 		if err != nil {
 			return "", err
 		}
 		after, err := fileDescriptorStamp(f)
 		var entry unix.Stat_t
-		if err != nil || before != after || len(body) > fileReadLimit || !utf8.Valid(body) || unix.Fstatat(pfd, name, &entry, unix.AT_SYMLINK_NOFOLLOW) != nil || entry.Dev != original.Dev || entry.Ino != original.Ino {
+		if err != nil || before != after || len(body) > fileEditLimit || !utf8.Valid(body) || unix.Fstatat(pfd, name, &entry, unix.AT_SYMLINK_NOFOLLOW) != nil || entry.Dev != original.Dev || entry.Ino != original.Ino {
 			return "", errors.New("file changed")
 		}
 		return textFileRevision(before, body), nil
@@ -360,7 +360,7 @@ func saveLocalFileWithHooks(path, display, base string, content []byte, prepared
 	if _, seekErr := tmp.Seek(0, io.SeekStart); seekErr != nil {
 		return fileContent{}, apiError(runtime.CodeFileSaveUncertain, "file replacement may have succeeded; reread before saving")
 	}
-	actual, readErr := io.ReadAll(io.LimitReader(tmp, fileReadLimit+1))
+	actual, readErr := io.ReadAll(io.LimitReader(tmp, fileEditLimit+1))
 	afterStamp, afterErr := fileDescriptorStamp(tmp)
 	info, statErr := tmp.Stat()
 	if err != nil || statErr != nil || readErr != nil || afterErr != nil || stamp != afterStamp || !bytes.Equal(actual, content) {

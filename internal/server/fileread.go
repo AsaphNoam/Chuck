@@ -21,11 +21,19 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-// fileReadLimit bounds one file read (TS-05.R21). The read is bounded by this
-// explicit limit rather than by the file's own size, so a very large or growing
-// file yields a labelled partial result instead of an unbounded allocation
-// (INV §16).
-const fileReadLimit = 512 * 1024
+const fileEditLimit = 2 << 20
+
+// FS-03.R144 uses the displayed suffix, like the viewer and image classifier.
+func fileReadLimit(display string) int {
+	switch strings.ToLower(filepath.Ext(display)) {
+	case ".html", ".htm":
+		return 25 << 20
+	case ".txt", ".log":
+		return 10 << 20
+	default:
+		return 5 << 20
+	}
+}
 
 // fileContent is the success payload of GET /api/sessions/{id}/file (TS-03.R40).
 // Path is the normalized requested spelling the viewer displays; Language is a
@@ -339,18 +347,22 @@ func readOpenedFile(f *os.File, path, display string, noFollow, probeOnly bool, 
 		return fileContent{Path: display, ObservedRevision: opaqueFileRevision(before)}, nil
 	}
 	imageFile := isImageFilePath(display)
-	limit := fileReadLimit
+	limit := fileReadLimit(display)
 	if imageFile {
 		limit = attachment.MaxFileBytes
 	}
 	// One byte past the limit distinguishes "exactly at the limit" from "larger".
-	buf := make([]byte, limit+1)
+	// Avoid reserving the entire allowance for each small file.
+	buf := make([]byte, min(int64(limit), max(0, info.Size()))+1)
 	n, err := io.ReadFull(f, buf)
 	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
 		return fileContent{}, apiError(runtime.CodeFileUnreadable, "that file could not be read")
 	}
 	if afterRead != nil {
 		afterRead()
+	}
+	if n == len(buf) && n <= limit {
+		return fileContent{}, apiError(runtime.CodeFileChanging, "that file is changing; try again")
 	}
 	truncated := n > limit
 	if truncated {
@@ -369,6 +381,10 @@ func readOpenedFile(f *os.File, path, display string, noFollow, probeOnly bool, 
 			return out
 		}
 		if !out.Truncated && out.Image == nil {
+			if len(body) > fileEditLimit {
+				out.EditRefusal = "too_large"
+				return out
+			}
 			out.Revision = textFileRevision(before, body)
 			if !noFollow {
 				out.EditRefusal = fileEditRefusal(path, f)

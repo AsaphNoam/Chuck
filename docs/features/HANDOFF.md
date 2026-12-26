@@ -689,7 +689,13 @@ chooses a look.
 
 ## Review queue
 
-None.
+- **FILE-LIMITS** — Review the commit introducing this entry (FS-03.R144/A113,
+  TS-03.R40/R80–R81, TS-08.R131/R152/R155, INV §§8/16/17). Separate 5/10/25 MiB
+  reads, 2 MiB editing and lightweight large source display. No open decisions.
+  Passed make test, make dist, npm test (2,040), spec and whitespace checks.
+  Isolated Chromium verified the operator's guide with 28 images, a 52,000-line
+  citation, 25 MiB HTML, 10 MiB log and one-byte excess text. Screenshots in
+  shared project resources as `limits-guide.png` and `limits-source.png`.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
