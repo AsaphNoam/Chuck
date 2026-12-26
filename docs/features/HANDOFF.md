@@ -583,10 +583,7 @@ chooses a look.
 
 ## Review queue
 
-- **Application services R80 post-admission refusal** — commit
-  `Fence quota start refusal by admitted execution` (TS-01.R75/R80,
-  TS-10.R43–R44, INV §§5/17/18/23). Review the exact admitted tuple,
-  room compensation, and preservation of the hold across restart.
+R80 post-admission refusal moved to Review findings for `/fix`.
 
 R80 continuation settlement moved to Review findings for `/fix`.
 
@@ -1614,6 +1611,26 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Application services R80 post-admission refusal (`1d3d1a73`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix R80-REFUSAL-1** (FS-01.R44, TS-01.R80, TS-10.R43, INV §§5/18/23).
+`internal/server/quota_dispatch.go` logs and discards a failed
+`holdRefusedStart`. After admission, a refused runtime has no terminal callback.
+If SQLite temporarily rejects the hold, the claim stays provider-started with
+no reason. Due dispatch excludes claimed rows and notice repair excludes rows
+without progress or success. Restart can only infer `uncertain_delivery`.
+Retain the exact refusal for bounded retry, preserving its reason and checking
+for replacement before settlement. Never replay the prompt or hold a live turn.
+
+Review reproduced this with disposable overlays on the ordinary Stop case in
+`TestQuotaContinuationRefusedAfterAdmissionLeavesClaim` and the running case in
+`TestQuotaRoomStartFailureAbandonsAttempt`. Reject updates to `needs_attention`
+with a SQLite trigger during start, drop it and run three repair and dispatch
+passes. Both remained `claimed` at revision 3. Verify recovery and replacement
+before retry. Focused unmodified plain SQLite and FTS5 race checks passed for
+refusal, room compensation, task and notice restart, and startup order.
+The operator owns broad checks.
 
 ### Application services R84 workspace operations (`01be35a2`) — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
