@@ -222,7 +222,12 @@ Follow the selected skill. Archives are not live queues.
   a notice read failure blocked readiness and the ninth notice waited for the
   next pass. The inventory caught reversed quota phases and mail before quota.
   The terminal evidence checkpoint moves schedule policy, the owner commit and finished-turn
-  outcomes into a private quota operation. It awaits review in the [queue](#review-queue).
+  outcomes into a private quota operation. Independent review of `97f64175` through
+  `4659c9cb` closed cleanly. Focused shuffled server checks passed on that pin with
+  plain SQLite and FTS5 under the race detector at one and four CPUs. Runtime checks
+  passed for stale and cancelled turns and held successors. A route-only selection
+  comparison caused the changed-selection regression to fail as expected.
+  The requester coordinates the combined Go suites and build with R82.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -648,14 +653,7 @@ chooses a look.
 
 ## Review queue
 
-**Application services R80 terminal evidence settlement** (`Extract quota terminal evidence settlement`)
-is ready for independent review against FS-01.R40–R45/R48/R49/R59, TS-01.R80, TS-04.R86–R88/R131,
-TS-10.R39/R42–R45 and INV §§5/7/15/17/18/23. A private quota operation owns schedule policy,
-episode identity, the owner commit and the outcome of a finished turn. The reviewed baseline
-probes landed with only their call sites changed. A direct SQLite room test covers the policy
-lock and post-commit order. Focused shuffled checks passed in plain SQLite and with the FTS5
-race detector. Early unlock and late capture retirement mutations both failed.
-The coordinating requester owns the combined Go suites and build with R82.
+None.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

@@ -64,7 +64,7 @@ None.
   physical phone acceptance remain open.
 
 - [Application services and server composition](application-services-and-server-composition.md) —
-  overnight checkpoints reviewed. R80 terminal evidence settlement awaits review and R82
+  overnight checkpoints and R80 terminal evidence settlement reviewed. R82
   Revisit selection admission remains open. See the handoff for checkpoint evidence and combined checks.
 
 - [Agent execution and lifecycle](agent-execution-and-lifecycle.md) — fixture, opener, archive,
