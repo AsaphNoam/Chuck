@@ -285,6 +285,12 @@ Follow the selected skill. Archives are not live queues.
   focused tests passed. The watcher regression failed on `c47afff0`.
   Ready admission and guarded runtime cleanup are the remaining checkpoints.
   The operator coordinates combined Go suites and the build.
+  The R84 pipeline checkpoint injects late SQLite failures in room-stage creation and
+  acceptance of a finalized judge entry. Reopening the store and manager recovers one room
+  visit with frozen input provenance and one accepted synthesis at the approval gate.
+  Both partial-commit overlays failed the regression. Six focused pipeline checks passed
+  twice shuffled in plain SQLite and with the FTS5 race detector. Spec checks passed.
+  Workspace remains a separate R84 checkpoint. Combined Go checks stay with the operator.
   The initial R82 checkpoint moves guarded formulation publication and cleanup settlement
   into a private operation. The pre-extraction SQLite characterization passed for a current
   attempt, an active lifecycle claim, a replaced origin, cancellation, deadline and resolution.
@@ -553,6 +559,11 @@ the landed review and fix commits confirmed that the ready-change summaries for 
 rewind, ACP refresh and agent questions were stale. Their implementation reviews are complete;
 remaining acceptance and native-rewind slice 4 work are recorded separately above and in
 [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
+
+- **Application services R84 pipeline** — review the checkpoint titled
+  “Characterize pipeline room publication and rollback.” Verify stage creation rollback,
+  durable judge provenance and single acceptance after SQLite reopen and kick replay.
+  TS-01.R84, TS-09.R53, TS-14.R19/R21, FS-14.A52, INV §§15/17.
 
 ## Confirmed investigations
 

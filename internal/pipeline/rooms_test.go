@@ -198,6 +198,14 @@ func TestFinalRoomSynthesisWaitsForTheOwnersDecision(t *testing.T) {
 // branch and lets its release converge.
 func finishOrdinaryStage(t *testing.T, manager *Manager, runID, agentID string, outputs map[string]string) {
 	t.Helper()
+	commitOrdinaryStage(t, manager, runID, agentID, outputs)
+	if err := manager.Reconcile(context.Background(), runID); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func commitOrdinaryStage(t *testing.T, manager *Manager, runID, agentID string, outputs map[string]string) {
+	t.Helper()
 	stage, found, err := manager.currentStageTask(runID)
 	if err != nil || !found {
 		t.Fatalf("current stage: %v", err)
@@ -209,15 +217,15 @@ func finishOrdinaryStage(t *testing.T, manager *Manager, runID, agentID string, 
 	if err := manager.store.BindPipelineStageTaskStandingAgent(stage.TaskID, agentID); err != nil {
 		t.Fatal(err)
 	}
-	run, _ := manager.store.ReadPipelineRun(runID)
+	run, err := manager.store.ReadPipelineRun(runID)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := manager.store.AcceptPipelineStageTaskResult(stage.TaskID, agentID, "gen", "ta_x", run.Revision,
 		state.TaskResult{Outcome: state.OutcomeSuccess, Summary: "done", Outputs: outputs}); err != nil {
 		t.Fatal(err)
 	}
 	if err := manager.store.CompleteTaskRelease(stage.TaskID); err != nil {
-		t.Fatal(err)
-	}
-	if err := manager.Reconcile(context.Background(), runID); err != nil {
 		t.Fatal(err)
 	}
 }
