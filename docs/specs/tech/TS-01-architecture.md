@@ -1459,6 +1459,12 @@ selectors to runtime. Runtime rechecks the head, revision and legacy single-entr
 condition in the claim transaction. HTTP projects the resulting receipt or refusal
 and keeps upload-slot and file cleanup ownership.
 
+The typed Steer checkpoint uses a private operation to mint legacy request IDs,
+check replay and fingerprint conflicts, and prepare the receipt. It invokes marker
+retention after receipt creation and before runtime admission, then uses the same
+receipt settlement as promotion. The operation returns file ownership even when
+settlement returns an error. HTTP retains upload slots, cleanup, and reply projection.
+
 **R84 (planned) — Retain run coordination and workspace ownership.** Keep the existing
 `internal/pipeline` manager responsible for reconciliation, stage decisions and output acceptance.
 Keep stage work, tasks, optional room, frozen input references and run pointer in one state

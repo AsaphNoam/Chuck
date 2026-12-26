@@ -154,7 +154,15 @@ Follow the selected skill. Archives are not live queues.
   in plain SQLite and twice under the FTS5 race detector. Both full Go variants,
   spec checks and `make build` passed on isolated combined pin `c17f9ac8`.
   Logs and the embed manifest are in project resources under
-  `r83-promotion/combined-c17f9ac8/`. Typed Steer and Send now remain separate checkpoints.
+  `r83-promotion/combined-c17f9ac8/`.
+  The typed Steer checkpoint moves legacy ID creation, receipt replay and preparation,
+  marker retention, and runtime dispatch into a private operation. Promotion shares receipt
+  settlement. HTTP retains upload slots, cleanup and reply writing. On `1992435c` plus this
+  checkpoint, focused shuffled server and state checks passed in plain SQLite and with
+  FTS5 and the race detector. Coverage includes the R188 reply examples, fallback,
+  promotion, and file disposition on pre-admission refusal, provider refusal and uncertainty.
+  Spec and diff checks passed. Full Go suites and build remain with the coordinator
+  on the combined pin. Send now is the next R83 checkpoint after typed Steer review.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -379,6 +387,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- [Application services R83 typed Steer](../ready-changes/application-services-and-server-composition.md) —
+  review the checkpoint titled `Extract typed Steer submission` for TS-01.R83,
+  TS-03.R74/R99 and TS-08.R188. Check legacy IDs, replay and conflict, the order of receipt
+  creation and marker retention, and final file ownership across refusal and uncertainty.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native

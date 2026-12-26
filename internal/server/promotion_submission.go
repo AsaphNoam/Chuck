@@ -2,7 +2,6 @@ package server
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"log/slog"
 
@@ -81,38 +80,6 @@ func (op steerReceiptOperation) checkAvailable() *runtime.APIError {
 		return apiError(runtime.CodeInternal, "attachment recovery is unavailable; restart after repairing storage")
 	}
 	return nil
-}
-
-// prepare creates a receipt for typed Steer or returns an existing replay.
-func (op steerReceiptOperation) prepare(id string, msg runtime.Message) (steerSubmissionResult, *runtime.APIError) {
-	if ae := op.checkAvailable(); ae != nil {
-		return steerSubmissionResult{}, ae
-	}
-	hash := messagePayloadHash("steer", msg)
-	old, err := op.store.AcceptedAttachmentReceipt(id, msg.RequestID)
-	if err == nil {
-		if old.PayloadHash != hash {
-			return steerSubmissionResult{}, apiError(runtime.CodeConflict, errRequestContentConflict.Error())
-		}
-		return steerSubmissionResult{receipt: old, replay: true}, nil
-	}
-	if !errors.Is(err, state.ErrNotFound) {
-		return steerSubmissionResult{}, apiError(runtime.CodeInternal, "cannot read message receipt")
-	}
-	data, _ := json.Marshal(msg)
-	receipt := state.AttachmentReceipt{AgentID: id, RequestID: msg.RequestID, PayloadHash: hash, MessageJSON: string(data), Action: "steer",
-		OriginalJSON: originalRequestJSON("steer", "", msg)}
-	if err := op.store.CreateAttachmentReceipt(receipt); err != nil {
-		if errors.Is(err, state.ErrDraftSendRefused) {
-			return steerSubmissionResult{}, draftSendRefusedError()
-		}
-		replay, accepted, replayErr := replayConversationInput(op.store, receipt, err)
-		if accepted {
-			return steerSubmissionResult{receipt: replay}, nil
-		}
-		return steerSubmissionResult{}, pipelineAPIError(replayErr)
-	}
-	return steerSubmissionResult{filesTransferred: true}, nil
 }
 
 // An empty requestID here means there was no receipt to project or settle.

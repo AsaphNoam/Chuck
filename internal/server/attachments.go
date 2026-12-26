@@ -717,18 +717,11 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 		return
 	}
 
-	if msg.RequestID == "" {
-		msg.RequestID = mintHookToken()
-	}
-	prepared, ae := op.prepare(id, msg)
-	if ae != nil || prepared.receipt.RequestID != "" {
-		s.writeSteerSubmission(w, id, prepared, ae)
-		return
-	}
-	owned = prepared.filesTransferred
-	retainFiles()
-	outcome, err := s.registry.SteerMessage(r.Context(), id, msg)
-	result, ae := op.finish(id, msg.RequestID, outcome, err, owned)
+	steer := typedSteerSubmission{receipts: op, steerMessage: s.registry.SteerMessage}
+	result, ae := steer.submit(r.Context(), id, msg, func() {
+		owned = true
+		retainFiles()
+	})
 	owned = result.filesTransferred
 	s.writeSteerSubmission(w, id, result, ae)
 }
