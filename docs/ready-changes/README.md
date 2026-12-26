@@ -69,7 +69,7 @@ None.
 
 - [Agent execution and lifecycle](agent-execution-and-lifecycle.md) — fixture, opener, archive,
   checkout and lifecycle claim checkpoints reviewed. R61–R64 review closed with EXEC-RETIRE-1
-  in `f654e5b8`. R56 caller migration awaits review. Signed-in provider and driver acceptance remain.
+  in `f654e5b8`. R56 caller migration reviewed through `5a2014e0`. Signed-in provider and driver acceptance remain.
 
 - [Provider decisions and prompt interpretation](provider-architecture-and-outcome-interpretation.md) —
   integration review closed in `d3fbcbdf`; the prompt inventory repair landed in `403db5d7`.

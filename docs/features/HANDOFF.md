@@ -515,8 +515,7 @@ Follow the selected skill. Archives are not live queues.
   the guard passed the old test and failed the repaired test. Eight focused checks
   and two FTS5 race runs covering retirement, stale exit and launch recovery passed.
   R56 caller migration is implemented in `4110dc98` (Stop), `b28254ed`
-  (resume and launch), `a999e7cd` (Switch) and the commit titled "Move Edit execution
-  control behind the lifecycle owner".
+  (resume and launch), `a999e7cd` (Switch) and `5a2014e0` (Edit).
   A private lifecycle owner without a Server reference holds the gate, registrations and
   claimed start, resume, stop, replacement, staged Edit and startup recovery operations.
   Server keeps admission, composition, receipts, quota cancellation and HTTP replies.
@@ -525,7 +524,10 @@ Follow the selected skill. Archives are not live queues.
   rejects execution starts and stops outside the owner. Selected server tests passed
   shuffled on isolated snapshots of each commit with the FTS5 race detector, and in plain
   SQLite on the last. Seven injected defects were caught. Both full Go variants and
-  `make build` are owed by the shared full-suite owner. Independent review is next.
+  `make build` are owed by the shared full-suite owner. Independent R56 review
+  closed cleanly. Fourteen focused server tests passed shuffled with FTS5 and
+  the race detector, including journal-pending Stop, stale exit, Switch rollback
+  and failure logging, and Edit interruption before and after the decision.
   Signed-in provider and driver [gates](ACCEPTANCE-GATES.md) remain.
 
 - [Conversation and frontend architecture](../ready-changes/conversation-frontend-architecture.md)
@@ -665,10 +667,7 @@ chooses a look.
 
 ## Review queue
 
-- **R56 lifecycle caller migration.** `4110dc98`, `b28254ed`, `a999e7cd` and the
-  commit titled "Move Edit execution control behind the lifecycle owner" (TS-01.R56, R59, R61–R64, INV §§2/4/5/17/23).
-  Behavior should be unchanged. Check stop and rollback order, journal-pending Stop,
-  generation checks on exit and the Switch failure log. Full Go suites and build are owed.
+None.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

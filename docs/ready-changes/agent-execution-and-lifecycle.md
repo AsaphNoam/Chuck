@@ -5,7 +5,7 @@ Fixture isolation, opener, archive, checkout and lifecycle claim checkpoints hav
 R61–R64 review closed with EXEC-RETIRE-1 in `f654e5b8`. TURN-TRIAL repairs are closed
 and provider integration released the shared opener slot. See the
 [handoff](../features/HANDOFF.md#active-change) for the review ranges and checks.
-R56 caller migration is implemented and awaits review. The signed-in provider and driver
+R56 caller migration review closed cleanly through `5a2014e0`. The signed-in provider and driver
 [acceptance gates](../features/ACCEPTANCE-GATES.md) remain.
 **Why:** New launch and wake paths should inherit the existing execution safety guarantees.
 **Relevant requirements:** [TS-01.R56–R64](../specs/tech/TS-01-architecture.md#session-opening-and-agent-lifecycle),
