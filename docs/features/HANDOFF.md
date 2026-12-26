@@ -114,7 +114,8 @@ Follow the selected skill. Archives are not live queues.
   regression reached `stopped` with the teardown marker still set for both judge and participant.
   Focused shuffled plain SQLite and FTS5 race tests passed in server, pipeline and state.
   Spec checks passed.
-  The next action is independent review and combined Go suites and build on the shared pin.
+  Review of `ccf18fc9` found R79-JUDGE-STOP-1. Next is `/fix` followed by combined
+  Go suites and build on the shared coordinator's pin.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -372,11 +373,6 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
-
-- **Application services R79 judge and teardown** — checkpoint after `a44f3b23`.
-  Review judge reservation/publication order, exact cancellation and guarded teardown,
-  and the late-launch Stop fence (TS-01.R79, TS-09.R54, TS-14.R13/R20–R22, FS-21.R42,
-  INV §§4/5/15/17/18/23). The shared coordinator owns the full Go variants and build.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1402,6 +1398,25 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### [Application services R79 judge and teardown](../ready-changes/application-services-and-server-composition.md) (`ccf18fc9`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** R79-JUDGE-STOP-1 (FS-21.R42, TS-01.R79, TS-09.R54, TS-14.R20,
+  INV §§4/5/15/17/18/23). Stop during a successful judge launch can restart that
+  judge after teardown. `MarkThinkTankJudgeLaunched` sets `starting` and
+  `internal/state/think_tanks.go:1458` leaves it there on repeated close.
+  Once teardown clears the marker, `internal/pipeline/reconcile.go:99` allows
+  `stopped`. The next room sweep still selects the judge. In
+  `internal/server/think_tank_progression.go:232`, resume precedes the closed-stage
+  admission check, which prevents a prompt but leaves a new idle runtime.
+  Two disposable pipeline checks with successful launch after Stop and replayed
+  close selected the judge on a stopped run. A fake ACP server check injected
+  the closed origin and Stop marker inside reserved launch, called StopRoom
+  before and after launch and observed a fresh running generation on the next sweep.
+  Retire unstarted judge work durably across both launch/close orders and guard
+  stale dispatch before resume. Test successful late launch through teardown and
+  another sweep, preserving completed synthesis, private turns and standalone End.
+  Existing focused judge, Stop and private-turn tests passed.
 
 ### [Application services R83 promotion](../ready-changes/application-services-and-server-composition.md) (`4bd4ba63`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
