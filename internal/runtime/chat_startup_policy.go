@@ -81,7 +81,9 @@ func (p chatStartupPolicy) params(spec LaunchSpec, operation chatOpening, sessio
 	for _, server := range spec.MCPServers {
 		mcp = append(mcp, mcpServerParam(server))
 	}
-	params := map[string]any{"cwd": spec.startCwd(), "mcpServers": mcp}
+	// Native session setup uses the frozen path spelling. Process startup
+	// verifies the checkout identity separately through VerifiedStartCwd.
+	params := map[string]any{"cwd": spec.Cwd, "mcpServers": mcp}
 	if operation != chatNew {
 		params["sessionId"] = sessionID
 	}

@@ -32,7 +32,11 @@ type antigravityHistoryFixture struct {
 func newAntigravityHistoryFixture(t *testing.T, routes state.AntigravityHistoryRoutes) antigravityHistoryFixture {
 	t.Helper()
 	fake := buildFakeACP(t)
-	home, dir, cwd, extra := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	home, dir, checkout, extra := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	cwd := filepath.Join(t.TempDir(), "checkout-alias")
+	if err := os.Symlink(checkout, cwd); err != nil {
+		t.Fatal(err)
+	}
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "config"))
 	t.Setenv("XDG_DATA_HOME", filepath.Join(home, "data"))
@@ -223,7 +227,10 @@ func TestAntigravityHistoryHeadFork(t *testing.T) {
 	_ = json.Unmarshal(news[0], &source)
 	_ = json.Unmarshal(forks[0], &fork)
 	_ = json.Unmarshal(loads[0], &opened)
-	if fork.Cwd != f.cwd || opened.Cwd != f.cwd || len(opened.MCP) != 1 || len(fork.MCP) != 1 || len(source.MCP) != 1 ||
+	if source.Cwd != f.cwd || fork.Cwd != f.cwd || opened.Cwd != f.cwd {
+		t.Fatalf("wire cwd new=%q fork=%q load=%q, want %q", source.Cwd, fork.Cwd, opened.Cwd, f.cwd)
+	}
+	if len(opened.MCP) != 1 || len(fork.MCP) != 1 || len(source.MCP) != 1 ||
 		!bytes.Equal(fork.MCP[0], opened.MCP[0]) || bytes.Equal(source.MCP[0], opened.MCP[0]) ||
 		!bytes.Contains(loads[0], []byte("frozen fixture persona")) {
 		t.Fatal("child was not opened with the frozen setup and fresh MCP registration")
