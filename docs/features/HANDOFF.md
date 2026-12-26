@@ -135,8 +135,16 @@ Follow the selected skill. Archives are not live queues.
   this checkpoint, including the dispatch inventory, snapshot precheck and notice repair.
   Spec checks passed. Removing cursor advancement failed the contention test.
   Review of `18c3f6e6` passed focused shuffled plain SQLite and FTS5 race checks,
-  including R79 room continuation and refusal. Follow R80-STORE-1 in Review findings
-  before moving check and continuation settlement.
+  including R79 room continuation and refusal. R80-STORE-1 closed after
+  independent check `tk_21fdc83d02c307ae` and repairs `6156902a` and `953d140d`.
+  The committed old-probe regression failed on `b95cb7f8` and passed on
+  `953d140d`. Cleanup requeues either kind of unstarted claim and preserves
+  started claims for settlement.
+  Isolated `13502eee` passed both full Go suites, spec checks, and `make build`
+  with the verified embed. The pin covers all Go checkpoints since `8d790a5a`,
+  including R83 Send now extraction and request-ID repair, both R80 repairs,
+  and R81 Cancel. Evidence is under `r80-store-1/combined-13502eee/` in project resources.
+  The integration slot is released.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -207,8 +215,10 @@ Follow the selected skill. Archives are not live queues.
   Independent review closed Cancel on `3cc92e37` without findings. Focused
   server checks passed before and after extraction. Plain SQLite and FTS5
   race checks passed across server, messaging and state. Removing the agent
-  check failed the masked-refusal assertion. The coordinator owns the combined
-  Go suites and build.
+  check failed the masked-refusal assertion. At `13502eee`, four FTS5 race checks
+  passed for start-lock contention, REST cancellation and runtime release,
+  agent authorization, and MCP creator lookup.
+  The combined Go suites and build include Cancel at that pin.
   The R81 Retry and Re-arm checkpoint shares the assignee gate, durable
   transitions and post-commit publication across REST and MCP. Focused
   pre-extraction characterization passed against `4a9147b0`. Focused plain
@@ -1499,43 +1509,6 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
-
-### [Application services R80 due quota admission](../ready-changes/application-services-and-server-composition.md) (`18c3f6e6`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** R80-STORE-1 (TS-01.R49/R63/R80, TS-10.R40/R43, INV §§5/7/18).
-  Inventory unstarted claim failures across due dispatch and check admission.
-  In `internal/server/quota_due.go:82–90`, a successful claim followed by a failed
-  `GetQuota` loses the attempt token locally and leaves the row outside the sweep
-  until restart. A disposable SQLite authorizer denied just the first SELECT after
-  the claim UPDATE on both `8cc9e9e4` and `18c3f6e6`. After another tick the row
-  was still claimed at revision 2, provider unstarted, absent even an hour ahead.
-  The same read error at `quota_check.go:249` returns silently. In that file's
-  `admitQuotaCheck` owner lookup, denying one task_lineage read after claim in
-  `TestQuotaCheckDefersAtTaskCapacity` instead produced needs_attention with
-  owner_unavailable for an existing task. Reserve that hold for confirmed absence.
-  Retain the exact winning episode, revision and token, reject replaced claims
-  and reuse the continuation's fenced store_failure deferral on transient reads.
-  Surface non-conflict claim write errors and policy read errors currently folded
-  into ordinary refusal. Verify re-admission, untouched replacements, no check
-  allowance spent, and unchanged R79 room admission and refusal.
-
-  Repair checkpoint: the due claim and check admission share the exact-claim
-  reread and fenced deferral. Due policy reads and non-conflict claim writes
-  report errors. Transient check owner, selection, project and eligibility
-  reads defer; the started receipt is read before the allowance charge
-  commits. Cleanup that invalidates an unstarted check makes it due again.
-  SQLite fault injection reproduced the stranded claims, false owner hold and
-  premature allowance charge before the fix. The focused regression cases
-  cover re-admission without restart, stale claims and R79 room admission
-  and refusal. Leave the finding open pending the independent fix check.
-  Full Go and build stay with the shared coordinator.
-
-  Independent check `tk_21fdc83d02c307ae` on `6156902a` reproduced a stranded
-  continuation when old probe cleanup advanced the claim revision. The follow-up
-  atomically returns either kind of unstarted claim to the due sweep and preserves
-  started checks and provider turns for settlement. The continuation regression
-  failed before the follow-up, and the started-provider case checks against replay.
-  Independent confirmation of the follow-up remains owed.
 
 ### Installed Antigravity restore test (`06726ad5`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
