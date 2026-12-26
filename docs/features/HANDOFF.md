@@ -26,6 +26,10 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **v0.32.0 is prepared, not tagged or pushed (2026-12-26).** Local checks and architecture
+  coverage passed. The operator approved pushing main and the tag, but must first decide the
+  expired Android and Ubuntu waivers. The gate refuses only SKILL-PICK-IME-1.
+  [Release notes](../archive/state/RELEASE-v0.32.0-notes.md) hold evidence and scope.
 - **v0.31.0 is published (2026-12-25).** [Release](https://github.com/AsaphNoam/Chuck/releases/tag/v0.31.0)
   from `ceefb78f`. The architecture receipt, [release run](https://github.com/AsaphNoam/Chuck/actions/runs/51675041580)
   and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51675041462) passed on that commit.

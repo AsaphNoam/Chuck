@@ -42,3 +42,26 @@ and direct Codex 0.172.0. The release contains no Antigravity executable.
 The embedded operating guidance now distinguishes blocking and asynchronous questions and names
 the CLI follow-up consent flag (FS-18, TS-11.R1/R8). Chuck's agent-facing tool definitions did
 not change in this range.
+
+## Local preparation
+
+All checks ran on 2026-12-26 on an Apple-silicon Mac with Go 1.26.6, Node 22.23.1,
+`CHUCK_RUNTIME_ROOT` unset, `GOFLAGS=-p=1` and the shared Go cache.
+
+- **Go:** every package passed on `bbc4f03c`, untagged and with `sqlite_fts5`, along with the spec
+  checks. These were the parts of `make test` run in parallel, with the server package split in two
+  per variant. All 1,024 listed server tests ran in each variant. Skips were live-provider, manual
+  browser, non-Mac and build-variant cases.
+- **UI:** all 2,039 tests passed on `946ddf88`. UI source is unchanged since.
+- **Build:** `make dist VERSION=0.32.0` passed on `bbc4f03c`. The binary reports 0.32.0 with
+  `sqlite_fts5`, and the generated embedded index matches the tracked one.
+- **Release gate:** its 13 tests passed. The gate still refuses the candidate for SKILL-PICK-IME-1.
+
+The [architecture receipt](../reviews/architecture/v0.31.0-next.json) reuses the review of
+`99d93c93`, with verified coverage of the later repairs and this preparation. No release archive
+was assembled locally. Hosted CI does that. Logs are in shared resources under `release-v0.32.0/`.
+
+## Decision needed
+
+The v0.31.0 waivers for the physical Android keyboard check and the Ubuntu desktop, SSH and
+signed-in provider rows covered that version only. Both sets of checks remain unverified.
