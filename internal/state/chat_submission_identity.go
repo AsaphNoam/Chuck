@@ -5,13 +5,20 @@ import "errors"
 // ErrChatSubmissionConflict means another chat submission owns the request ID.
 var ErrChatSubmissionConflict = errors.New("request id already belongs to different content")
 
-// ChatMessageReceipt reads ordinary Send and typed Steer replays. After a
-// miss, a Send now admission with this ID makes it a conflict.
+// ChatMessageReceipt reads ordinary Send and typed Steer replays. A local
+// Send now admission takes precedence over an imported assignment receipt.
 func (s *Store) ChatMessageReceipt(agentID, requestID string) (AttachmentReceipt, error) {
-	rec, err := s.AcceptedAttachmentReceipt(agentID, requestID)
-	if errors.Is(err, ErrNotFound) {
-		if conflict := checkChatMessageID(s.db, agentID, requestID); conflict != nil {
-			return AttachmentReceipt{}, conflict
+	return chatMessageReceipt(s.db, agentID, requestID)
+}
+
+func chatMessageReceipt(q rowQuerier, agentID, requestID string) (AttachmentReceipt, error) {
+	rec, err := acceptedAttachmentReceipt(q, agentID, requestID)
+	// A move transfers delivery ownership. Command replay at the source
+	// remains valid, while the successor can already own this ID locally.
+	imported := err == nil && rec.SourceAgentID != "" && rec.AgentID == agentID
+	if imported || errors.Is(err, ErrNotFound) {
+		if err := checkChatMessageID(q, agentID, requestID); err != nil {
+			return AttachmentReceipt{}, err
 		}
 	}
 	return rec, err

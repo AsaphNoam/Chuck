@@ -216,8 +216,10 @@ func resolveDraftRefusal(store *state.Store, agentID, requestID, reason string) 
 		return state.AttachmentReceipt{}, nil
 	}
 	if err == nil && decision == "accepted" {
-		if rec, err := store.AcceptedAttachmentReceipt(agentID, requestID); err == nil {
+		if rec, err := store.ChatMessageReceipt(agentID, requestID); err == nil {
 			return rec, nil
+		} else if errors.Is(err, state.ErrChatSubmissionConflict) {
+			return state.AttachmentReceipt{}, chatSubmissionLookupError(err)
 		}
 	}
 	return state.AttachmentReceipt{}, apiError(runtime.CodeInternal, "cannot verify the Send decision; check its status before retrying")

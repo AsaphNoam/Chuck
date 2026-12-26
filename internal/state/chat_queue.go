@@ -700,14 +700,11 @@ func (s *Store) RecordDraftSendRefusal(agentID, requestID, reason string) (strin
 	if !errors.Is(err, sql.ErrNoRows) {
 		return "", err
 	}
-	var exists int
-	if err := tx.QueryRow(`SELECT COUNT(*) FROM attachment_receipts WHERE (agent_id=? OR source_agent_id=?) AND request_id=? AND draft_provisional=0`, agentID, agentID, requestID).Scan(&exists); err != nil {
-		return "", err
-	}
-	if exists > 0 {
+	_, err = chatMessageReceipt(tx, agentID, requestID)
+	if err == nil {
 		return "accepted", nil
 	}
-	if err := checkChatMessageID(tx, agentID, requestID); err != nil {
+	if !errors.Is(err, ErrNotFound) {
 		return "", err
 	}
 	if _, err := tx.Exec(`INSERT INTO draft_send_decisions(agent_id,request_id,decision,reason,created_at) VALUES(?,?,'refused',?,?)`, agentID, requestID, reason, formatTime(time.Now().UTC())); err != nil {

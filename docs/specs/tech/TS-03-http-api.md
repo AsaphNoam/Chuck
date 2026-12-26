@@ -1471,7 +1471,10 @@ exact replay still projects its receipt. The admitting transaction writes the TS
 admission row, so replay by this request ID finds the head receipt and projects its current
 state. Send now, ordinary Send and typed Steer share request IDs within a conversation.
 An ID already used by another of these commands returns the structured request-content conflict
-(409), including when the original Send receipt has moved to an assignment successor. Check
+(409), including when the original Send receipt has moved to an assignment successor. The
+successor can already have a Send now admission with that ID. Replaying the admission at the
+successor or the original Send at its source still works, and an ordinary Send using that ID
+at the successor conflicts. Assignment delivery keeps the moved receipt. Check
 both kinds of durable evidence before accepting input or changing the head. An unreadable
 identity returns an internal error. A Send now replay projects the current receipt.
 
@@ -1954,6 +1957,8 @@ Retained collapse preferences are not migrated.
   and `TestMovedInputReplayDoesNotSendAnotherProviderTurn` exercise the structured conflict
   in both directions at the prompt and Steer routes. Send now submission tests cover the
   claim after a competing receipt write, unavailable evidence and replay after Stop.
+  `TestMovedInputCannotReplayOverSuccessorsSendNow` verifies both original replays and the
+  conflicting successor Send after an assignment receipt moves.
 - Errors/middleware: `internal/server/apierror.go`, `middleware.go`, `security.go`.
 - SSE/bus: `internal/server/sse.go`, `internal/bus/bus.go`, `ui/src/api/sse.ts`.
 - Terminal upgrade: `internal/server/terminal.go`.

@@ -63,9 +63,9 @@ func scanAttachmentReceipt(row receiptScanner) (AttachmentReceipt, error) {
 	return r, err
 }
 
-func (s *Store) readPromptReceipt(where, agentID, requestID string) (AttachmentReceipt, error) {
+func readPromptReceipt(q rowQuerier, where, agentID, requestID string) (AttachmentReceipt, error) {
 	var r AttachmentReceipt
-	err := s.db.QueryRow(`SELECT `+attachmentReceiptColumns+`,`+quotaRecoveryPending+` FROM attachment_receipts AS source WHERE `+where,
+	err := q.QueryRow(`SELECT `+attachmentReceiptColumns+`,`+quotaRecoveryPending+` FROM attachment_receipts AS source WHERE `+where,
 		agentID, requestID).Scan(append(receiptScanTargets(&r), &r.QuotaPending)...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, ErrNotFound
@@ -74,18 +74,22 @@ func (s *Store) readPromptReceipt(where, agentID, requestID string) (AttachmentR
 }
 
 func (s *Store) AttachmentReceipt(agentID, requestID string) (AttachmentReceipt, error) {
-	return s.readPromptReceipt("agent_id=? AND request_id=?", agentID, requestID)
+	return readPromptReceipt(s.db, "agent_id=? AND request_id=?", agentID, requestID)
 }
 
 // AcceptedAttachmentReceipt finds the receipt a conversation accepted for
 // requestID, including one since moved to its assignment's new owner, so a
 // replay of the original command never delivers it again (TS-09.R69).
 func (s *Store) AcceptedAttachmentReceipt(agentID, requestID string) (AttachmentReceipt, error) {
-	r, err := s.readPromptReceipt("agent_id=? AND request_id=? AND draft_provisional=0", agentID, requestID)
+	return acceptedAttachmentReceipt(s.db, agentID, requestID)
+}
+
+func acceptedAttachmentReceipt(q rowQuerier, agentID, requestID string) (AttachmentReceipt, error) {
+	r, err := readPromptReceipt(q, "agent_id=? AND request_id=? AND draft_provisional=0", agentID, requestID)
 	if !errors.Is(err, ErrNotFound) {
 		return r, err
 	}
-	return s.readPromptReceipt("source_agent_id=? AND request_id=? ORDER BY rowid LIMIT 1", agentID, requestID)
+	return readPromptReceipt(q, "source_agent_id=? AND request_id=? ORDER BY rowid LIMIT 1", agentID, requestID)
 }
 
 // MovedAttachmentReceipts lists receipts whose attachment bytes were accepted

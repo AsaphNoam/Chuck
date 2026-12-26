@@ -526,6 +526,68 @@ func TestMovedInputReplayDoesNotSendAnotherProviderTurn(t *testing.T) {
 	}
 }
 
+func TestMovedInputCannotReplayOverSuccessorsSendNow(t *testing.T) {
+	srv, ts, promptLog := activationTestServer(t)
+	source := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	successor := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	sourceURL := ts.URL + "/api/sessions/" + source + "/prompt"
+	successorURL := ts.URL + "/api/sessions/" + successor + "/prompt"
+	const sharedID = "shared-input"
+
+	if err := srv.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{
+		AgentID: successor, RequestID: "held", PayloadHash: "held", Action: "prompt", MessageJSON: `{"text":"successor head"}`,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	head, err := srv.stateStore.QueueChatInput(successor, "held", state.ChatEnqueue{Generation: srv.registry.Generation(successor)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := map[string]any{"request_id": sharedID, "held_id": head.QueueEntryID, "expected_revision": 1, "admit": "head"}
+	assertSendNow := func() {
+		t.Helper()
+		if resp, body := queueRequest(t, http.MethodPost, successorURL, now); resp.StatusCode != http.StatusAccepted || body["request_id"] != "held" {
+			t.Fatalf("successor's Send now: %d %v", resp.StatusCode, body)
+		}
+	}
+	assertSendNow()
+	waitPrompts(t, promptLog, 1)
+	waitTurnReleased(t, srv, successor)
+
+	for i := 0; i < cap(srv.taskStartSlots); i++ {
+		srv.taskStartSlots <- struct{}{}
+	}
+	task := createPipelineSnapshotTask(t, srv, "pr_successor_collision", "tk_successor_collision", inputSnapshot)
+	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state='waiting', assigned_agent_id=? WHERE task_id=?`, source, task.TaskID); err != nil {
+		t.Fatal(err)
+	}
+	command := map[string]string{"text": "original assignment input", "request_id": sharedID}
+	if resp, body := queueRequest(t, http.MethodPost, sourceURL, command); resp.StatusCode != http.StatusAccepted || body["delivery"] != "queued" {
+		t.Fatalf("source acceptance: %d %v", resp.StatusCode, body)
+	}
+	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state='running', assigned_agent_id=? WHERE task_id=?`, successor, task.TaskID); err != nil {
+		t.Fatal(err)
+	}
+	moved, ok, err := srv.stateStore.TakeQueuedAssignmentInput(successor)
+	if err != nil || !ok || moved.SourceAgentID != source || moved.RequestID != sharedID {
+		t.Fatalf("successor claim: %+v %v %v", moved, ok, err)
+	}
+
+	if resp, body := queueRequest(t, http.MethodPost, successorURL, command); resp.StatusCode != http.StatusConflict || queueErrorCode(body) != "conflict" {
+		t.Errorf("ordinary Send under the successor's Send now ID: %d %v", resp.StatusCode, body)
+	}
+	if _, ae := resolveDraftRefusal(srv.stateStore, successor, sharedID, "message_too_large"); ae == nil || ae.Code != runtime.CodeConflict {
+		t.Errorf("draft refusal lookup under the successor's Send now ID: %v", ae)
+	}
+	assertSendNow()
+	if resp, body := queueRequest(t, http.MethodPost, sourceURL, command); resp.StatusCode != http.StatusAccepted || body["delivery"] != "queued" || body["agent_id"] != successor {
+		t.Fatalf("source replay of the moved input: %d %v", resp.StatusCode, body)
+	}
+	if got := promptCount(t, promptLog); got != 1 {
+		t.Fatalf("collision or replay delivered another prompt: got %d prompts, want 1", got)
+	}
+}
+
 // ARCH-NEXT-2, TS-09.R69 — a restart between the claim that moves queued
 // input to the new owner and the copy of its attachments still leaves the
 // accepted recovery usable in the new owner's conversation.
