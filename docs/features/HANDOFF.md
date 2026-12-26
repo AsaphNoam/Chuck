@@ -260,6 +260,8 @@ Follow the selected skill. Archives are not live queues.
   restart settlement, park propagation and waiter wake. A SQLite test without
   Server caught an obsolete retry reaping a replacement attempt when the
   attempt-ID guard was removed in a disposable overlay. Spec checks passed.
+  Independent review of `d91d496e` found R81-INTERRUPT-1. See Review findings
+  for the startup interruption repair and verification owed by `/fix`.
   Ready admission and guarded runtime cleanup are the remaining checkpoints.
   The operator coordinates combined Go suites and the build.
   The initial R82 checkpoint moves guarded formulation publication and cleanup settlement
@@ -1546,6 +1548,30 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Application services R81 startup recovery (`d91d496e`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix — R81-INTERRUPT-1.** In `internal/server/task_start_recovery.go`,
+`settle` treats every borrowed interruption as complete. The shared
+`interruptTask` in `internal/server/task_dispatcher.go` only logs a failed
+write. Inventory both callers together. A borrowed start and a non-quota-held
+running assignment can each retain their exclusive claim without a live owner,
+an actionable interruption for waiters or an automatic retry in this process
+(FS-16.R4/R17/R33, TS-01.R75/R81, TS-10.R15/R29, INV §§7/15/18/23).
+
+A disposable SQLite probe on `940751cd` and the parent of `d91d496e` admitted
+a borrowed task, confirming it for the running case. A BEFORE UPDATE OF state
+trigger raised ABORT for `NEW.state='interrupted'`. Startup returned success.
+After dropping the trigger, three rounds of start recovery, wait reconciliation
+and ready dispatch left each original state and claim intact. Both controls
+without the trigger reached interrupted. Focused shuffled server tests passed
+in plain SQLite and FTS5 race mode, including replacement, contention, rotation,
+restart, park propagation and waiter wake.
+
+`/fix` should retain failed interruptions for bounded recovery, rechecking the
+original assignment, quota holds and current state before acting. Verify a
+watcher wakes after settlement, a replacement stays untouched and no borrowed
+runtime is stopped. Distinguish a failed write from a failed post-commit read.
 
 ### Application services R80 check settlement (`7cad0d66`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
