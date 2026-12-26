@@ -110,11 +110,15 @@ VALUES (?, 'legacy.go', '/workspace/legacy.go', 9, 9, '2026-06-28T10:00:01Z', '2
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d body=%s, want 200", rec.Code, rec.Body.String())
 	}
+	type diffRef struct {
+		Seq        int64  `json:"seq"`
+		ToolCallID string `json:"tool_call_id"`
+	}
 	var resp struct {
 		Files []struct {
-			Path     string            `json:"path"`
-			HasDiff  bool              `json:"has_diff"`
-			DiffRefs []json.RawMessage `json:"diff_refs"`
+			Path     string    `json:"path"`
+			HasDiff  bool      `json:"has_diff"`
+			DiffRefs []diffRef `json:"diff_refs"`
 		} `json:"files"`
 		WorkspaceRoot json.RawMessage `json:"workspace_root"`
 	}
@@ -127,7 +131,7 @@ VALUES (?, 'legacy.go', '/workspace/legacy.go', 9, 9, '2026-06-28T10:00:01Z', '2
 	}
 	recent, legacy := resp.Files[0], resp.Files[1]
 	if !recent.HasDiff || len(recent.DiffRefs) != 1 ||
-		string(recent.DiffRefs[0]) != `{"seq":1,"tool_call_id":"tc_recent"}` {
+		recent.DiffRefs[0] != (diffRef{Seq: 1, ToolCallID: "tc_recent"}) {
 		t.Fatalf("lost transcript diff reference: %s", rec.Body.String())
 	}
 	if !legacy.HasDiff || legacy.DiffRefs == nil || len(legacy.DiffRefs) != 0 {
@@ -221,35 +225,43 @@ func TestCommandsEndpointRows(t *testing.T) {
 	srv := testServer(t, false)
 	seedSessionForTracking(t, srv)
 	ix := srv.indexer
+	if _, err := srv.stateStore.DB().Exec(`
+INSERT INTO tracked_commands(agent_id, seq, ts, tool_call_id, command)
+VALUES ('a_other', 3, '2026-06-28T10:00:03Z', 'tc_3', 'other command')`); err != nil {
+		t.Fatal(err)
+	}
 
-	// 2 bash tool_calls. ToolCallData.Name must be a known command tool; command lives in Args.
-	for _, tc := range []struct {
-		seq  int64
-		cmd  string
-		tcID string
-	}{
-		{1, "npm test -- --watch=false", "tc_1"},
-		{2, "git status", "tc_2"},
-	} {
-		args, _ := json.Marshal(map[string]any{"command": tc.cmd})
+	type commandRow struct {
+		Command    string `json:"command"`
+		Seq        int64  `json:"seq"`
+		Ts         string `json:"ts"`
+		ToolCallID string `json:"tool_call_id"`
+		ExitStatus string `json:"exit_status"`
+		ExitError  string `json:"exit_error"`
+	}
+	// Clock skew makes timestamp order disagree with transcript order.
+	first := commandRow{"npm test -- --watch=false", 1, "2026-06-28T10:00:02Z", "tc_1", "failed", "exit 1"}
+	second := commandRow{"git status", 2, "2026-06-28T10:00:01Z", "tc_2", "completed", ""}
+	for _, tc := range []commandRow{first, second} {
+		args, _ := json.Marshal(map[string]any{"command": tc.Command})
 		raw, _ := json.Marshal(runtime.ToolCallData{
-			ToolCallID: tc.tcID, Name: "Bash", Args: args, Status: "in_progress",
+			ToolCallID: tc.ToolCallID, Name: "Bash", Args: args, Status: "in_progress",
 		})
 		callEv := runtime.Event{
-			AgentID: "a_fc_test", Seq: tc.seq,
-			Type: runtime.EvToolCall, Ts: "2026-06-28T10:00:0" + string(rune('0'+tc.seq)) + "Z", Data: raw,
+			AgentID: "a_fc_test", Seq: tc.Seq,
+			Type: runtime.EvToolCall, Ts: tc.Ts, Data: raw,
 		}
 		if err := ix.OnEvent("a_fc_test", callEv); err != nil {
-			t.Fatalf("OnEvent tool_call seq=%d: %v", tc.seq, err)
+			t.Fatalf("OnEvent tool_call seq=%d: %v", tc.Seq, err)
 		}
 		// Correlate a tool_result.
-		resRaw, _ := json.Marshal(runtime.ToolResultData{ToolCallID: tc.tcID, Status: "completed"})
+		resRaw, _ := json.Marshal(runtime.ToolResultData{ToolCallID: tc.ToolCallID, Status: tc.ExitStatus, Error: tc.ExitError})
 		resEv := runtime.Event{
-			AgentID: "a_fc_test", Seq: tc.seq + 10,
-			Type: runtime.EvToolResult, Ts: "2026-06-28T10:00:1" + string(rune('0'+tc.seq)) + "Z", Data: resRaw,
+			AgentID: "a_fc_test", Seq: tc.Seq + 10,
+			Type: runtime.EvToolResult, Ts: "2026-06-28T10:00:1" + string(rune('0'+tc.Seq)) + "Z", Data: resRaw,
 		}
 		if err := ix.OnEvent("a_fc_test", resEv); err != nil {
-			t.Fatalf("OnEvent tool_result seq=%d: %v", tc.seq+10, err)
+			t.Fatalf("OnEvent tool_result seq=%d: %v", tc.Seq+10, err)
 		}
 	}
 
@@ -259,10 +271,7 @@ func TestCommandsEndpointRows(t *testing.T) {
 		t.Fatalf("status = %d body=%s", rec.Code, rec.Body.String())
 	}
 	var resp struct {
-		Commands []struct {
-			Command    string `json:"command"`
-			ExitStatus string `json:"exit_status"`
-		} `json:"commands"`
+		Commands []commandRow `json:"commands"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("unmarshal: %v", err)
@@ -270,10 +279,8 @@ func TestCommandsEndpointRows(t *testing.T) {
 	if len(resp.Commands) != 2 {
 		t.Fatalf("commands len = %d, want 2; got %+v", len(resp.Commands), resp.Commands)
 	}
-	for _, c := range resp.Commands {
-		if c.ExitStatus != "completed" {
-			t.Fatalf("command %q exit_status = %q, want completed", c.Command, c.ExitStatus)
-		}
+	if resp.Commands[0] != second || resp.Commands[1] != first {
+		t.Fatalf("unexpected command history: %s", rec.Body.String())
 	}
 }
 

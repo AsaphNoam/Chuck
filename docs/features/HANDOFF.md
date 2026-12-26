@@ -89,6 +89,10 @@ Follow the selected skill. Archives are not live queues.
   reads. The wire characterization passed before the move. Focused state and server
   checks passed twice shuffled in plain SQLite and under FTS5 with the race detector
   on isolated `38a579d9` plus the four scoped Go files. Spec checks passed there.
+  Review of `78aeef2c` closed R78-COMMANDS-1 (INV §§11/17). The revised HTTP
+  test caught reversed command order and another agent's rows independently.
+  Focused tracking checks passed twice shuffled in plain SQLite and under FTS5
+  with the race detector.
   Next is phone file authorization, followed by search-match reads. The operator
   coordinates the combined Go suites and build.
   Initial slice 1 tests cover invocation order, both listener muxes, publication failure,
@@ -598,11 +602,6 @@ chooses a look.
   TS-10.R4/R17 and FS-16.R7/R21/R25. Check the FACTORY-031 publication lock,
   oldest-first admission after capacity returns, borrowed progress across pages,
   worker bounds and shutdown drain. The operator coordinates combined checks.
-
-- **Application services R78 tracked files and commands** — `Move tracked history reads into state`.
-  Review TS-01.R78, FS-05.R15–R19 and INV §§7/11/17. Check ordered and scoped
-  projections, empty arrays, malformed diff references, legacy workspace omission,
-  and cancellation. Combined Go suites and build stay with the operator.
 
 R80 post-admission refusal moved to Review findings for `/fix`.
 
