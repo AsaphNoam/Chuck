@@ -43,5 +43,31 @@
       "severity": "must_fix"
     }
   ],
-  "updates": []
+  "updates": [
+    {
+      "kind": "fix",
+      "commits": [
+        "fc340137b396656b1e74e33565f3e7843df4e02e",
+        "9b8778537c4edae8dca4418cacd75fee7264c5e1"
+      ],
+      "finding_ids": [
+        "ARCH-POST031-1",
+        "ARCH-POST031-2",
+        "ARCH-POST031-3",
+        "ARCH-POST031-4",
+        "ARCH-POST031-5",
+        "ARCH-POST031-6"
+      ],
+      "closes": [
+        "ARCH-POST031-1",
+        "ARCH-POST031-2",
+        "ARCH-POST031-3",
+        "ARCH-POST031-4",
+        "ARCH-POST031-5",
+        "ARCH-POST031-6"
+      ],
+      "verified": true,
+      "evidence": "Focused regressions cover all six findings; the audit's seven probes failed at 162ee1e7 and passed on the first repair. Independent check tk_9f2f25319dfbae7c saw all six guards fail under mutation and found follow-up defects, repaired in the second commit; each new regression failed with its guard removed. Server and state suites passed with and without sqlite_fts5 on the final code, with focused FTS5 race runs and spec checks. All other packages and the build passed on the first commit."
+    }
+  ]
 }
