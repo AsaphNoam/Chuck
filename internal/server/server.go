@@ -138,10 +138,7 @@ type Server struct {
 	taskSweepCapacityBlocked bool
 	mailSweepMu              sync.Mutex
 	mailSweepAfter           state.Activation
-	// startupStartRetries contains only reservations whose startup reap failed;
-	// live admissions never enter this set.
-	startupStartRetries    map[string]string
-	startupStartRetryOrder []string
+	taskStartRecovery        taskStartRecovery
 
 	hookMu             sync.Mutex
 	hookTokens         map[string]string // agent_id -> per-launch hook token (Phase 2 persists these)
@@ -379,7 +376,6 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		thinkTankSlots:            make(chan struct{}, thinkTankProgressBatch),
 		thinkTankRooms:            map[string]struct{}{},
 		taskStartLocks:            map[string]*taskStartLock{},
-		startupStartRetries:       map[string]string{},
 		cfg:                       cfg,
 		log:                       log,
 		knowledge:                 installedKnowledge,
@@ -491,6 +487,14 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		publish:            s.publishTaskUpdate,
 		recoverParkedStage: s.recoverParkedStageTask,
 		dispatchCommitted:  s.dispatchCommittedTasks,
+	}
+	s.taskStartRecovery = taskStartRecovery{
+		store:                    stateStore,
+		log:                      log,
+		tryLockStart:             s.tryLockTaskStart,
+		reap:                     s.StopStage,
+		interrupt:                s.interruptTask,
+		publishUnsuccessfulStart: s.taskProgress.publishUnsuccessfulStart,
 	}
 	// An accepted task result releases the arms waiting on it. The registration is
 	// already committed when this fires, so a dropped notification only delays the

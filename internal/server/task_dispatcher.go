@@ -54,54 +54,8 @@ func (s *Server) runTaskDispatcher(ctx context.Context) {
 	}
 }
 
-// recoverStartingTasks retries the bounded set of reservations that startup
-// could not reap. A task-start lock is acquired before the durable row is
-// re-read, so an in-process start either finishes first or is prevented from
-// beginning while recovery owns the reservation (INV §5, §15).
 func (s *Server) recoverStartingTasks(ctx context.Context) {
-	s.taskStartMu.Lock()
-	retries := make(map[string]string, taskDispatchBatch)
-	ids := make([]string, 0, taskDispatchBatch)
-	for _, taskID := range s.startupStartRetryOrder {
-		if len(ids) == taskDispatchBatch {
-			break
-		}
-		attemptID, ok := s.startupStartRetries[taskID]
-		if !ok {
-			continue
-		}
-		retries[taskID] = attemptID
-		ids = append(ids, taskID)
-	}
-	s.taskStartMu.Unlock()
-	for _, taskID := range ids {
-		attemptID := retries[taskID]
-		unlock, ok := s.tryLockTaskStart(taskID)
-		if !ok {
-			s.taskStartMu.Lock()
-			s.rotateStartupStartRetryLocked(taskID)
-			s.taskStartMu.Unlock()
-			continue
-		}
-		fresh, err := s.stateStore.ReadTask(taskID)
-		retain := err != nil && !errors.Is(err, state.ErrNotFound)
-		if err == nil && fresh.State == state.TaskStarting && fresh.StartAttemptID == attemptID {
-			retain = s.recoverStartAttempt(ctx, fresh)
-		} else if err == nil {
-			// The reservation settled or was superseded; it no longer belongs to
-			// startup recovery.
-			retain = false
-		}
-		s.taskStartMu.Lock()
-		if retain {
-			s.rotateStartupStartRetryLocked(taskID)
-		} else {
-			delete(s.startupStartRetries, taskID)
-			s.removeStartupStartRetryLocked(taskID)
-		}
-		s.taskStartMu.Unlock()
-		unlock()
-	}
+	s.taskStartRecovery.retry(ctx)
 }
 
 // dispatchCommittedTasks starts work a caller has just committed without waiting
@@ -835,9 +789,7 @@ func (s *Server) recoverTasks(ctx context.Context) error {
 			s.interruptTask(task, "the server restarted while this task was running")
 			continue
 		}
-		if s.recoverStartAttempt(ctx, task) {
-			s.rememberStartupStartRetry(task)
-		}
+		s.taskStartRecovery.recover(ctx, task)
 	}
 	// Arms may have been satisfied by a result committed just before the crash.
 	// Re-evaluating is a no-op when nothing changed, because evaluation reads the
@@ -864,60 +816,6 @@ func (s *Server) recoverTasks(ctx context.Context) error {
 	// The first batch is rediscovered here; the dispatcher tick continues it.
 	s.taskProgress.reconcileTaskWaits()
 	return nil
-}
-
-// recoverStartAttempt resolves one interrupted start by the runtime claim it
-// reserved. A runtime this attempt would have created or woken is reaped and the
-// task is started once more within its attempt limit; a runtime it merely
-// borrowed is never touched, because it belongs to someone else and this
-// feature's promise does not lapse because Chuck restarted. That task becomes
-// interrupted, since whether the assignment reached that conversation cannot be
-// known and delivering it twice is worse than asking a person (FS-16.R4, R17).
-func (s *Server) recoverStartAttempt(ctx context.Context, task state.Task) bool {
-	if task.RuntimeClaim == state.ClaimBorrowed {
-		s.interruptTask(task, "the server restarted while this task was starting in an existing conversation")
-		return false
-	}
-	if task.AssignedAgentID != "" {
-		if err := s.StopStage(ctx, task.AssignedAgentID); err != nil {
-			s.log.Warn("reap interrupted task runtime failed", "task", task.TaskID, "err", err)
-			// The starting row still owns this runtime. Do not clear that only
-			// durable claim after a failed reap; the next recovery pass can try
-			// again without admitting a second agent (INV §4/§15).
-			return true
-		}
-	}
-	if failed, ok, err := s.stateStore.FailTaskStart(task.TaskID, task.StartAttemptID,
-		"the server restarted during this start attempt"); err != nil {
-		s.log.Warn("recover start attempt failed", "task", task.TaskID, "err", err)
-		return true
-	} else if ok {
-		s.taskProgress.publishUnsuccessfulStart(failed)
-	}
-	return false
-}
-
-func (s *Server) rememberStartupStartRetry(task state.Task) {
-	s.taskStartMu.Lock()
-	defer s.taskStartMu.Unlock()
-	if _, exists := s.startupStartRetries[task.TaskID]; !exists {
-		s.startupStartRetries[task.TaskID] = task.StartAttemptID
-		s.startupStartRetryOrder = append(s.startupStartRetryOrder, task.TaskID)
-	}
-}
-
-func (s *Server) rotateStartupStartRetryLocked(taskID string) {
-	s.removeStartupStartRetryLocked(taskID)
-	s.startupStartRetryOrder = append(s.startupStartRetryOrder, taskID)
-}
-
-func (s *Server) removeStartupStartRetryLocked(taskID string) {
-	for i, id := range s.startupStartRetryOrder {
-		if id == taskID {
-			s.startupStartRetryOrder = append(s.startupStartRetryOrder[:i], s.startupStartRetryOrder[i+1:]...)
-			return
-		}
-	}
 }
 
 // finishInterruptedRelease completes a stop and release a reporting turn never

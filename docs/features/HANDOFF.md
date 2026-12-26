@@ -252,8 +252,16 @@ Follow the selected skill. Archives are not live queues.
   in the wake write. Both assertions failed against the parent: the old park blocked a child
   created after Retry and woke a waiter registered at the retried revision. Focused plain
   SQLite and shuffled FTS5 race checks passed. The shared coordinator `a_30fa7a` owns
-  combined Go verification and the build on `5aa5052d`. The next checkpoint groups ready
-  admission, startup retry state and guarded runtime cleanup around dispatch progression.
+  combined Go verification and the build on `5aa5052d`.
+  The R81 startup recovery checkpoint moves interrupted-start settlement and its
+  bounded retry queue into one private operation. The server supplies the shared
+  task-start lock, runtime stop and post-commit progression. Focused plain SQLite
+  and shuffled FTS5 race checks passed for startup contention, retry rotation,
+  restart settlement, park propagation and waiter wake. A SQLite test without
+  Server caught an obsolete retry reaping a replacement attempt when the
+  attempt-ID guard was removed in a disposable overlay. Spec checks passed.
+  Ready admission and guarded runtime cleanup are the remaining checkpoints.
+  The operator coordinates combined Go suites and the build.
   The initial R82 checkpoint moves guarded formulation publication and cleanup settlement
   into a private operation. The pre-extraction SQLite characterization passed for a current
   attempt, an active lifecycle claim, a replaced origin, cancellation, deadline and resolution.

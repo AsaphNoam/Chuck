@@ -64,7 +64,7 @@ func TestParkedOwnerAfterRestartIsRecovered(t *testing.T) {
 		t.Fatal(err)
 	}
 	task, _ = srv.stateStore.ReadTask(task.TaskID)
-	srv.recoverStartAttempt(context.Background(), task)
+	srv.taskStartRecovery.recover(context.Background(), task)
 	assertOwnerRecovered(t, srv, "pr_start", task.TaskID)
 
 	stranded := createPipelineSnapshotTask(t, srv, "pr_stranded", "tk_stranded", stallSnapshot)
