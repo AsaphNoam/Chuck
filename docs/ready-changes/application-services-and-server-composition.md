@@ -102,3 +102,14 @@ These are comparison cases for the migrations above.
 | Held or writing input, Stop, restart or lost reply | Queue and receipt retain exact recovery or possible delivery under TS-02.R73. | Preserve files, quota precedence and warnings. No uncertain automatic resend. |
 | Checkout removal meets live or uncertain use | Existing workspace survives. | Prompt refusal. A start cannot enter during removal. |
 | Restart with run checkout marked removing | Workspace becomes removed on proven absence, otherwise ready for review. | No repeated deletion without fresh consent. |
+
+### R80 continuation receipt ownership
+
+| Entry point | Writer or consumer | Ownership across transitions |
+|---|---|---|
+| Runtime quota progress through the server event sink | `confirmProgress` and `MarkQuotaNotice` | Qualifying root progress commits the key against the admitted attempt. Repeated evidence uses the same key. |
+| Runtime terminal settlement through `settleQuotaTurn` | `confirmSuccess`, `ConfirmQuotaSuccess` and `CompleteQuota` | Success and key commit together. Completion requires acknowledged history and the exact current success receipt, then releases the room hold where applicable and settles only the matching input chain. |
+| Non-quota failure, manual settlement, and owner closure | `HoldQuota`, `HoldQuotaManualTurn`, `ResolveQuota`, quota controls and room closure | Phase, reason and manual authority each have their own fences. An already earned notice stays with its exact attempt regardless of phase. |
+| New or renewed quota evidence | `observeQuotaTx` through ordinary/task/pipeline/room observation | Transfer the outstanding notice in the episode replacement transaction. A retired receipt authorizes transcript repair only. New claims and isolated checks carry no old receipt authority. |
+| Live append or stopped repair | Shared journal through `persistQuotaNotice`, then the index transaction | Use the original key and execution tuple. Acknowledge the current receipt or consume the retired receipt with the session counter update. Agent deletion removes the remaining receipts. |
+| Restart and periodic recovery | `RecoverQuotaClaims`, then `quotaContinuation.repair` at startup and on the task tick | Recover current success even when the old receipt has no key. Acknowledge progress before holding an interrupted claim. The bounded cursor visits later receipts through writer failures and wraps to retry them. |

@@ -1264,7 +1264,11 @@ needs-attention. At most one pending source activation is associated with the cu
 replacement, cancellation and receipt writes compare that episode/revision in one transaction.
 Retain the one current record until conversation deletion; normal agent deletion removes it and
 its pending activation. A newer episode replaces the current record without rewriting transcript
-history. Startup preserves its exact unfinished owner before generic task/run/room recovery.
+history. Replacement atomically moves any outstanding notice to an attempt-keyed receipt
+containing only the agent, episode, attempt, generation, turn and notice key. The index transaction
+consumes that receipt with the session counter update. Agent deletion removes any remaining
+receipts. Startup preserves the current episode's exact unfinished owner before generic
+task/run/room recovery.
 
 Version-1 `config.json` adds optional boolean `auto_continue`, with omission resolving true and
 explicit false preserved for fresh and existing installations. It is live server policy, never

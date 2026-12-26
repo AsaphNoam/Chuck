@@ -573,12 +573,18 @@ parallel copy of them.
   counters and acknowledge that key in one SQLite transaction, for live and stopped writers alike;
   stopped repair reconciles session counters from the durable transcript before acknowledging an
   already-appended notice, including one indexed by an older live writer before a crash. Failed/uncertain
-  append remains recoverable without re-running the provider turn. Ordinary notice projection keeps
+  append remains recoverable without re-running the provider turn. Commit terminal success and
+  its notice key together. Repair can supply the key for older exact success receipts, including
+  those held as uncertain on restart. An outstanding progress notice survives a hold, cancellation,
+  or episode replacement. Only the current exact successful continuation settles interrupted input.
+  Startup and the task tick visit bounded pages and advance the cursor even when an append fails.
+  Ordinary notice projection keeps
   it out of assistant previews and search text, and replay in desktop/Archive/phone uses the shared
   event reducer.
 
 Implementation: bounded dispatch, owner transitions, startup recovery and controls live in
 `internal/server/quota.go`, `quota_controls.go`, `quota_dispatch.go`, `quota_notice.go`,
+`quota_continuation_settlement.go`,
 `internal/server/server.go`, `internal/server/sessions.go`, `internal/server/config_handlers.go`,
 and `internal/state/quota.go`, `quota_admission.go`, `quota_controls.go`, `quota_owners.go`,
 `quota_projection.go`, `quota_notices.go`, and `quota_success.go`; ordinary and Think Tank

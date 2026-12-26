@@ -2,8 +2,6 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -22,6 +20,8 @@ type quotaContinuationSettlement struct {
 	ownsGeneration        func(agentID, generation string) bool
 	touch                 func(agentID string) error
 	publishRecoveryChange func(agentID, requestID string)
+	repairMu              sync.Mutex
+	repairAfter           state.QuotaNoticeCursor
 }
 
 // A single lock covers live-writer and stopped-writer retries and prevents
@@ -73,11 +73,6 @@ func qualifyingQuotaProgress(ev runtime.Event) bool {
 	}
 }
 
-func quotaNoticeKey(q state.QuotaIntent) string {
-	sum := sha256.Sum256([]byte(q.AgentID + "\x00" + q.EpisodeID + "\x00" + q.AttemptToken))
-	return "quota-notice-" + hex.EncodeToString(sum[:])
-}
-
 func (c *quotaContinuationSettlement) reconcileNotice(q state.QuotaIntent) (state.QuotaIntent, error) {
 	quotaNoticeAppendMu.Lock()
 	defer quotaNoticeAppendMu.Unlock()
@@ -86,19 +81,22 @@ func (c *quotaContinuationSettlement) reconcileNotice(q state.QuotaIntent) (stat
 
 func (c *quotaContinuationSettlement) reconcileNoticeLocked(q state.QuotaIntent) (state.QuotaIntent, error) {
 	current, err := c.store.GetQuota(q.AgentID)
-	if err != nil || !sameQuotaContinuation(current, q) || current.NoticeConfirmed {
+	if err != nil || !sameQuotaContinuationIdentity(current, q) || current.NoticeConfirmed {
 		return current, err
 	}
-	key := quotaNoticeKey(current)
+	key := state.QuotaNoticeKey(current)
 	if current.NoticeKey != "" && current.NoticeKey != key {
 		return current, state.ErrQuotaConflict
 	}
 	if current.NoticeKey == "" {
+		if current.State != state.QuotaClaimed && !current.SuccessConfirmed {
+			return current, nil
+		}
 		if err := c.store.MarkQuotaNotice(current.AgentID, current.EpisodeID, current.Revision, current.AttemptToken, key); err != nil {
 			return current, err
 		}
 		current, err = c.store.GetQuota(current.AgentID)
-		if err != nil || !sameQuotaContinuation(current, q) {
+		if err != nil || !sameQuotaContinuationIdentity(current, q) {
 			return current, err
 		}
 		if current.NoticeKey != key {
@@ -115,16 +113,19 @@ func (c *quotaContinuationSettlement) confirmSuccess(q state.QuotaIntent) error 
 	quotaNoticeAppendMu.Lock()
 	defer quotaNoticeAppendMu.Unlock()
 	current, err := c.store.GetQuota(q.AgentID)
-	if err != nil || !sameQuotaContinuation(current, q) {
+	if err != nil || !sameQuotaContinuationIdentity(current, q) {
 		return err
 	}
 	if !current.SuccessConfirmed {
-		if err := c.store.ConfirmQuotaSuccess(current.AgentID, current.EpisodeID, current.Revision, current.AttemptToken, current.ContinuedGeneration, current.ContinuedTurn); err != nil {
+		if current.State != state.QuotaClaimed {
+			return nil
+		}
+		if err := c.store.ConfirmQuotaSuccess(current.AgentID, current.EpisodeID, current.Revision, current.AttemptToken, current.ContinuedGeneration, current.ContinuedTurn, state.QuotaNoticeKey(current)); err != nil {
 			return err
 		}
 	}
 	current, err = c.reconcileNoticeLocked(q)
-	if err != nil || !sameQuotaContinuation(current, q) {
+	if err != nil || !sameQuotaContinuationIdentity(current, q) || !quotaSuccessCanComplete(current) {
 		return err
 	}
 	if current.NoticeKey == "" || !current.NoticeConfirmed {
@@ -152,45 +153,75 @@ func sameQuotaContinuation(current, original state.QuotaIntent) bool {
 	return current.State == state.QuotaClaimed && sameQuotaContinuationIdentity(current, original)
 }
 
+func quotaSuccessCanComplete(q state.QuotaIntent) bool {
+	return q.SuccessConfirmed && (q.State == state.QuotaClaimed ||
+		q.State == state.QuotaNeedsAttention && q.ReasonCode == "uncertain_delivery")
+}
+
 func sameQuotaContinuationIdentity(current, original state.QuotaIntent) bool {
 	return current.ProviderStarted && current.AgentID == original.AgentID && current.EpisodeID == original.EpisodeID &&
 		current.AttemptToken == original.AttemptToken && current.ContinuedGeneration == original.ContinuedGeneration &&
 		current.ContinuedTurn == original.ContinuedTurn
 }
 
-// repair drains receipt-backed claims. Existing transcript evidence allows
-// acknowledgement or completion without replaying provider input.
+// repair visits each pending attempt in cursor order, including writers
+// that failed on the previous pass. After the tail, it wraps to retry them.
 func (c *quotaContinuationSettlement) repair(ctx context.Context) error {
-	items, err := c.store.PendingQuotaNotices(quotaNoticeBatch)
+	c.repairMu.Lock()
+	defer c.repairMu.Unlock()
+	items, err := c.store.PendingQuotaNotices(c.repairAfter, quotaNoticeBatch)
 	if err != nil {
 		return err
 	}
-	for _, q := range items {
+	for _, item := range items {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		latest, err := c.reconcileNotice(q)
-		if err != nil {
-			c.log.Warn("repair quota continuation notice", "agent", q.AgentID, "err", err)
-			continue
-		}
-		if !sameQuotaContinuation(latest, q) || latest.NoticeKey != q.NoticeKey || !latest.NoticeConfirmed {
-			continue
-		}
-		if latest.SuccessConfirmed {
-			if err := c.confirmSuccess(latest); err != nil {
-				c.log.Warn("complete confirmed quota continuation", "agent", q.AgentID, "err", err)
-				continue
-			}
-		} else if !c.ownsGeneration(latest.AgentID, latest.ContinuedGeneration) {
-			if err := c.store.HoldQuota(latest.AgentID, latest.EpisodeID, latest.Revision, latest.AttemptToken, "uncertain_delivery"); err != nil {
-				c.log.Warn("hold interrupted quota continuation", "agent", q.AgentID, "err", err)
-				continue
-			}
-		}
-		if err := c.touch(latest.AgentID); err != nil {
-			c.log.Warn("publish repaired quota continuation", "agent", q.AgentID, "err", err)
+		c.repairAfter = item.QuotaNoticeCursor
+		if err := c.repairNotice(item); err != nil {
+			c.log.Warn("repair quota continuation notice", "agent", item.AgentID, "err", err)
 		}
 	}
+	if len(items) < quotaNoticeBatch {
+		c.repairAfter = state.QuotaNoticeCursor{}
+	}
 	return nil
+}
+
+func (c *quotaContinuationSettlement) repairNotice(item state.QuotaNoticeWork) error {
+	q := state.QuotaIntent{
+		AgentID: item.AgentID, EpisodeID: item.EpisodeID, AttemptToken: item.AttemptToken,
+		ContinuedGeneration: item.Generation, ContinuedTurn: item.Turn, NoticeKey: item.Key,
+	}
+	if item.Retired {
+		quotaNoticeAppendMu.Lock()
+		defer quotaNoticeAppendMu.Unlock()
+		return c.persistNotice(q)
+	}
+	current, err := c.store.GetQuota(item.AgentID)
+	if errors.Is(err, state.ErrNotFound) {
+		return nil
+	}
+	if err != nil || !sameQuotaContinuationIdentity(current, q) {
+		return err
+	}
+	if quotaSuccessCanComplete(current) {
+		if err := c.confirmSuccess(current); err != nil {
+			return err
+		}
+		return c.touch(item.AgentID)
+	}
+	if current.NoticeConfirmed && (current.State != state.QuotaClaimed || c.ownsGeneration(current.AgentID, current.ContinuedGeneration)) {
+		return nil
+	}
+	latest, err := c.reconcileNotice(current)
+	if err != nil || !sameQuotaContinuationIdentity(latest, current) || !latest.NoticeConfirmed {
+		return err
+	}
+	if latest.State == state.QuotaClaimed && !latest.SuccessConfirmed && !c.ownsGeneration(latest.AgentID, latest.ContinuedGeneration) {
+		if err := c.store.HoldQuota(latest.AgentID, latest.EpisodeID, latest.Revision, latest.AttemptToken, "uncertain_delivery"); err != nil {
+			return err
+		}
+	}
+	return c.touch(item.AgentID)
 }

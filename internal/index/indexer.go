@@ -305,16 +305,29 @@ func (ix *Indexer) onQuotaNotice(q state.QuotaIntent, ev runtime.Event, counters
 	}
 	defer tx.Rollback()
 	res, err := tx.Exec(`UPDATE quota_intents SET revision=revision+1, notice_confirmed=1, updated_at=?
-WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt_token=?
-AND provider_started=1 AND notice_key=? AND notice_confirmed=0`,
-		time.Now().UTC().Format(time.RFC3339), q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, q.NoticeKey)
+WHERE agent_id=? AND episode_id=? AND revision=? AND attempt_token=?
+AND provider_started=1 AND continued_generation=? AND continued_turn=? AND notice_key=? AND notice_confirmed=0`,
+		time.Now().UTC().Format(time.RFC3339), q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, q.ContinuedGeneration, q.ContinuedTurn, q.NoticeKey)
 	if err != nil {
 		return fmt.Errorf("index: acknowledge quota notice: %w", err)
 	}
 	if n, err := res.RowsAffected(); err != nil {
 		return err
-	} else if n != 1 {
-		return state.ErrQuotaConflict
+	} else if n == 0 {
+		// Replacement may transfer the receipt while the journal append is
+		// in flight. Acknowledge only the transferred exact attempt.
+		res, err := tx.Exec(`DELETE FROM quota_retired_notices
+WHERE agent_id=? AND episode_id=? AND attempt_token=?
+AND continued_generation=? AND continued_turn=? AND notice_key=?`,
+			q.AgentID, q.EpisodeID, q.AttemptToken, q.ContinuedGeneration, q.ContinuedTurn, q.NoticeKey)
+		if err != nil {
+			return fmt.Errorf("index: acknowledge retired quota notice: %w", err)
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n != 1 {
+			return state.ErrQuotaConflict
+		}
 	}
 	var affected int64
 	if counters == nil {

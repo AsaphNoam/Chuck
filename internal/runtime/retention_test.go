@@ -58,7 +58,7 @@ func TestNoticeRetriesReuseCommittedEvent(t *testing.T) {
 			c.agents[as.agentID] = as
 			appendNotice := func() (Event, error) {
 				if kind == "quota" {
-					return c.AppendQuotaNoticeAndSync(as.agentID, NoticeData{ContinuationAttempt: "attempt-1"})
+					return c.AppendQuotaNoticeAndSync(as.agentID, "notice-generation", "notice-turn", NoticeData{ContinuationAttempt: "attempt-1"})
 				}
 				return c.AppendPeerStopNoticeAndSync(as.agentID, NoticeData{PeerStop: &PeerStopNotice{
 					RequestID: "request-1", RequesterID: "requester", TargetID: "target", Phase: "approved",
@@ -67,6 +67,9 @@ func TestNoticeRetriesReuseCommittedEvent(t *testing.T) {
 			first, err := appendNotice()
 			if err != nil {
 				t.Fatal(err)
+			}
+			if kind == "quota" && (first.Generation != "notice-generation" || first.TurnID != "notice-turn") {
+				t.Fatalf("notice moved from the recorded attempt to the current runtime: %+v", first)
 			}
 			c.emit(as, EvAssistantText, AssistantTextData{Delta: "intervening output"})
 			retry, err := appendNotice()

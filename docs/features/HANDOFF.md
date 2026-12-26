@@ -1583,12 +1583,12 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### Application services R80 continuation settlement (`f630c526`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Application services R80 continuation settlement (`f630c526`) — repair pending independent check — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Review `tk_2537c7567a94cbf1` verified the replacement guard and found three
 existing repair gaps in the extracted path (TS-01.R80, TS-10.R42–R44,
 FS-01.R44–R45). Keep the unit together for `/fix`. Inventory receipt ownership
-across success, hold, episode replacement and restart. Repair currently depends
+across success, hold, episode replacement and restart. The reviewed code depended
 on a keyed, still-claimed row remaining reachable in the first batch.
 
 - **Must fix** **R80-SUCCESS-1** (INV §§15/17/18/19). In
@@ -1613,8 +1613,17 @@ on a keyed, still-claimed row remaining reachable in the first batch.
   healthy ninth claimed and unacknowledged. Advance bounded selection past
   failures and verify eventual retry of the skipped writers.
 
-Focused shuffled FTS5 race tests passed for notice repair, progress, continuation
-and task restart. The operator coordinates broad checks on the combined pin.
+Repair commits success and its notice key together, recovers legacy success-only
+receipts, and preserves outstanding notices through holds and episode replacement.
+The bounded repair cursor advances past unavailable writers and wraps to retry them.
+The [ownership inventory](../ready-changes/application-services-and-server-composition.md#r80-continuation-receipt-ownership)
+and composition checks record the receipt writers, state transitions and recovery calls.
+All three regressions failed before the repair. Focused shuffled plain and FTS5 race
+checks passed on the isolated repair snapshot, including live notice delivery,
+input recovery and task restart. Evidence is in project resources under
+`r80-continuation-repair/verification.md`. The three findings stay open for one
+independent check at the difficult band. The shared coordinator owns the combined
+full Go runs.
 
 ### Application services R81 startup recovery (`d91d496e`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

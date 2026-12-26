@@ -26,7 +26,7 @@ func (s *Server) persistQuotaNotice(q state.QuotaIntent) error {
 	indexed := false
 	if !found {
 		if s.registry != nil {
-			ev, err = s.registry.AppendQuotaNoticeAndSync(q.AgentID, data)
+			ev, err = s.registry.AppendQuotaNoticeAndSync(q.AgentID, q.ContinuedGeneration, q.ContinuedTurn, data)
 		} else {
 			err = runtime.ErrNoHandle
 		}

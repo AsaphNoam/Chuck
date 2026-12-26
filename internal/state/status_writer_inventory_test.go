@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// statusTableWriters pins how many UPDATE statements write each lifecycle
+// statusTableWriters pins how many transition statements write each lifecycle
 // table in each non-test source file under internal/. These lifecycle tables
 // carry status or ownership transitions across features, so every new writer
 // is another place a transition rule can diverge (INV §2, §5, TS-01.R78).
@@ -38,12 +38,16 @@ var statusTableWriters = map[string]map[string]int{
 		"internal/state/think_tanks.go":         2,
 	},
 	"quota_intents": {
-		"internal/index/indexer.go":          1,
+		"internal/index/indexer.go":          1,  // Acknowledge only the exact notice in the session counter transaction.
 		"internal/state/quota.go":            17, // Includes the due-owner hold, fenced before a claim exists; MarkQuotaNoticeConfirmed was uncalled and removed (TS-01.R50).
-		"internal/state/quota_checks.go":     5, // Retain exact probe cleanup when the started claim no longer authorizes prompting (TS-10.R47).
+		"internal/state/quota_checks.go":     5,  // Retain exact probe cleanup when the started claim no longer authorizes prompting (TS-10.R47).
 		"internal/state/quota_controls.go":   1,
 		"internal/state/quota_success.go":    1,
 		"internal/state/think_tank_turns.go": 1,
+	},
+	"quota_retired_notices": {
+		"internal/state/quota_notices.go": 1, // Transfer the outstanding notice in the episode replacement transaction.
+		"internal/index/indexer.go":       1, // Consume the exact retired notice in the session counter transaction.
 	},
 	"tasks": {
 		"internal/state/attachment_receipts.go": 1,
@@ -72,7 +76,11 @@ func TestStatusTableWriterInventory(t *testing.T) {
 	patterns := map[string]*regexp.Regexp{}
 	for table := range statusTableWriters {
 		got[table] = map[string]int{}
-		patterns[table] = regexp.MustCompile(`(?i)\bUPDATE\s+` + table + `\b`)
+		verbs := "UPDATE"
+		if table == "quota_retired_notices" {
+			verbs = "(?:INSERT\\s+INTO|UPDATE|DELETE\\s+FROM)"
+		}
+		patterns[table] = regexp.MustCompile(`(?i)\b` + verbs + `\s+` + table + `\b`)
 	}
 
 	err := filepath.WalkDir(filepath.Join(root, "internal"), func(path string, d fs.DirEntry, err error) error {

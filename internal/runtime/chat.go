@@ -3236,12 +3236,12 @@ func (c *ChatRuntime) publishHistory(ev Event) {
 // are synced. The server indexes it with the durable notice receipt after this
 // call. It deliberately does not invoke the event sink, which would re-enter
 // the server's quota progress hook.
-func (c *ChatRuntime) AppendQuotaNoticeAndSync(agentID string, data NoticeData) (Event, error) {
+func (c *ChatRuntime) AppendQuotaNoticeAndSync(agentID, generation, turn string, data NoticeData) (Event, error) {
 	as, err := c.lookup(agentID)
 	if err != nil {
 		return Event{}, err
 	}
-	if data.ContinuationAttempt == "" || len(data.ContinuationAttempt) > 128 {
+	if data.ContinuationAttempt == "" || len(data.ContinuationAttempt) > 128 || generation == "" || turn == "" {
 		return Event{}, fmt.Errorf("invalid quota notice identity")
 	}
 	data = NoticeData{Severity: "info", Title: QuotaContinuationNoticeTitle, Origin: "chuck", ContinuationAttempt: data.ContinuationAttempt}
@@ -3255,7 +3255,7 @@ func (c *ChatRuntime) AppendQuotaNoticeAndSync(agentID string, data NoticeData) 
 			return old, nil
 		}
 	}
-	ev := Event{Generation: as.generation, TurnID: as.turn.execTurnID, Type: EvNotice}
+	ev := Event{Generation: generation, TurnID: turn, Type: EvNotice}
 	as.mu.Unlock()
 	return c.commitNotice(as, CommitRequest{Event: ev, IndexedByCaller: true}, data, "quota notice")
 }

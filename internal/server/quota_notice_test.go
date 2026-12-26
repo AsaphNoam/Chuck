@@ -3,9 +3,12 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"testing"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
@@ -37,6 +40,29 @@ func TestQuotaProgressRequiresExecutingRootActivity(t *testing.T) {
 }
 
 func seedQuotaNoticeClaim(t *testing.T, s *Server, id string, confirmed bool) state.QuotaIntent {
+	t.Helper()
+	q := seedStartedQuotaNoticeClaim(t, s, id)
+	key := state.QuotaNoticeKey(q)
+	if err := s.stateStore.MarkQuotaNotice(id, q.EpisodeID, q.Revision, q.AttemptToken, key); err != nil {
+		t.Fatal(err)
+	}
+	q, err := s.stateStore.GetQuota(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if confirmed {
+		if err := s.stateStore.ConfirmQuotaSuccess(id, q.EpisodeID, q.Revision, q.AttemptToken, q.ContinuedGeneration, q.ContinuedTurn, key); err != nil {
+			t.Fatal(err)
+		}
+		q, err = s.stateStore.GetQuota(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	return q
+}
+
+func seedStartedQuotaNoticeClaim(t *testing.T, s *Server, id string) state.QuotaIntent {
 	t.Helper()
 	if err := s.indexer.UpsertSessionMeta(id, runtime.SessionMetaData{
 		Name: id, Role: "default", Project: "my-app", Backend: "claude", Model: "sonnet", Interface: "chat", CreatedAt: time.Now().UTC().Add(-time.Hour).Format(time.RFC3339),
@@ -70,23 +96,6 @@ func seedQuotaNoticeClaim(t *testing.T, s *Server, id string, confirmed bool) st
 	if err != nil {
 		t.Fatal(err)
 	}
-	key := quotaNoticeKey(q)
-	if err := s.stateStore.MarkQuotaNotice(id, q.EpisodeID, q.Revision, q.AttemptToken, key); err != nil {
-		t.Fatal(err)
-	}
-	q, err = s.stateStore.GetQuota(id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if confirmed {
-		if err := s.stateStore.ConfirmQuotaSuccess(id, q.EpisodeID, q.Revision, q.AttemptToken, q.ContinuedGeneration, q.ContinuedTurn); err != nil {
-			t.Fatal(err)
-		}
-		q, err = s.stateStore.GetQuota(id)
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
 	w, err := transcript.Open(s.configStore.Home(), id, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +104,201 @@ func seedQuotaNoticeClaim(t *testing.T, s *Server, id string, confirmed bool) st
 		t.Fatal(err)
 	}
 	return q
+}
+
+// FS-01.A27: an empty successful turn must leave an atomic receipt even
+// when the transcript writer fails. Stores from before the repair can have
+// success without a key, with or without a previous restart's uncertain hold.
+func TestQuotaNoticeRepairsEmptySuccessAcrossRestart(t *testing.T) {
+	for _, scenario := range []string{"writer interrupted", "legacy claimed", "legacy uncertain"} {
+		t.Run(scenario, func(t *testing.T) {
+			s := testServer(t, true)
+			q := seedStartedQuotaNoticeClaim(t, s, "empty-continuation")
+			seedQuotaNoticeRecoveryInputs(t, s, q)
+			if scenario == "writer interrupted" {
+				// Reject any split write of terminal success before its key.
+				if _, err := s.stateStore.DB().Exec(`CREATE TRIGGER require_success_notice_key
+BEFORE UPDATE OF success_confirmed ON quota_intents WHEN NEW.success_confirmed=1 AND NEW.notice_key=''
+BEGIN SELECT RAISE(ABORT, 'missing notice key'); END`); err != nil {
+					t.Fatal(err)
+				}
+				unavailable := errors.New("transcript unavailable")
+				s.quotaContinuation.persistNotice = func(state.QuotaIntent) error { return unavailable }
+				if err := s.settleQuotaTurn(q.AgentID, q.ContinuedGeneration, q.ContinuedTurn, nil, true); !errors.Is(err, unavailable) {
+					t.Fatalf("empty completion error = %v, want transcript failure after atomic receipt", err)
+				}
+				got, err := s.stateStore.GetQuota(q.AgentID)
+				if err != nil || !got.SuccessConfirmed || got.NoticeKey == "" || got.NoticeConfirmed {
+					t.Fatalf("empty completion receipt = %+v, err=%v", got, err)
+				}
+			} else {
+				if _, err := s.stateStore.DB().Exec(`UPDATE quota_intents SET success_confirmed=1 WHERE agent_id=?`, q.AgentID); err != nil {
+					t.Fatal(err)
+				}
+				if scenario == "legacy uncertain" {
+					if err := s.stateStore.HoldQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, "uncertain_delivery"); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			s = reopenQuotaNoticeServer(t, s)
+			got, err := s.stateStore.GetQuota(q.AgentID)
+			if err != nil || got.State != state.QuotaContinued || got.ReasonCode != "" || !got.SuccessConfirmed || !got.NoticeConfirmed {
+				t.Fatalf("recovered empty completion = %+v, err=%v", got, err)
+			}
+			assertSingleQuotaNotice(t, s, got)
+			assertQuotaInputRecovery(t, s, q.AgentID, "interrupted-input", "settled")
+			assertQuotaInputRecovery(t, s, q.AgentID, "other-input", "offered")
+		})
+	}
+}
+
+// FS-01.A27: fail the notice append after qualifying progress, then settle a
+// non-quota failure. The notice survives both the hold and episode replacement.
+func TestQuotaNoticeRepairsFailedProgressAcrossRestart(t *testing.T) {
+	for _, replace := range []bool{false, true} {
+		t.Run(fmt.Sprintf("replace=%t", replace), func(t *testing.T) {
+			s := testServer(t, true)
+			q := seedStartedQuotaNoticeClaim(t, s, "failed-progress")
+			seedQuotaNoticeRecoveryInputs(t, s, q)
+			unavailable := errors.New("transcript unavailable")
+			s.quotaContinuation.persistNotice = func(state.QuotaIntent) error { return unavailable }
+			ev := runtime.Event{AgentID: q.AgentID, Generation: q.ContinuedGeneration, TurnID: q.ContinuedTurn,
+				Type: runtime.EvAssistantText, Data: json.RawMessage(`{"delta":"progress before failure"}`)}
+			if err := s.quotaContinuation.confirmProgress(ev); !errors.Is(err, unavailable) {
+				t.Fatalf("progress error = %v, want transcript failure", err)
+			}
+			if err := s.settleQuotaTurn(q.AgentID, q.ContinuedGeneration, q.ContinuedTurn, nil, false); err != nil {
+				t.Fatal(err)
+			}
+			held, err := s.stateStore.GetQuota(q.AgentID)
+			if err != nil || held.State != state.QuotaNeedsAttention || held.ReasonCode != "non_quota_failure" || held.NoticeKey == "" {
+				t.Fatalf("non-quota failure = %+v, err=%v", held, err)
+			}
+			if replace {
+				if err := s.settleQuotaTurn(q.AgentID, "new-generation", "new-turn", &runtime.QuotaEvidence{FailureID: "new-quota"}, false); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before, err := s.stateStore.GetQuota(q.AgentID)
+			if err != nil || replace && before.EpisodeID == q.EpisodeID {
+				t.Fatalf("pre-restart episode = %+v, err=%v", before, err)
+			}
+			s = reopenQuotaNoticeServer(t, s)
+			assertSingleQuotaNotice(t, s, held)
+			after, err := s.stateStore.GetQuota(q.AgentID)
+			if err != nil || after.EpisodeID != before.EpisodeID || after.State != before.State ||
+				after.ReasonCode != before.ReasonCode || after.SuccessConfirmed ||
+				(replace && (after.Revision != before.Revision || after.NoticeKey != "")) ||
+				(!replace && !after.NoticeConfirmed) {
+				t.Fatalf("notice repair changed settlement: before=%+v after=%+v err=%v", before, after, err)
+			}
+			assertQuotaInputRecovery(t, s, q.AgentID, "interrupted-input", "offered")
+			assertQuotaInputRecovery(t, s, q.AgentID, "other-input", "offered")
+		})
+	}
+}
+
+func TestQuotaNoticeRepairVisitsPastFailedBatchAndWraps(t *testing.T) {
+	s := testServer(t, true)
+	var claims []state.QuotaIntent
+	for i := range 9 {
+		claims = append(claims, seedQuotaNoticeClaim(t, s, fmt.Sprintf("repair-%02d", i), true))
+	}
+	original := s.quotaContinuation.persistNotice
+	blocked := true
+	var visits []string
+	s.quotaContinuation.persistNotice = func(q state.QuotaIntent) error {
+		visits = append(visits, q.AgentID)
+		if blocked && q.AgentID != claims[8].AgentID {
+			return errors.New("writer unavailable")
+		}
+		return original(q)
+	}
+	sweep := func() {
+		t.Helper()
+		visits = nil
+		if err := s.quotaContinuation.repair(t.Context()); err != nil || len(visits) > 8 {
+			t.Fatalf("bounded sweep visited %v: %v", visits, err)
+		}
+	}
+	sweep()
+	sweep()
+	got, err := s.stateStore.GetQuota(claims[8].AgentID)
+	if err != nil || got.State != state.QuotaContinued {
+		t.Fatalf("healthy ninth continuation was starved: %+v, err=%v", got, err)
+	}
+	blocked = false
+	sweep()
+	sweep()
+	for _, q := range claims {
+		got, err := s.stateStore.GetQuota(q.AgentID)
+		if err != nil || got.State != state.QuotaContinued {
+			t.Fatalf("previously unavailable writer did not recover: %+v, err=%v", got, err)
+		}
+		assertSingleQuotaNotice(t, s, q)
+	}
+}
+
+func reopenQuotaNoticeServer(t *testing.T, s *Server) *Server {
+	t.Helper()
+	if err := s.stateStore.Close(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := state.Open(s.configStore.Home())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	reopened := New(s.configStore, store, runtime.NewRegistry(store), config.DefaultConfig(), s.log)
+	if err := store.RecoverQuotaClaims(); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		if err := reopened.quotaContinuation.repair(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return reopened
+}
+
+func assertSingleQuotaNotice(t *testing.T, s *Server, q state.QuotaIntent) {
+	t.Helper()
+	events, err := transcript.ReadFile(s.configStore.Home(), q.AgentID, transcript.ReadOptions{Raw: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(events) != 1 || events[0].Type != runtime.EvNotice {
+		t.Fatalf("want one notice and no replay, got %+v", events)
+	}
+	var data runtime.NoticeData
+	if err := json.Unmarshal(events[0].Data, &data); err != nil || data.Origin != "chuck" ||
+		q.NoticeKey == "" || data.ContinuationAttempt != q.NoticeKey || data.Title != runtime.QuotaContinuationNoticeTitle {
+		t.Fatalf("invalid continuation notice: %+v, err=%v", data, err)
+	}
+}
+
+func seedQuotaNoticeRecoveryInputs(t *testing.T, s *Server, q state.QuotaIntent) {
+	t.Helper()
+	for request, chain := range map[string]string{"interrupted-input": q.ChainID, "other-input": "other-chain"} {
+		if err := s.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{
+			AgentID: q.AgentID, RequestID: request, PayloadHash: request,
+			MessageJSON: `{"text":"recover this input","attachments":[]}`, Action: "prompt",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.stateStore.DB().Exec(`UPDATE attachment_receipts SET delivery='unknown', quota_chain_id=? WHERE agent_id=? AND request_id=?`,
+			chain, q.AgentID, request); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func assertQuotaInputRecovery(t *testing.T, s *Server, agentID, requestID, want string) {
+	t.Helper()
+	if status, err := s.stateStore.AttachmentRecoveryStatus(agentID, requestID); err != nil || status != want {
+		t.Fatalf("%s recovery = %q, err=%v; want %q", requestID, status, err, want)
+	}
 }
 
 func TestQuotaNoticeRepairLeavesReplacementClaim(t *testing.T) {
@@ -120,6 +324,36 @@ END`); err != nil {
 		got.State != state.QuotaClaimed || got.Revision != q.Revision+3 || got.ProviderStarted || got.NoticeKey != "" {
 		t.Fatalf("repair changed the replacement claim: %+v, err=%v", got, err)
 	}
+}
+
+func TestQuotaNoticeAcknowledgesReplacementDuringWrite(t *testing.T) {
+	s := testServer(t, true)
+	q := seedQuotaNoticeClaim(t, s, "quota-replaced-during-write", false)
+	persist := s.quotaContinuation.persistNotice
+	var replacement state.QuotaIntent
+	s.quotaContinuation.persistNotice = func(receipt state.QuotaIntent) error {
+		var err error
+		replacement, err = s.stateStore.ObserveQuota(state.QuotaObservation{
+			AgentID: q.AgentID, EpisodeID: "new-episode", SourceGeneration: "new-generation",
+			ExecutingTurn: "new-turn", ObservedAt: time.Now().UTC(), State: state.QuotaUnknownReset,
+			Owner: state.QuotaOwner{Kind: "ordinary"},
+		})
+		if err != nil {
+			return err
+		}
+		return persist(receipt)
+	}
+	if err := s.quotaContinuation.repair(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.stateStore.GetQuota(q.AgentID)
+	if err != nil || got.EpisodeID != "new-episode" || got.Revision != replacement.Revision || got.NoticeKey != "" {
+		t.Fatalf("acknowledgement changed the replacement: %+v, err=%v", got, err)
+	}
+	if pending, err := s.stateStore.PendingQuotaNotices(state.QuotaNoticeCursor{}, 1); err != nil || len(pending) != 0 {
+		t.Fatalf("acknowledged notice still pending: %+v, err=%v", pending, err)
+	}
+	assertSingleQuotaNotice(t, s, q)
 }
 
 func TestQuotaNoticeRepairHoldsProgressWithoutSuccessReceipt(t *testing.T) {

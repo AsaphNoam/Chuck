@@ -427,7 +427,7 @@ func TestReleaseQuotaRoomHoldWaitsForEveryRoomEpisode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := st.ConfirmQuotaSuccess(quota.AgentID, quota.EpisodeID, quota.Revision, quota.AttemptToken, "release-generation", "release-turn"); err != nil {
+	if err := st.ConfirmQuotaSuccess(quota.AgentID, quota.EpisodeID, quota.Revision, quota.AttemptToken, "release-generation", "release-turn", quota.NoticeKey); err != nil {
 		t.Fatal(err)
 	}
 	quota, err = st.GetQuota(source.AgentID)

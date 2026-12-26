@@ -1401,6 +1401,23 @@ DROP INDEX IF EXISTS idx_attachment_recovery_offered;
 CREATE INDEX idx_attachment_recovery_offered ON attachment_receipts(agent_id)
 WHERE question_id IS NULL AND delivery IN ('released','failed','unknown') AND dismissed=0 AND recovery_attempt_id='';`,
 	},
+	{
+		version: 108,
+		sql: `CREATE TABLE quota_retired_notices (
+  agent_id TEXT NOT NULL REFERENCES agents(agent_id) ON DELETE CASCADE,
+  episode_id TEXT NOT NULL,
+  attempt_token TEXT NOT NULL,
+  continued_generation TEXT NOT NULL,
+  continued_turn TEXT NOT NULL,
+  notice_key TEXT NOT NULL,
+  PRIMARY KEY(agent_id, episode_id, attempt_token)
+);
+CREATE INDEX idx_quota_intents_notice_repair ON quota_intents(agent_id, episode_id, attempt_token)
+WHERE provider_started=1 AND (
+  ((notice_key<>'' OR success_confirmed=1) AND (notice_confirmed=0 OR state='claimed')) OR
+  (success_confirmed=1 AND state='needs_attention' AND reason_code='uncertain_delivery')
+);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

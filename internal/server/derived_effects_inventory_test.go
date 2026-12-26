@@ -32,6 +32,7 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 		{"release a runtime after a reported or yielded turn", "server.runTaskDispatcher", "server.reconcileTaskCleanup", "DueTaskCleanup", ""},
 		{"visit due quota intents on the task tick", "server.runTaskDispatcher", "server.dispatchQuotaContinuations", "", ""},
 		{"advance the quota admission cursor", "server.dispatchQuotaContinuations", "server.dispatchDueQuota", "DueQuotaIntentsAfter", "quotaDueAfter"},
+		{"repair quota continuation receipts", "server.runTaskDispatcher", "server.repair", "PendingQuotaNotices", "repairAfter"},
 		{"start a ready task", "server.runTaskDispatcher", "server.dispatchReadyTasks", "", "taskSweepAfter"},
 		{"recover a missed stage stall", "server.runTaskDispatcher", "server.recoverMissedStageStalls", "", "pipelineRecoveryAfter"},
 	} {
@@ -63,7 +64,8 @@ func TestCompositionInvocationOrder(t *testing.T) {
 		function string
 		order    []string
 	}{
-		{"New", []string{"newRoomTurnService", "recoverAttachmentStorage", "SetHistoryPublisher", "SetEventSink", "SetExitHook"}},
+		{"New", []string{"newRoomTurnService", "recoverAttachmentStorage", "SetHistoryPublisher", "SetEventSink", "quotaContinuation.confirmProgress", "SetExitHook"}},
+		{"settleQuotaTurnWithoutEvidence", []string{"quotaContinuation.confirmSuccess", "ResolveQuota", "HoldQuota"}},
 		{"recoverAndPublish", []string{
 			"recoverIncompleteLaunches", "recoverEdits", "startReconciliationSweep",
 			"RecoverQuotaClaims", "quotaContinuation.repair", "RecoverMailActivations",

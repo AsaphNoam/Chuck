@@ -46,12 +46,8 @@ func (s *Server) settleQuotaTurnWithoutEvidence(agentID, generation, turnID stri
 		if q.State == state.QuotaContinued {
 			return nil
 		}
-		settled, err := s.stateStore.ResolveQuota(agentID, generation, turnID)
-		if err != nil {
+		if err := s.stateStore.ResolveQuota(agentID, generation, turnID); err != nil {
 			return err
-		}
-		for _, requestID := range settled {
-			s.publishInputRecoveryChanged(agentID, requestID)
 		}
 		if q.Owner.Kind == "room" {
 			return s.publishQuotaAgents([]string{agentID})

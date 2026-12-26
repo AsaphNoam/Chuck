@@ -280,6 +280,9 @@ WHERE agent_id=? AND episode_id=? AND revision=? AND (state='unknown_reset' OR s
 	}
 	revision := int64(1)
 	if exists {
+		if err := retireQuotaNoticeTx(tx, old); err != nil {
+			return QuotaIntent{}, fmt.Errorf("state: retain replaced quota notice: %w", err)
+		}
 		revision = old.Revision + 1
 	}
 	// Renewed quota from this chain's own admitted continuation keeps its
@@ -516,12 +519,13 @@ func (s *Store) MarkQuotaNotice(agentID, episode string, revision int64, token, 
 	if key == "" || utf8.RuneCountInString(key) > 128 {
 		return ErrQuotaConflict
 	}
-	res, err := s.db.Exec(`UPDATE quota_intents SET revision=revision+1, notice_key=?, notice_confirmed=0, updated_at=? WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt_token=? AND provider_started=1`, key, formatTime(timeNow()), agentID, episode, revision, token)
+	res, err := s.db.Exec(`UPDATE quota_intents SET revision=revision+1, notice_key=?, updated_at=?
+WHERE agent_id=? AND episode_id=? AND revision=? AND attempt_token=? AND provider_started=1 AND notice_key=''
+AND (state='claimed' OR success_confirmed=1)`,
+		key, formatTime(timeNow()), agentID, episode, revision, token)
 	return quotaCASResult(res, err)
 }
 
-// ConfirmQuotaSuccess records successful terminal completion for the exact
-// continuation tuple so receipt repair cannot mistake progress for success.
 func (s *Store) BindQuotaManualTurn(agentID, generation, turn string) error {
 	if agentID == "" || generation == "" || turn == "" {
 		return ErrQuotaConflict
@@ -589,11 +593,15 @@ WHERE agent_id=? AND manual_generation=? AND manual_turn=? AND revision=?
 	return quotaCASResult(res, err)
 }
 
-func (s *Store) ConfirmQuotaSuccess(agentID, episode string, revision int64, token, generation, turn string) error {
-	if generation == "" || turn == "" {
+// ConfirmQuotaSuccess records the exact terminal result and its notice key in one write.
+func (s *Store) ConfirmQuotaSuccess(agentID, episode string, revision int64, token, generation, turn, key string) error {
+	if generation == "" || turn == "" || key == "" || utf8.RuneCountInString(key) > 128 {
 		return ErrQuotaConflict
 	}
-	res, err := s.db.Exec(`UPDATE quota_intents SET revision=revision+1, success_confirmed=1, updated_at=? WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt_token=? AND provider_started=1 AND continued_generation=? AND continued_turn=?`, formatTime(timeNow()), agentID, episode, revision, token, generation, turn)
+	res, err := s.db.Exec(`UPDATE quota_intents SET revision=revision+1, success_confirmed=1, notice_key=?, updated_at=?
+WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt_token=? AND provider_started=1
+AND continued_generation=? AND continued_turn=? AND (notice_key='' OR notice_key=?)`,
+		key, formatTime(timeNow()), agentID, episode, revision, token, generation, turn, key)
 	return quotaCASResult(res, err)
 }
 
@@ -613,7 +621,11 @@ func (s *Store) CompleteQuota(agentID, episode string, revision int64, token, ge
 	if err != nil {
 		return nil, err
 	}
-	res, err := tx.Exec(`UPDATE quota_intents SET state='continued', revision=revision+1, due_at=NULL, updated_at=? WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt_token=? AND provider_started=1 AND continued_generation=? AND continued_turn=? AND notice_key<>'' AND notice_confirmed=1 AND success_confirmed=1`, formatTime(timeNow()), agentID, episode, revision, token, generation, turn)
+	res, err := tx.Exec(`UPDATE quota_intents SET state='continued', revision=revision+1, due_at=NULL, reason_code='', updated_at=?
+WHERE agent_id=? AND episode_id=? AND revision=? AND attempt_token=? AND provider_started=1
+AND continued_generation=? AND continued_turn=? AND notice_key<>'' AND notice_confirmed=1 AND success_confirmed=1
+AND (state='claimed' OR (state='needs_attention' AND reason_code='uncertain_delivery'))`,
+		formatTime(timeNow()), agentID, episode, revision, token, generation, turn)
 	if err := quotaCASResult(res, err); err != nil {
 		return nil, err
 	}
@@ -716,7 +728,7 @@ func (s *Store) RecoverQuotaClaims() error {
 	if _, err := tx.Exec(`UPDATE quota_intents SET state='scheduled', revision=revision+1, attempt_token='', reason_code='', updated_at=? WHERE state='claimed' AND provider_started=0`, now); err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`UPDATE quota_intents SET state='needs_attention', revision=revision+1, due_at=NULL, reason_code='uncertain_delivery', updated_at=? WHERE state='claimed' AND provider_started=1 AND (notice_key='' OR notice_confirmed=1 AND success_confirmed=0)`, now); err != nil {
+	if _, err := tx.Exec(`UPDATE quota_intents SET state='needs_attention', revision=revision+1, due_at=NULL, reason_code='uncertain_delivery', updated_at=? WHERE state='claimed' AND provider_started=1 AND success_confirmed=0 AND (notice_key='' OR notice_confirmed=1)`, now); err != nil {
 		return err
 	}
 	return tx.Commit()

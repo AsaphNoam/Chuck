@@ -539,7 +539,7 @@ func (r *Registry) SetSessionMode(ctx context.Context, agentID, mode string) (Se
 // AppendQuotaNoticeAndSync appends through the currently owning chat runtime's
 // durable transcript writer. Stopped-agent recovery is owned by the server's
 // lifecycle-claimed transcript path.
-func (r *Registry) AppendQuotaNoticeAndSync(agentID string, data NoticeData) (Event, error) {
+func (r *Registry) AppendQuotaNoticeAndSync(agentID, generation, turn string, data NoticeData) (Event, error) {
 	rt, err := r.ownerFor(agentID)
 	if err != nil {
 		return Event{}, err
@@ -548,7 +548,7 @@ func (r *Registry) AppendQuotaNoticeAndSync(agentID string, data NoticeData) (Ev
 	if !ok {
 		return Event{}, ErrNotImplemented
 	}
-	return chat.AppendQuotaNoticeAndSync(agentID, data)
+	return chat.AppendQuotaNoticeAndSync(agentID, generation, turn, data)
 }
 
 // Commands returns the owning chat runtime's latest ACP available-commands
