@@ -65,7 +65,8 @@ func clipRunes(s string, n int) string {
 	return string([]rune(s)[:n]) + "…"
 }
 
-// clipBytes cuts s to at most n bytes on a rune boundary, marking the cut.
+// clipBytes cuts s on a rune boundary. If clipping is needed, the caller
+// provides enough room for at least an ellipsis.
 func clipBytes(s string, n int) string {
 	if len(s) <= n {
 		return s
@@ -73,9 +74,6 @@ func clipBytes(s string, n int) string {
 	marker := revisitClipMarker
 	if n < len(marker)+16 {
 		marker = "…"
-	}
-	if n < len(marker) {
-		return ""
 	}
 	cut := n - len(marker)
 	for cut > 0 && !utf8.RuneStart(s[cut]) {
@@ -174,6 +172,9 @@ func revisitBody(items []state.FollowUp, instructions string) (string, error) {
 	sort.SliceStable(order, func(a, b int) bool { return len(optional[order[a]]) < len(optional[order[b]]) })
 	for k, i := range order {
 		allowance := remaining / (len(order) - k)
+		if len(optional[i]) > allowance && allowance < len("…") {
+			return "", invalidFollowUp("The %d-byte delivery limit leaves no room to mark every clipped follow-up. Select fewer follow-ups or shorten the instructions.", revisitBudget)
+		}
 		optional[i] = clipBytes(optional[i], allowance)
 		remaining -= len(optional[i])
 	}
@@ -334,12 +335,6 @@ func (op *followUpRevisitOperation) acceptRevisit(in followUpRevisitInput) (stat
 		return zero, err
 	}
 	r.Body = body
-	if r.TargetKind == "new" {
-		// The identity is reserved and recorded before any launch effect.
-		if r.TargetAgentID, err = op.store.NewAgentID(); err != nil {
-			return zero, err
-		}
-	}
 	// Admission rechecks every expected revision in the receipt transaction:
 	// an edit or formulation that won after the reads above refuses the
 	// command with no receipt and no effect.

@@ -16,7 +16,7 @@ import (
 var randRead = rand.Read
 
 // NewAgentID generates "a_" + 6 lowercase hex chars and retries collisions
-// against existing agents and room-reserved identities up to 10 times.
+// against existing agents and identities reserved by rooms or Revisit.
 func (s *Store) NewAgentID() (string, error) {
 	return newAgentID(s.db)
 }
@@ -29,7 +29,11 @@ func newAgentID(q thinkTankQueryer) (string, error) {
 		}
 		id := "a_" + hex.EncodeToString(b[:])
 		var exists int
-		err := q.QueryRow(`SELECT 1 FROM agents WHERE agent_id = ? UNION ALL SELECT 1 FROM think_tank_members WHERE agent_id = ? LIMIT 1`, id, id).Scan(&exists)
+		err := q.QueryRow(`SELECT 1 FROM agents WHERE agent_id = ?
+ UNION ALL SELECT 1 FROM think_tank_members WHERE agent_id = ?
+ UNION ALL SELECT 1 FROM follow_up_revisits WHERE target_agent_id = ?
+   AND target_kind = 'new' AND state NOT IN ('delivered','discarded')
+ LIMIT 1`, id, id, id).Scan(&exists)
 		if errors.Is(err, sql.ErrNoRows) {
 			return id, nil
 		}

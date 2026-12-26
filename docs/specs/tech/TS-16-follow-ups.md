@@ -172,8 +172,9 @@ locators, clipped and marked where clipped, and the optional instructions. Recip
 items and evidence through the follow-up tools, which their same-collection membership authorizes.
 Admission caps the selection at 20 items and the instructions at 2,000 characters. Every
 selection that passes admission fits the 8,000-byte annotation mail budget, because only the
-optional parts are clipped. A selection whose fixed part exceeds the budget is refused before
-any launch or delivery. The refusal is editable and names the remedy.
+optional parts are clipped. A selection is refused before launch or delivery if its fixed
+content and a visible omission marker for each clipped item cannot fit. The refusal is editable
+and names the remedy.
 
 **R11 — One revisit receipt and effect.** Expose validation and send operations over
 the canonical service with `request_id`, selected item IDs/expected revisions, target and optional
@@ -183,9 +184,10 @@ formulation that commits after review refuses the command with no receipt or eff
 returns the current items, and the composer then shows and sends their current revisions. A
 request whose receipt exists is answered from that receipt before current admission is checked.
 The original request therefore replays its recorded outcome after the items or recipient change.
-The collection-scoped receipt is the command's owner. The server reserves
-the New agent identity and records it before it starts the launch, and the receipt holds the
-launch settings. A replay may start the reserved ID if no agent row exists. A persisted launch
+The collection-scoped receipt is the command's owner. State reserves the New agent identity
+inside the receipt transaction, after replay, overlap and revision checks. The shared agent-ID
+allocator excludes identities held by unsettled New agent receipts. The receipt holds the launch
+settings. A replay may start the reserved ID if no agent row exists. A persisted launch
 confirmation requires post-handshake evidence for the reserved ID and its launch generation.
 An identity without that evidence leaves an uncertain receipt. A launch still in flight refuses the
 replay. Launch and delivery to a new agent both require the accepted project incarnation.

@@ -120,6 +120,13 @@ func (s *Store) AdmitFollowUpRevisit(r FollowUpRevisit, expected map[string]int6
 	if r.State == "" {
 		r.State = RevisitPrepared
 	}
+	if r.TargetKind == "new" {
+		// Allocate against the same snapshot that writes the reservation.
+		r.TargetAgentID, err = newAgentID(tx)
+		if err != nil {
+			return r, err
+		}
+	}
 	_, err = tx.Exec(`INSERT INTO follow_up_revisits (`+revisitColumns+`)
  VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		r.CollectionID, r.RequestID, r.PayloadHash, string(items), r.Instructions, r.TargetKind, r.TargetAgentID,

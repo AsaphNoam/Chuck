@@ -138,6 +138,42 @@ func r82ReceiptCount(t *testing.T, s *Server, want int) {
 	}
 }
 
+func TestR82SelectionRequiresVisibleClipping(t *testing.T) {
+	s, c := r82SelectionFixture(t)
+	const prose = "Must be marked when dropped"
+	var items []state.FollowUp
+	for _, id := range strings.Split("abcdefghij", "") {
+		items = append(items, r82Item(t, s, c, id, state.FollowUp{
+			Title: strings.Repeat(id, 120), Description: prose,
+		}))
+	}
+	in := r82Input("clip", "new", "", items...)
+	in.Launch = &launchRequest{Role: "reviewer"}
+	in.Instructions = strings.Repeat("界", 1960)
+	r82Refusal(t, s, in, http.StatusUnprocessableEntity, "", "Select fewer follow-ups or shorten the instructions")
+	r82ReceiptCount(t, s, 0)
+
+	in.Instructions = strings.Repeat("界", 1950)
+	got, err := s.followUps().revisit.acceptRevisit(in)
+	r82Must(t, err)
+	body, instructions, found := strings.Cut(got.Body, "\nInstructions: ")
+	if !found || instructions != in.Instructions+"\n" || len(got.Body) > 8000 || !utf8.ValidString(got.Body) {
+		t.Fatalf("invalid body or instructions, %d bytes", len(got.Body))
+	}
+	remaining := body
+	for _, item := range items {
+		_, section, found := strings.Cut(remaining, "["+item.ItemID+", revision 1, open] — from the project\n")
+		if !found {
+			t.Fatalf("body lost item %s", item.ItemID)
+		}
+		part, _, _ := strings.Cut(section, "\n")
+		if part != prose && !strings.Contains(part, "…") {
+			t.Fatalf("item %s lost its prose without a marker: %q", item.ItemID, part)
+		}
+		remaining = section
+	}
+}
+
 // FS-23.R5 / TS-16.R10–R11. Refusals are observable at the HTTP writer
 // and must leave no receipt or effect, even for a New agent request.
 func TestR82SelectionRefusals(t *testing.T) {

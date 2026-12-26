@@ -1423,6 +1423,13 @@ WHERE provider_started=1 AND (
 		sql: `ALTER TABLE running ADD COLUMN checkout_path TEXT NOT NULL DEFAULT '';
 ALTER TABLE running ADD COLUMN checkout_identity TEXT NOT NULL DEFAULT '';`,
 	},
+	{
+		version: 110,
+		// Legacy receipts may already share a target. New reservations are
+		// checked in the admission transaction without rewriting those rows.
+		sql: `CREATE INDEX idx_follow_up_revisits_reserved_target ON follow_up_revisits(target_agent_id)
+WHERE target_kind = 'new' AND state NOT IN ('delivered','discarded');`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {
