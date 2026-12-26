@@ -188,6 +188,37 @@ func TestAddWorktreeRefusesExistingBranch(t *testing.T) {
 	}
 }
 
+func TestDeleteBranchAtCommitRefusesMovedRef(t *testing.T) {
+	repo := initRepo(t)
+	git := Git{}
+	ctx := t.Context()
+	base, err := git.ResolveCommit(ctx, repo, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := git.CreateBranch(ctx, repo, "pending", base); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command("git", "-C", repo, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "--allow-empty", "-m", "later")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("new commit: %v\n%s", err, out)
+	}
+	later, err := git.ResolveCommit(ctx, repo, "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.Command("git", "-C", repo, "branch", "-f", "pending", later)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("move branch: %v\n%s", err, out)
+	}
+	if err := git.DeleteBranchAtCommit(ctx, repo, "pending", base); err == nil {
+		t.Fatal("stale rollback deleted a moved ref")
+	}
+	if head, err := git.ResolveCommit(ctx, repo, "refs/heads/pending"); err != nil || head != later {
+		t.Fatalf("branch head = %q, %v, want %q", head, err, later)
+	}
+}
+
 func TestIsDirty(t *testing.T) {
 	repo := initRepo(t)
 	g := Git{}

@@ -334,12 +334,14 @@ WHERE state = ? AND workspace_id > ? ORDER BY workspace_id LIMIT ?`, workspaceSt
 
 // RunningCheckout is a running agent's frozen checkout and run binding.
 type RunningCheckout struct {
-	AgentID     string
-	Cwd         string
-	WorkspaceID string
-	Interface   string
-	PID         int
-	Birth       ProcessProof
+	AgentID          string
+	Cwd              string
+	WorkspaceID      string
+	Interface        string
+	PID              int
+	Birth            ProcessProof
+	CheckoutPath     string
+	CheckoutIdentity string
 }
 
 // RunningCheckouts returns the durable owners that a removal must consider.
@@ -347,14 +349,13 @@ type RunningCheckout struct {
 // one snapshot so a candidate publishing its running row cannot be missed.
 func (s *Store) RunningCheckouts() ([]RunningCheckout, error) {
 	rows, err := s.db.Query(`SELECT r.agent_id, COALESCE(s.cwd, ''), COALESCE(s.workspace_id, ''),
-  r.interface, r.pid, r.process_birth_us, r.boot_id, r.start_ticks
+  r.interface, r.pid, r.process_birth_us, r.boot_id, r.start_ticks, r.checkout_path, r.checkout_identity
 FROM running r LEFT JOIN sessions s ON s.agent_id = r.agent_id
 UNION ALL
-SELECT t.agent_id, COALESCE(s.cwd, ''), COALESCE(s.workspace_id, ''),
-  'terminal', t.pid, t.birth_us, t.boot_id, t.start_ticks
-FROM terminal_starts t LEFT JOIN sessions s ON s.agent_id = t.agent_id
+SELECT t.agent_id, '', '', 'terminal', t.pid, t.birth_us, t.boot_id, t.start_ticks, '', ''
+FROM terminal_starts t
 UNION ALL
-SELECT candidate_agent, '', '', 'chat', pid, process_birth_us, boot_id, start_ticks
+SELECT candidate_agent, '', '', 'chat', pid, process_birth_us, boot_id, start_ticks, '', ''
 FROM antigravity_fork_attempts
 ORDER BY 1`)
 	if err != nil {
@@ -364,7 +365,7 @@ ORDER BY 1`)
 	out := []RunningCheckout{}
 	for rows.Next() {
 		var c RunningCheckout
-		if err := rows.Scan(&c.AgentID, &c.Cwd, &c.WorkspaceID, &c.Interface, &c.PID, &c.Birth.UnixUS, &c.Birth.BootID, &c.Birth.StartTicks); err != nil {
+		if err := rows.Scan(&c.AgentID, &c.Cwd, &c.WorkspaceID, &c.Interface, &c.PID, &c.Birth.UnixUS, &c.Birth.BootID, &c.Birth.StartTicks, &c.CheckoutPath, &c.CheckoutIdentity); err != nil {
 			return nil, fmt.Errorf("state: scan running checkout: %w", err)
 		}
 		out = append(out, c)

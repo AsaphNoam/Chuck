@@ -1418,6 +1418,11 @@ WHERE provider_started=1 AND (
   (success_confirmed=1 AND state='needs_attention' AND reason_code='uncertain_delivery')
 );`,
 	},
+	{
+		version: 109,
+		sql: `ALTER TABLE running ADD COLUMN checkout_path TEXT NOT NULL DEFAULT '';
+ALTER TABLE running ADD COLUMN checkout_identity TEXT NOT NULL DEFAULT '';`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

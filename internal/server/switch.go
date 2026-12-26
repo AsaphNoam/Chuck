@@ -777,7 +777,8 @@ func (s *Server) composeSwitchSpecFrom(ctx context.Context, target state.Agent, 
 	snap.LastSessionID = resumeID
 	snap.Effort, snap.Fast, snap.ExecutionContract = target.Effort, target.Fast, contract
 	return s.buildLaunchSpec(startSpec{
-		ctx: ctx, sourceRevision: revision,
+		checkout: checkout.Location,
+		ctx:      ctx, sourceRevision: revision,
 		agent: target, session: snap, backend: be, model: model, provider: provider,
 		providerEnv: providerEnv, resourceDir: resourceDir,
 	})

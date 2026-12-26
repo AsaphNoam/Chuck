@@ -473,6 +473,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 			return func() { s.releaseProjectStart(project) }, nil
 		},
 		holdStartCheckout:       s.holdStartCheckout,
+		readyStartCheckout:      s.readyStartCheckout,
 		checkoutRemovalInFlight: s.checkoutRemovalInFlight,
 		beginCheckoutRemoval:    s.beginCheckoutRemoval,
 		checkCheckoutUsers: func(path, workspaceID string) *runtime.APIError {

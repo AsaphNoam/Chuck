@@ -1605,7 +1605,16 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### Application services R84 workspace operations (`01be35a2`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Application services R84 workspace operations (`01be35a2`) — repair pending independent check — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+The repair carries directory identity from the shared start/removal gate into
+the running generation, preserves ambiguous run checkout artifacts and uses an
+expected-commit ref deletion, and surfaces ownership read errors in Preview and
+Start. The four new server regressions and the extended legacy restart case
+failed on `01be35a2`. Focused shuffled FTS5 race checks and focused untagged
+checks passed in disposable checkouts on the repair. The three findings stay
+open pending the independent check. The shared coordinator owns the full Go
+suites.
 
 Keep this checkpoint together for `/fix` (TS-01.R60/R84). Review
 `tk_d0ecd76e461f603c` passed 11 focused shuffled FTS5 race tests, including

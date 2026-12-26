@@ -467,7 +467,8 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 		sourceRevision = fedModel.revision
 	}
 	spec, ae := s.buildLaunchSpec(startSpec{
-		ctx: ctx, sourceRevision: sourceRevision,
+		checkout: checkout.Location,
+		ctx:      ctx, sourceRevision: sourceRevision,
 		agent: agent, session: snap, backend: backend, model: model, provider: provider,
 		providerEnv: providerEnv, resourceDir: resourceDir, generation: options.Generation, driver: driver, fork: options.Fork,
 	})

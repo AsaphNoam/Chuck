@@ -13,10 +13,11 @@ func (s *Store) ReadRunning(id string) (RunningEntry, error) {
 	var r RunningEntry
 	var startedAt, driverIDs string
 	err := s.db.QueryRow(`
-SELECT agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us, boot_id, start_ticks
+SELECT agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us, boot_id, start_ticks, checkout_path, checkout_identity
 FROM running
 WHERE agent_id = ?`, id).Scan(
 		&r.AgentID, &r.PID, &r.SessionID, &r.Interface, &r.TTY, &r.Driver, &driverIDs, &r.HookToken, &startedAt, &r.FastAvailable, &r.SteeringAvailable, &r.Generation, &r.ProcessBirth.UnixUS, &r.ProcessBirth.BootID, &r.ProcessBirth.StartTicks,
+		&r.CheckoutPath, &r.CheckoutIdentity,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return RunningEntry{}, ErrNotFound
@@ -77,8 +78,8 @@ func WriteConfirmedChatStart(tx *sql.Tx, agent Agent, r RunningEntry, st Status)
 
 func writeRunning(db statusExecer, r RunningEntry) error {
 	_, err := db.Exec(`
-INSERT INTO running(agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us, boot_id, start_ticks)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO running(agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us, boot_id, start_ticks, checkout_path, checkout_identity)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(agent_id) DO UPDATE SET
     pid = excluded.pid,
     session_id = excluded.session_id,
@@ -93,8 +94,11 @@ ON CONFLICT(agent_id) DO UPDATE SET
     generation = excluded.generation,
     process_birth_us = excluded.process_birth_us,
     boot_id = excluded.boot_id,
-    start_ticks = excluded.start_ticks`,
+    start_ticks = excluded.start_ticks,
+    checkout_path = excluded.checkout_path,
+    checkout_identity = excluded.checkout_identity`,
 		r.AgentID, r.PID, r.SessionID, r.Interface, r.TTY, r.Driver, encodeDriverIDs(r.DriverIDs), r.HookToken, formatTime(r.StartedAt), r.FastAvailable, r.SteeringAvailable, r.Generation, r.ProcessBirth.UnixUS, r.ProcessBirth.BootID, r.ProcessBirth.StartTicks,
+		r.CheckoutPath, r.CheckoutIdentity,
 	)
 	if err != nil {
 		return fmt.Errorf("state: write running: %w", err)
@@ -105,7 +109,7 @@ ON CONFLICT(agent_id) DO UPDATE SET
 // ListRunning returns all running entries.
 func (s *Store) ListRunning() ([]RunningEntry, error) {
 	rows, err := s.db.Query(`
-SELECT agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us, boot_id, start_ticks
+SELECT agent_id, pid, session_id, interface, tty, driver, driver_ids, hook_token, started_at, fast_available, steering_available, generation, process_birth_us, boot_id, start_ticks, checkout_path, checkout_identity
 FROM running
 ORDER BY started_at, agent_id`)
 	if err != nil {
@@ -117,7 +121,7 @@ ORDER BY started_at, agent_id`)
 	for rows.Next() {
 		var r RunningEntry
 		var startedAt, driverIDs string
-		if err := rows.Scan(&r.AgentID, &r.PID, &r.SessionID, &r.Interface, &r.TTY, &r.Driver, &driverIDs, &r.HookToken, &startedAt, &r.FastAvailable, &r.SteeringAvailable, &r.Generation, &r.ProcessBirth.UnixUS, &r.ProcessBirth.BootID, &r.ProcessBirth.StartTicks); err != nil {
+		if err := rows.Scan(&r.AgentID, &r.PID, &r.SessionID, &r.Interface, &r.TTY, &r.Driver, &driverIDs, &r.HookToken, &startedAt, &r.FastAvailable, &r.SteeringAvailable, &r.Generation, &r.ProcessBirth.UnixUS, &r.ProcessBirth.BootID, &r.ProcessBirth.StartTicks, &r.CheckoutPath, &r.CheckoutIdentity); err != nil {
 			return nil, fmt.Errorf("state: scan running: %w", err)
 		}
 		r.DriverIDs = decodeDriverIDs(driverIDs)

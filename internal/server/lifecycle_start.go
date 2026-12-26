@@ -213,6 +213,7 @@ func (s *Server) discardFreshLaunch(id string) {
 }
 
 type startSpec struct {
+	checkout       checkoutLocation
 	ctx            context.Context
 	sourceRevision string
 	agent          state.Agent
@@ -280,6 +281,8 @@ func (s *Server) launchSpecFromSelection(in startSpec, hookEnv map[string]string
 	return runtime.LaunchSpec{
 		Agent:                        in.agent,
 		Cwd:                          snap.Cwd,
+		CheckoutPath:                 in.checkout.path,
+		CheckoutIdentity:             in.checkout.identity,
 		WorkspaceID:                  snap.WorkspaceID,
 		AddDirs:                      snap.AddDirs,
 		SystemPrompt:                 snap.SystemPrompt,

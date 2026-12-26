@@ -2,7 +2,9 @@ package terminal
 
 import (
 	"context"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"syscall"
 	"testing"
 	"time"
@@ -50,10 +52,22 @@ func TestTerminalStartCreatesSessionRowSurvivingStop(t *testing.T) {
 		t.Fatalf("WriteAgent: %v", err)
 	}
 
-	if _, err := r.Start(context.Background(), rt.LaunchSpec{
-		Agent: agent, Cwd: t.TempDir(), BackendType: "claude-acp", HookToken: token,
-	}); err != nil {
+	checkout := t.TempDir()
+	info, err := os.Stat(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "cwd")
+	if err := os.Symlink(checkout, alias); err != nil {
+		t.Fatal(err)
+	}
+	spec := rt.LaunchSpec{Agent: agent, Cwd: alias, BackendType: "claude-acp", HookToken: token,
+		CheckoutPath: checkout, CheckoutIdentity: rt.CheckoutIdentity(checkout)}
+	if _, err := r.Start(context.Background(), spec); err != nil {
 		t.Fatalf("Start: %v", err)
+	}
+	if err := os.Remove(alias); err != nil {
+		t.Fatal(err)
 	}
 
 	// (a) a launched terminal agent produces a queryable sessions row.
@@ -63,6 +77,17 @@ func TestTerminalStartCreatesSessionRowSurvivingStop(t *testing.T) {
 	}
 	if snap.Interface != "terminal" {
 		t.Fatalf("sessions.interface = %q, want terminal", snap.Interface)
+	}
+	if snap.Cwd != alias {
+		t.Fatalf("sessions.cwd = %q, want frozen alias %q", snap.Cwd, alias)
+	}
+	running, err := store.ReadRunning(id)
+	if err != nil || running.CheckoutIdentity == "" {
+		t.Fatalf("terminal start did not publish its checkout identity: %+v, %v", running, err)
+	}
+	recorded, err := os.Stat(running.CheckoutPath)
+	if err != nil || !os.SameFile(info, recorded) {
+		t.Fatalf("terminal start published a different checkout: %q, %v", running.CheckoutPath, err)
 	}
 
 	// (b) Stop keeps the sessions row (archive can still list it).

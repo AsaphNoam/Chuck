@@ -191,7 +191,11 @@ func (c *ChatRuntime) spawnCmd(ad backend.BackendAdapter, spec LaunchSpec) (*exe
 	// --settings <per-agent hooks file>), composed by the server (techspec §2.3).
 	args = append(append([]string{}, args...), spec.ExtraArgs...)
 	cmd := exec.Command(bin, args...)
-	cmd.Dir = spec.Cwd
+	cwd, err := spec.VerifiedStartCwd()
+	if err != nil {
+		return nil, err
+	}
+	cmd.Dir = cwd
 	env := spec.StartEnv()
 	if len(env) == 0 {
 		env = os.Environ()
@@ -667,6 +671,7 @@ func (c *ChatRuntime) Start(ctx context.Context, spec LaunchSpec) (*Handle, erro
 	now := time.Now().UTC()
 	running := state.RunningEntry{
 		AgentID: as.agentID, PID: pgid, ProcessBirth: birth, SessionID: sess.SessionID,
+		CheckoutPath: spec.CheckoutPath, CheckoutIdentity: spec.CheckoutIdentity,
 		Interface: "chat", HookToken: spec.HookToken, StartedAt: now, Generation: spec.Generation,
 		FastAvailable: applied.FastAvailable, SteeringAvailable: as.steeringSupported(),
 	}
@@ -2246,6 +2251,7 @@ func (c *ChatRuntime) Resume(ctx context.Context, spec LaunchSpec, sessionID str
 	now := time.Now().UTC()
 	running := state.RunningEntry{
 		AgentID: as.agentID, PID: pgid, ProcessBirth: birth, SessionID: resolvedSessionID,
+		CheckoutPath: spec.CheckoutPath, CheckoutIdentity: spec.CheckoutIdentity,
 		Interface: "chat", HookToken: spec.HookToken, StartedAt: now, Generation: spec.Generation,
 		FastAvailable: applied.FastAvailable, SteeringAvailable: as.steeringSupported(),
 	}

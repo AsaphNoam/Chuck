@@ -333,6 +333,11 @@ func (r *Runtime) start(ctx context.Context, spec rt.LaunchSpec, sessionID strin
 	} else {
 		input = r.tabSpec(spec, sessionID != "", sessionID)
 	}
+	input.Cwd, err = spec.VerifiedStartCwd()
+	if err != nil {
+		r.retireAntigravityBinding(id, spec.Generation)
+		return nil, err
+	}
 
 	// A Resume keeps the committed archive authoritative until its running
 	// row commits; the reservation carries it through failure and restart.
@@ -445,6 +450,7 @@ func (r *Runtime) start(ctx context.Context, spec rt.LaunchSpec, sessionID strin
 func terminalRow(spec rt.LaunchSpec, tab *Tab, sessionID string) state.RunningEntry {
 	return state.RunningEntry{
 		AgentID: spec.Agent.AgentID, PID: tab.PGID, ProcessBirth: tab.Birth, SessionID: sessionID,
+		CheckoutPath: spec.CheckoutPath, CheckoutIdentity: spec.CheckoutIdentity,
 		Interface: "terminal", TTY: tab.TTY, Driver: tab.Driver, DriverIDs: tab.IDs,
 		HookToken: spec.HookToken, StartedAt: time.Now().UTC(), Generation: spec.Generation,
 	}

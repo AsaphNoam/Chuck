@@ -81,7 +81,7 @@ func (p chatStartupPolicy) params(spec LaunchSpec, operation chatOpening, sessio
 	for _, server := range spec.MCPServers {
 		mcp = append(mcp, mcpServerParam(server))
 	}
-	params := map[string]any{"cwd": spec.Cwd, "mcpServers": mcp}
+	params := map[string]any{"cwd": spec.startCwd(), "mcpServers": mcp}
 	if operation != chatNew {
 		params["sessionId"] = sessionID
 	}

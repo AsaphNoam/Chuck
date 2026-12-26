@@ -103,7 +103,8 @@ branch automation beyond creating the fork branch.
   immediately before removal the server rechecks a checkout disclosed as clean and refuses if it
   gained uncommitted changes (FS-19.R8). Only then does it delete the ownership row, so a crash between the two leaves a row whose
   checkout is missing — the R4 recreation case — rather than an unrecorded owned checkout. External
-  checkouts have no row and therefore no deletion path at all.
+  checkouts have no row and therefore no deletion path at all. Project and run removal share
+  R15's checkout reservation and running-owner check.
 - **R8 — Owned paths follow the established filesystem rules.** The `worktrees/` root
   and `{project-id}` construction follow the project-resources pattern: slug-validated id before
   path construction, owner-only (0700) root, symlink rejection on root and leaf
@@ -149,6 +150,8 @@ existing checkout/setup boundary.
   do not put Git subprocesses in the pipeline controller or create a second launch composer.
   Project-mode records freeze only the effective project cwd and any existing project-worktree
   ownership reference; they never claim ownership of that checkout or offer run-specific removal.
+  Preview and Start both reject a failed ownership read. A confirmed missing ownership row uses
+  the ordinary project checkout.
 - **R13 (shipped 2026-10-29) — Preparation precedes agent admission and is idempotent.** For new-worktree mode,
   reserve the
   selected workspace intent with the run/first task transaction (TS-09.R61). A per-workspace claim
@@ -160,7 +163,10 @@ existing checkout/setup boundary.
   through existing task/run attention. All waiters see setup completion. Request retries use the
   reserved identity/path/branch and existing run-start idempotency, not another allocation.
   Pre-ownership rollback removes only artifacts positively attributable to this attempt and a
-  still-unchanged branch it created; collisions or altered contents are never removed. If a crash
+  still-unchanged branch it created. Require a verified checkout at the base commit, check
+  for tracked, untracked and ignored changes, and let Git recheck with unforced removal.
+  Delete the ref with an expected-old-commit comparison. If a failed add left a directory,
+  retain it with recovery guidance. If a crash
   leaves ambiguous unrecorded artifacts, retain the intent and show an actionable preparation
   error; recovery does not guess ownership, adopt a replacement or start in the project checkout.
   Recorded owned preparation resumes bounded setup safely under the same claim after restart.
@@ -179,11 +185,13 @@ existing checkout/setup boundary.
 - **R15 (shipped 2026-10-29) — Checkout removal is an explicit durable operation.** Offer removal only
   after a run is terminal and normal task/room cleanup has settled; dismissal defaults to keeping.
   Under the workspace claim, block new starts and refuse while any Chuck runtime/start claim using
-  that checkout remains, including a resumed retained conversation or clone. "Using" is matched by
-  canonical checkout path across every binding (run workspace or ordinary project cwd), not by
-  workspace id or a page of retained sessions; a claimed start records its checkout before
-  readiness until its lifecycle claim ends, and is refused while removal runs. Reuse existing
-  generation/process identity proof; uncertainty refuses removal, and this action never stops
+  that checkout remains, including a resumed retained conversation or clone. Match across run
+  and ordinary project bindings using the directory's device and inode and its resolved path.
+  Reserve the path before readiness, including when it is missing, until the lifecycle claim
+  ends. Once ready, pin the resolved path for the process start and persist the directory identity
+  with the running generation. Changes to a session's cwd alias cannot transfer that ownership
+  to a different checkout. Reuse existing generation/process identity proof for unresolved
+  owners, including legacy rows without checkout identity. Uncertainty refuses removal. This action never stops
   unrelated work implicitly. Verify canonical namespace, symlink-free path, recorded Git common
   directory/branch and exact worktree registration. Disclose dirty/unknown state on demand; carry
   the disclosed `dirty_known`/`dirty` values and workspace revision in the confirmation, as R7 does.
@@ -301,7 +309,10 @@ TS-02's config authority; both are optional and absent-tolerant.
   `internal/server/pipeline_workspace_handlers.go`. Anchors: `pipeline_workspace_test.go`
   (`TestPipelineRunWorkspacePlacesEveryNewAgent`, `...RefusesTargetsInOtherCheckouts`,
   `...PreparationFailures`, `...RecoveryAndTombstone`, `...SurvivesResume`,
-  `...ExplicitRemoval`) and `TestPipelineThinkTankStageEndToEnd`.
+  `...ExplicitRemoval`), `TestPipelineThinkTankStageEndToEnd`,
+  `TestPipelineProjectPlanRefusesOwnershipReadFailure`,
+  `TestRunWorkspaceRollbackPreservesUnprovedArtifacts`, `TestCheckoutReservationsExcludeCaseAliases`
+  and `TestRunCheckoutRemovalUsesPublishedDirectoryAfterAliasChanges`.
 - Regression anchors: `TestWorktreeForkCreatesBranchCheckoutAndProject`,
   `TestProjectSetupContainsDescendantsOnCancelAndDeadline` (R11 warnings, stored outcomes and descendant cleanup),
   `TestWorktreeForkOfAForkUsesTheEffectiveBase`, `TestWorktreeCheckoutRecreationAndMissingBranch`,

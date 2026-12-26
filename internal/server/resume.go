@@ -523,7 +523,8 @@ func (s *Server) composeResumeSpecContextWithSource(ctx context.Context, agent s
 	}
 	snap.Effort, snap.Fast, snap.ExecutionContract = agent.Effort, agent.Fast, contract
 	return s.buildLaunchSpec(startSpec{
-		ctx: ctx, sourceRevision: sourceRevision,
+		checkout: checkout.Location,
+		ctx:      ctx, sourceRevision: sourceRevision,
 		agent: agent, session: snap, backend: be, model: model, provider: provider,
 		providerEnv: providerEnv, resourceDir: resourceDir, generation: generation, driver: driver,
 	})

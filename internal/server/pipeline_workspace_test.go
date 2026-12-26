@@ -279,6 +279,32 @@ func TestPipelineWorkspacePreviewMatchesFrozenWorkspace(t *testing.T) {
 	}
 }
 
+func TestPipelineProjectPlanRefusesOwnershipReadFailure(t *testing.T) {
+	srv, _, _ := workspaceTestServer(t)
+	if _, err := srv.stateStore.DB().Exec("ALTER TABLE project_worktrees RENAME TO unavailable_worktrees"); err != nil {
+		t.Fatal(err)
+	}
+	const diagnostic = "cannot read project checkout ownership"
+	rec := doRequest(t, srv.routes(), http.MethodPost, "/api/pipeline-workspaces/preview", map[string]string{"project": "repo"})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), diagnostic) {
+		t.Errorf("preview = %d %s", rec.Code, rec.Body.String())
+	}
+	assignment := pipeline.RuntimeAssignment{Backend: "claude", Model: "sonnet"}
+	_, _, controlErr := srv.pipelineMgr.Start(t.Context(), pipeline.StartRequest{
+		RequestID: "ownership-read-failed", TemplateID: "flow", DisplayName: "Flow", Project: "repo", Goal: "Do it",
+		Inputs: map[string]string{}, Orchestrator: assignment,
+		DedicatedAssignments: map[string]pipeline.RuntimeAssignment{"build": assignment},
+	})
+	var refusal *pipeline.ControlError
+	if !errors.As(controlErr, &refusal) || !strings.Contains(diagnosticText(refusal), diagnostic) {
+		t.Errorf("Start = %v", controlErr)
+	}
+	var count int
+	if err := srv.stateStore.DB().QueryRow("SELECT COUNT(*) FROM pipeline_workspaces").Scan(&count); err != nil || count != 0 {
+		t.Fatalf("frozen plans = %d, %v", count, err)
+	}
+}
+
 // FS-14.A60 (R96), TS-12.R14 — an owned checkout lost out of band is recreated
 // from its branch; a replaced directory or missing branch fails without repair;
 // an explicit-removal tombstone refuses recreation.
@@ -638,6 +664,57 @@ func TestCheckoutReservationsExcludeAliases(t *testing.T) {
 	release()
 }
 
+func TestCheckoutReservationsExcludeCaseAliases(t *testing.T) {
+	gate := newLifecycleGate()
+	checkout := filepath.Join(t.TempDir(), "Checkout")
+	if err := os.Mkdir(checkout, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(filepath.Dir(checkout), "checkout")
+	info, err := os.Stat(checkout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aliasInfo, err := os.Stat(alias)
+	if os.IsNotExist(err) {
+		t.Skip("requires a case-insensitive filesystem")
+	}
+	if err != nil || !os.SameFile(info, aliasInfo) {
+		t.Fatalf("case alias did not identify the checkout: %v", err)
+	}
+	if !gate.claimLifecycle("start") {
+		t.Fatal("claim start")
+	}
+	if ae := gate.holdStartCheckout("start", alias); ae != nil {
+		t.Fatal(ae)
+	}
+	if release, ae := gate.beginCheckoutRemoval(checkout); ae == nil || ae.Code != runtime.CodeConflict {
+		if release != nil {
+			release()
+		}
+		t.Errorf("removal during case-aliased start = %v", ae)
+	}
+	gate.releaseLifecycle("start")
+	release, ae := gate.beginCheckoutRemoval(alias)
+	if ae != nil {
+		t.Fatal(ae)
+	}
+	defer release()
+	if !gate.claimLifecycle("late") {
+		t.Fatal("claim late start")
+	}
+	defer gate.releaseLifecycle("late")
+	if ae := gate.holdStartCheckout("late", checkout); ae == nil || ae.Code != runtime.CodeConflict {
+		t.Errorf("start during case-aliased removal = %v", ae)
+	}
+	if err := os.Remove(checkout); err != nil {
+		t.Fatal(err)
+	}
+	if ae := gate.holdStartCheckout("late", checkout); ae == nil || ae.Code != runtime.CodeConflict {
+		t.Errorf("start while removal holds the missing case alias = %v", ae)
+	}
+}
+
 func TestPipelineRunWorkspaceRemovalSeesEveryUser(t *testing.T) {
 	srv, _, ts := workspaceTestServer(t)
 	ctx := context.Background()
@@ -712,4 +789,64 @@ VALUES (?, '', 'impl', 'repo', 'claude', 'sonnet', 'chat', ?, '', '2026-10-29T00
 		t.Fatalf("ordinary fixture = %+v %v", snap, err)
 	}
 	assertRefused(other, "ordinary binding running")
+}
+
+func TestRunCheckoutRemovalUsesPublishedDirectoryAfterAliasChanges(t *testing.T) {
+	srv, _, ts := workspaceTestServer(t)
+	run := startWorkspaceRun(t, srv, "aliased", "Aliased", &pipeline.WorkspaceSelection{Mode: "new_worktree", Branch: "aliased"})
+	ws, _, _, ae := srv.workspace.ensureRunWorkspace(t.Context(), run.Workspace.WorkspaceID)
+	if ae != nil {
+		t.Fatal(ae)
+	}
+	endRun(t, srv, run.Run.RunID)
+	alias := filepath.Join(t.TempDir(), "alias")
+	if err := os.Symlink(ws.CheckoutPath, alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.configStore.WriteProject("repo", config.Project{Title: "Repo", Cwd: alias, AddDirs: []string{}}); err != nil {
+		t.Fatal(err)
+	}
+	id := launchAndWaitIdle(t, ts, "impl", "repo")
+	snap, err := srv.stateStore.ReadSession(id)
+	if err != nil || snap.Cwd != alias || snap.WorkspaceID != "" {
+		t.Fatalf("ordinary session = %+v, %v", snap, err)
+	}
+	if err := os.Remove(alias); err != nil {
+		t.Fatal(err)
+	}
+	// Open a new store and gate while the real provider process is still alive.
+	// Neither the original gate nor a surviving symlink can explain the result.
+	reopened, err := state.Open(srv.configStore.Home())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	freshGate := newLifecycleGate()
+	assertBlocked := func(gate *lifecycleGate, store *state.Store) {
+		t.Helper()
+		if ae := gate.checkCheckoutUsers(store, ws.CheckoutPath, ws.WorkspaceID); ae == nil || ae.Code != runtime.CodeConflict {
+			t.Errorf("checkout with running ordinary agent was not identified: %v", ae)
+		}
+	}
+	assertBlocked(&srv.lifecycleGate, srv.stateStore)
+	assertBlocked(&freshGate, reopened)
+	if err := os.Symlink(t.TempDir(), alias); err != nil {
+		t.Fatal(err)
+	}
+	assertBlocked(&freshGate, reopened)
+	if ae := freshGate.checkCheckoutUsers(reopened, alias, ""); ae != nil {
+		t.Errorf("agent appeared to move to the symlink's replacement target: %v", ae)
+	}
+	rec := doRequest(t, srv.routes(), http.MethodPost, "/api/pipeline-workspaces/"+ws.WorkspaceID+"/remove",
+		removeWorkspaceRequest{Revision: ws.Revision, DirtyKnown: true})
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("remove running checkout = %d %s", rec.Code, rec.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(ws.CheckoutPath, "README.md")); err != nil {
+		t.Fatal(err)
+	}
+	current, err := reopened.ReadPipelineWorkspace(ws.WorkspaceID)
+	if err != nil || current.State != state.PipelineWorkspaceReady || current.Revision != ws.Revision {
+		t.Fatalf("removal changed the workspace row: %+v, %v", current, err)
+	}
 }

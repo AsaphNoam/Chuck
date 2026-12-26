@@ -36,6 +36,7 @@ func workspaceOperationsFixture(t *testing.T) (*workspaceOperations, *lifecycleG
 	return &workspaceOperations{
 		configStore: cfg, stateStore: store, log: slog.Default(),
 		holdStartCheckout: gate.holdStartCheckout, beginCheckoutRemoval: gate.beginCheckoutRemoval,
+		readyStartCheckout: gate.readyStartCheckout,
 		checkCheckoutUsers: func(path, id string) *runtime.APIError {
 			return gate.checkCheckoutUsers(store, path, id)
 		},
@@ -45,6 +46,16 @@ func workspaceOperationsFixture(t *testing.T) (*workspaceOperations, *lifecycleG
 }
 
 func prepareEndedWorkspace(t *testing.T, ops *workspaceOperations, id string) state.PipelineWorkspace {
+	t.Helper()
+	ws := reserveEndedWorkspace(t, ops, id)
+	ws, _, _, ae := ops.ensureRunWorkspace(t.Context(), ws.WorkspaceID)
+	if ae != nil {
+		t.Fatal(ae)
+	}
+	return ws
+}
+
+func reserveEndedWorkspace(t *testing.T, ops *workspaceOperations, id string) state.PipelineWorkspace {
 	t.Helper()
 	ws, err := ops.planWorkspace(t.Context(), id, "repo", pipeline.WorkspaceSelection{
 		Mode: state.PipelineWorkspaceModeNewWorktree, Branch: id,
@@ -59,11 +70,71 @@ func prepareEndedWorkspace(t *testing.T, ops *workspaceOperations, id string) st
 	}); err != nil {
 		t.Fatal(err)
 	}
-	ws, _, _, ae := ops.ensureRunWorkspace(t.Context(), id)
-	if ae != nil {
-		t.Fatal(ae)
-	}
 	return ws
+}
+
+func TestRunWorkspaceRollbackPreservesUnprovedArtifacts(t *testing.T) {
+	tests := []struct {
+		name            string
+		hook            string
+		failPublication bool
+		ignoreLocal     bool
+		keepLocal       bool
+		keepRef         bool
+		wantCommit      string
+	}{
+		{name: "failed add", hook: "echo draft >local.txt\nexit 1\n", keepLocal: true, keepRef: true},
+		{name: "ignored output", hook: "echo draft >local.txt\n", failPublication: true, ignoreLocal: true, keepLocal: true, keepRef: true},
+		{name: "changed branch", hook: "git -c user.name=Fixture -c user.email=fixture@example.test commit --allow-empty -qm changed\n", failPublication: true, keepRef: true, wantCommit: "changed"},
+		{name: "clean checkout", failPublication: true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			ops, _ := workspaceOperationsFixture(t)
+			ws := reserveEndedWorkspace(t, ops, "rollback")
+			if tc.ignoreLocal {
+				if err := os.WriteFile(filepath.Join(ws.RepoPath, "info", "exclude"), []byte("local.txt\n"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.hook != "" {
+				hooks := t.TempDir()
+				gitOutput(t, ws.RepoPath, "config", "core.hooksPath", hooks)
+				if err := os.WriteFile(filepath.Join(hooks, "post-checkout"), []byte("#!/bin/sh\n"+tc.hook), 0o700); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.failPublication {
+				if _, err := ops.stateStore.DB().Exec(`CREATE TRIGGER refuse_workspace_ownership BEFORE UPDATE ON pipeline_workspaces
+WHEN NEW.owned = 1 BEGIN SELECT RAISE(ABORT, 'injected ownership publication failure'); END`); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got, _, _, ae := ops.ensureRunWorkspace(t.Context(), ws.WorkspaceID)
+			if ae == nil || got.State != state.PipelineWorkspaceError || got.Owned {
+				t.Fatalf("preparation = %+v, %v", got, ae)
+			}
+			refs := gitOutput(t, ws.RepoPath, "branch", "--list", ws.Branch)
+			if tc.keepRef {
+				if refs == "" || !strings.Contains(ae.Message, "preserve any changes") {
+					t.Errorf("rollback lost branch or recovery guidance: %q, %v", refs, ae)
+				}
+				if _, err := os.Stat(ws.CheckoutPath); err != nil {
+					t.Fatal(err)
+				}
+			} else if _, err := os.Lstat(ws.CheckoutPath); !os.IsNotExist(err) || refs != "" {
+				t.Errorf("clean rollback left checkout or branch: %v, %q", err, refs)
+			}
+			if tc.keepLocal {
+				if data, err := os.ReadFile(filepath.Join(ws.CheckoutPath, "local.txt")); err != nil || string(data) != "draft\n" {
+					t.Errorf("rollback lost local file: %q, %v", data, err)
+				}
+			}
+			if tc.wantCommit != "" && gitOutput(t, ws.RepoPath, "log", "-1", "--format=%s", ws.Branch) != tc.wantCommit {
+				t.Fatal("rollback lost the hook's commit")
+			}
+		})
+	}
 }
 
 func TestRunCheckoutRemovalRefusesDuringAliasedReadiness(t *testing.T) {
@@ -115,11 +186,22 @@ func TestWorkspaceRemovalAfterRestartRequiresProcessProofAndFreshConsent(t *test
 	if err := ops.stateStore.WriteAgent(state.Agent{AgentID: "legacy", Project: "other", Interface: "chat"}); err != nil {
 		t.Fatal(err)
 	}
-	// A legacy running record may have no session or birth proof. Point at
-	// this test process, so neither absence nor a reused PID can explain it.
+	// A legacy row can have a cwd without checkout identity or birth proof.
+	// Point at the live test process and unlink its recorded alias before reopen.
 	if err := ops.stateStore.WriteRunning(state.RunningEntry{
 		AgentID: "legacy", PID: os.Getpid(), Interface: "chat", StartedAt: time.Now(),
 	}); err != nil {
+		t.Fatal(err)
+	}
+	alias := filepath.Join(t.TempDir(), "legacy-cwd")
+	if err := os.Symlink(present.CheckoutPath, alias); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ops.stateStore.DB().Exec(`INSERT INTO sessions(agent_id, name, role, project, backend, model, interface, cwd, system_prompt, created_at, updated_at)
+VALUES ('legacy', '', 'impl', 'other', 'claude', 'sonnet', 'chat', ?, '', '2026-10-29T00:00:00Z', '2026-10-29T00:00:00Z')`, alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(alias); err != nil {
 		t.Fatal(err)
 	}
 

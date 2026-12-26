@@ -329,6 +329,31 @@ func (g Git) RemoveWorktree(ctx context.Context, repo, path string) error {
 	return err
 }
 
+// RemoveUnchangedWorktree is for pre-ownership rollback, which has no consent
+// to discard changes. Git's normal removal also rechecks tracked and untracked
+// changes. Check ignored content and hidden index entries before invoking it.
+func (g Git) RemoveUnchangedWorktree(ctx context.Context, repo, path string) error {
+	tracked, err := g.run(ctx, queryTimeout, path, "ls-files", "-v", "-z")
+	if err != nil {
+		return err
+	}
+	for _, entry := range strings.Split(tracked, "\x00") {
+		if len(entry) > 0 && entry[0] != 'H' {
+			return errors.New("worktree: index entries could hide local changes")
+		}
+	}
+	status, err := g.run(ctx, queryTimeout, path, "-c", "core.fsmonitor=false",
+		"status", "--porcelain", "--ignored", "--untracked-files=all", "--ignore-submodules=none")
+	if err != nil {
+		return err
+	}
+	if status != "" {
+		return errors.New("worktree: checkout contains local changes")
+	}
+	_, err = g.run(ctx, mutateTimeout, repo, "worktree", "remove", path)
+	return err
+}
+
 // PruneWorktrees drops registrations whose directories are gone. It runs after
 // an out-of-band deletion so a recreation at the same path is not refused.
 func (g Git) PruneWorktrees(ctx context.Context, repo string) error {
@@ -340,6 +365,12 @@ func (g Git) PruneWorktrees(ctx context.Context, repo string) error {
 // whose branch was created moments earlier and carries no commits (TS-12.R3).
 func (g Git) DeleteBranch(ctx context.Context, repo, branch string) error {
 	_, err := g.run(ctx, mutateTimeout, repo, "branch", "-D", branch)
+	return err
+}
+
+// DeleteBranchAtCommit compares the old commit under Git's ref lock.
+func (g Git) DeleteBranchAtCommit(ctx context.Context, repo, branch, commit string) error {
+	_, err := g.run(ctx, mutateTimeout, repo, "update-ref", "--no-deref", "-d", "refs/heads/"+branch, commit)
 	return err
 }
 

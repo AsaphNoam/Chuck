@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -21,8 +22,8 @@ type lifecycleGate struct {
 	forkControls    map[string]*forkControl
 
 	// A checkout hold lasts through durable registration and claim release.
-	startCheckouts    map[string]string
-	removingCheckouts map[string]bool
+	startCheckouts    map[string]checkoutLocation
+	removingCheckouts map[checkoutLocation]bool
 }
 
 func newLifecycleGate() lifecycleGate {
@@ -30,8 +31,8 @@ func newLifecycleGate() lifecycleGate {
 		lifecycleBusy:     map[string]chan struct{}{},
 		editControls:      map[string]*editControl{},
 		forkControls:      map[string]*forkControl{},
-		startCheckouts:    map[string]string{},
-		removingCheckouts: map[string]bool{},
+		startCheckouts:    map[string]checkoutLocation{},
+		removingCheckouts: map[checkoutLocation]bool{},
 	}
 }
 
@@ -145,38 +146,64 @@ func (g *lifecycleGate) holdStartCheckout(agentID, cwd string) *runtime.APIError
 	if agentID == "" || cwd == "" {
 		return nil
 	}
-	path := canonicalCheckoutPath(cwd)
+	location := locateCheckout(cwd)
 	g.lifecycleMu.Lock()
 	defer g.lifecycleMu.Unlock()
-	if g.removingCheckouts[path] {
+	if g.removingCheckoutLocked(location) {
 		return apiError(runtime.CodeConflict, "this checkout is being removed; start the agent again once removal finishes")
 	}
-	g.startCheckouts[agentID] = path
+	g.startCheckouts[agentID] = location
 	return nil
+}
+
+// readyStartCheckout captures the actual directory after readiness, which may
+// have recreated a missing checkout. The pre-readiness path claim stays in
+// force until this replacement is made under the same mutex.
+func (g *lifecycleGate) readyStartCheckout(agentID, cwd string) (checkoutLocation, *runtime.APIError) {
+	location := locateCheckout(cwd)
+	if location.identity == "" {
+		return checkoutLocation{}, apiError(runtime.CodeConflict, "the checkout could not be verified after preparation; try again")
+	}
+	g.lifecycleMu.Lock()
+	defer g.lifecycleMu.Unlock()
+	if held, ok := g.startCheckouts[agentID]; ok {
+		if !held.matches(location) || (held.identity != "" && held.identity != location.identity) {
+			return checkoutLocation{}, apiError(runtime.CodeConflict, "the checkout changed during preparation; try again")
+		}
+	}
+	if g.removingCheckoutLocked(location) {
+		return checkoutLocation{}, apiError(runtime.CodeConflict, "this checkout is being removed; start the agent again once removal finishes")
+	}
+	if agentID != "" {
+		g.startCheckouts[agentID] = location
+	}
+	return location, nil
 }
 
 // checkCheckoutUsers also serves the advisory detail read. A mutation calls
 // it with a removal reservation so no start can enter between read and remove.
 func (g *lifecycleGate) checkCheckoutUsers(store *state.Store, path, workspaceID string) *runtime.APIError {
-	canonical := canonicalCheckoutPath(path)
+	location := locateCheckout(path)
 	g.lifecycleMu.Lock()
-	inUse := g.startsInCheckoutLocked(canonical)
+	inUse := g.startsInCheckoutLocked(location)
 	g.lifecycleMu.Unlock()
 	running, err := store.RunningCheckouts()
 	if err != nil {
 		return apiError(runtime.CodeInternal, err.Error())
 	}
 	for _, row := range running {
-		if (workspaceID != "" && row.WorkspaceID == workspaceID) ||
-			(row.Cwd != "" && canonicalCheckoutPath(row.Cwd) == canonical) {
+		owner := checkoutLocation{path: row.CheckoutPath, identity: row.CheckoutIdentity}
+		if (workspaceID != "" && row.WorkspaceID == workspaceID) || owner.matches(location) ||
+			(owner.identity == "" && row.Cwd != "" && locateCheckout(row.Cwd).matches(location)) {
 			// Durable owners remain blockers until lifecycle settlement, including
 			// terminal cleanup and orphans that the live registry cannot see.
 			inUse++
 			continue
 		}
-		if row.Cwd == "" && (row.Interface == "terminal" || row.PID <= 0 ||
-			runtime.ClassifyProcess(row.PID, row.Birth) != runtime.ProcessExited ||
-			runtime.LeaderlessGroup(row.PID)) {
+		if (owner.identity == "" || location.identity == "") &&
+			(row.Interface == "terminal" || row.PID <= 0 ||
+				runtime.ClassifyProcess(row.PID, row.Birth) != runtime.ProcessExited ||
+				runtime.LeaderlessGroup(row.PID)) {
 			return apiError(runtime.CodeConflict, "a running agent's checkout could not be verified; stop the agent before removing this checkout")
 		}
 	}
@@ -187,16 +214,25 @@ func (g *lifecycleGate) checkCheckoutUsers(store *state.Store, path, workspaceID
 }
 
 func (g *lifecycleGate) checkoutRemovalInFlight(path string) bool {
-	path = canonicalCheckoutPath(path)
+	location := locateCheckout(path)
 	g.lifecycleMu.Lock()
 	defer g.lifecycleMu.Unlock()
-	return g.removingCheckouts[path]
+	return g.removingCheckoutLocked(location)
 }
 
-func (g *lifecycleGate) startsInCheckoutLocked(path string) int {
+func (g *lifecycleGate) removingCheckoutLocked(location checkoutLocation) bool {
+	for held := range g.removingCheckouts {
+		if held.matches(location) {
+			return true
+		}
+	}
+	return false
+}
+
+func (g *lifecycleGate) startsInCheckoutLocked(location checkoutLocation) int {
 	n := 0
 	for _, held := range g.startCheckouts {
-		if held == path {
+		if held.matches(location) {
 			n++
 		}
 	}
@@ -206,32 +242,55 @@ func (g *lifecycleGate) startsInCheckoutLocked(path string) int {
 // beginCheckoutRemoval refuses new starts in path until the returned release,
 // unless a claimed start or another removal already entered it.
 func (g *lifecycleGate) beginCheckoutRemoval(path string) (func(), *runtime.APIError) {
-	path = canonicalCheckoutPath(path)
+	location := locateCheckout(path)
 	g.lifecycleMu.Lock()
 	defer g.lifecycleMu.Unlock()
-	if n := g.startsInCheckoutLocked(path); n > 0 {
+	if n := g.startsInCheckoutLocked(location); n > 0 {
 		return nil, checkoutInUse(n)
 	}
-	if g.removingCheckouts[path] {
+	if g.removingCheckoutLocked(location) {
 		return nil, apiError(runtime.CodeConflict, "this checkout is already being removed")
 	}
-	g.removingCheckouts[path] = true
+	g.removingCheckouts[location] = true
 	return func() {
 		g.lifecycleMu.Lock()
-		delete(g.removingCheckouts, path)
+		delete(g.removingCheckouts, location)
 		g.lifecycleMu.Unlock()
 	}, nil
 }
 
-// canonicalCheckoutPath resolves the checkout, or its parent when the checkout
-// is missing, so aliases share the same gate before and after readiness.
+type checkoutLocation struct {
+	path     string
+	identity string
+}
+
+func (c checkoutLocation) matches(other checkoutLocation) bool {
+	if c.identity != "" && c.identity == other.identity {
+		return true
+	}
+	// A missing path has no inode. Retain a conservative name reservation
+	// across recreation, including case aliases on case-insensitive volumes.
+	return c.path != "" && other.path != "" &&
+		(c.path == other.path || ((c.identity == "" || other.identity == "") && strings.EqualFold(c.path, other.path)))
+}
+
+func locateCheckout(path string) checkoutLocation {
+	if path == "" {
+		return checkoutLocation{}
+	}
+	location := checkoutLocation{path: canonicalCheckoutPath(path)}
+	location.identity = runtime.CheckoutIdentity(location.path)
+	return location
+}
+
+// Resolve the nearest existing ancestor when the checkout is missing.
 func canonicalCheckoutPath(path string) string {
 	path = filepath.Clean(path)
 	if real, err := filepath.EvalSymlinks(path); err == nil {
 		return real
 	}
-	if dir, err := filepath.EvalSymlinks(filepath.Dir(path)); err == nil {
-		return filepath.Join(dir, filepath.Base(path))
+	if parent := filepath.Dir(path); parent != path && parent != "." {
+		return filepath.Join(canonicalCheckoutPath(parent), filepath.Base(path))
 	}
 	return path
 }

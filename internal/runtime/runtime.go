@@ -8,6 +8,9 @@ package runtime
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"os"
+	"syscall"
 
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -21,6 +24,10 @@ type LaunchSpec struct {
 	// Pipeline attempts persist it; manual launches use their fresh hook token.
 	Generation string
 	Cwd        string // resolved absolute working dir (project.cwd, ~-expanded)
+	// CheckoutPath and CheckoutIdentity pin the directory admitted by the
+	// readiness gate for this process. Cwd remains the frozen session path.
+	CheckoutPath     string
+	CheckoutIdentity string
 	// WorkspaceID is the pipeline run workspace this cwd belongs to, frozen
 	// beside it so resume/switch re-resolve the same checkout (TS-12.R14).
 	// Empty for agents outside a run workspace.
@@ -127,6 +134,34 @@ type LaunchSpec struct {
 	EditStaged           bool
 	AntigravityFirstEdit *AntigravityFirstEdit
 	historyQualification AntigravityHistoryQualification
+}
+
+// CheckoutIdentity names a live directory independently of its path spelling.
+func CheckoutIdentity(path string) string {
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		if st, ok := info.Sys().(*syscall.Stat_t); ok {
+			return fmt.Sprintf("%d:%d", st.Dev, st.Ino)
+		}
+	}
+	return ""
+}
+
+func (s LaunchSpec) startCwd() string {
+	if s.CheckoutPath != "" {
+		return s.CheckoutPath
+	}
+	return s.Cwd
+}
+
+// VerifiedStartCwd rechecks the admitted directory before handing it to a
+// process or terminal driver. Standalone callers can use an unpinned spec.
+func (s LaunchSpec) VerifiedStartCwd() (string, error) {
+	cwd := s.startCwd()
+	if s.CheckoutIdentity != "" &&
+		(CheckoutIdentity(cwd) != s.CheckoutIdentity || (s.Cwd != cwd && CheckoutIdentity(s.Cwd) != s.CheckoutIdentity)) {
+		return "", fmt.Errorf("checkout %q changed before the agent could start", s.Cwd)
+	}
+	return cwd, nil
 }
 
 // Provider-preparation purposes (TS-01.R40): execution intent for one process

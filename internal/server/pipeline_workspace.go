@@ -37,7 +37,11 @@ func (s *workspaceOperations) planWorkspace(ctx context.Context, workspaceID, pr
 	plan := state.PipelineWorkspace{Project: projectID, ProjectName: project.Title, Mode: selection.Mode}
 	if selection.Mode != state.PipelineWorkspaceModeNewWorktree {
 		plan.CheckoutPath, plan.State = cwd, state.PipelineWorkspaceReady
-		if row, owned, err := s.readOwnedWorktree(projectID); err == nil && owned && sameCheckoutPath(row.CheckoutPath, cwd) {
+		row, owned, err := s.readOwnedWorktree(projectID)
+		if err != nil {
+			return state.PipelineWorkspace{}, fmt.Errorf("cannot read project checkout ownership: %w", err)
+		}
+		if owned && sameCheckoutPath(row.CheckoutPath, cwd) {
 			plan.Branch = row.Branch
 		}
 		return plan, nil
@@ -171,6 +175,8 @@ func (s *workspaceOperations) prepareRunWorkspace(ctx context.Context, w state.P
 	// Chuck; recovery never guesses ownership or adopts it.
 	if _, err := os.Lstat(path); err == nil {
 		return fail(fmt.Sprintf("%s already exists but Chuck did not record creating it; move it aside, then retry the stage", path))
+	} else if !os.IsNotExist(err) {
+		return fail("cannot check the worktree destination: " + err.Error())
 	}
 	git := s.worktreeGit()
 	if exists, err := git.BranchExists(ctx, w.RepoPath, w.Branch); err != nil {
@@ -182,14 +188,25 @@ func (s *workspaceOperations) prepareRunWorkspace(ctx context.Context, w state.P
 		return fail("cannot create branch: " + err.Error())
 	}
 	if err := git.AddWorktreeExisting(ctx, w.RepoPath, path, w.Branch); err != nil {
-		return fail(s.rollbackRunWorkspace(w, "cannot create the worktree: "+err.Error()))
+		return fail(s.rollbackRunWorkspace(w, nil, "cannot create the worktree: "+err.Error()))
+	}
+	created, err := os.Lstat(path)
+	if err != nil || !created.IsDir() {
+		return fail(s.rollbackRunWorkspace(w, nil, "cannot identify the new worktree directory"))
 	}
 	if ae := s.verifyRunCheckout(ctx, w); ae != nil {
-		return fail(s.rollbackRunWorkspace(w, ae.Message))
+		return fail(s.rollbackRunWorkspace(w, nil, ae.Message))
 	}
 	owned, err := s.stateStore.UpdatePipelineWorkspace(w.WorkspaceID, state.PipelineWorkspaceUpdate{State: state.PipelineWorkspacePreparing, Owned: true}, state.PipelineWorkspacePreparing, state.PipelineWorkspaceError)
 	if err != nil {
-		return fail(s.rollbackRunWorkspace(w, "record pipeline workspace ownership: "+err.Error()))
+		message := "record pipeline workspace ownership: " + err.Error()
+		// The update can commit before its result read fails. Only a confirmed
+		// unowned row permits pre-ownership cleanup.
+		current, readErr := s.stateStore.ReadPipelineWorkspace(w.WorkspaceID)
+		if readErr != nil || current.Owned {
+			return fail(retainedRunWorkspace(w, message, "could not confirm that ownership was unpublished"))
+		}
+		return fail(s.rollbackRunWorkspace(w, created, message))
 	}
 	warning := s.runWorkspaceSetup(ctx, owned)
 	ready, err := s.stateStore.UpdatePipelineWorkspace(w.WorkspaceID, state.PipelineWorkspaceUpdate{State: state.PipelineWorkspaceReady}, state.PipelineWorkspacePreparing)
@@ -202,25 +219,42 @@ func (s *workspaceOperations) prepareRunWorkspace(ctx context.Context, w state.P
 
 // rollbackRunWorkspace undoes this attempt's checkout and still-unchanged
 // branch, returning the message to record. A branch that moved is kept.
-func (s *workspaceOperations) rollbackRunWorkspace(w state.PipelineWorkspace, message string) string {
+func (s *workspaceOperations) rollbackRunWorkspace(w state.PipelineWorkspace, created os.FileInfo, message string) string {
 	ctx, cancel := context.WithTimeout(context.Background(), mutateCleanupTimeout)
 	defer cancel()
 	git := s.worktreeGit()
-	var errs []error
-	if _, err := os.Lstat(w.CheckoutPath); err == nil {
-		if err := git.RemoveWorktree(ctx, w.RepoPath, w.CheckoutPath); err != nil {
-			errs = append(errs, err)
+	if current, err := os.Lstat(w.CheckoutPath); err == nil {
+		if created == nil || !os.SameFile(created, current) || s.verifyRunCheckout(ctx, w) != nil {
+			return retainedRunWorkspace(w, message, "could not verify the checkout came from this attempt")
+		}
+		head, err := git.ResolveCommit(ctx, w.CheckoutPath, "HEAD")
+		if err != nil || head != w.BaseCommit {
+			return retainedRunWorkspace(w, message, "could not verify the checkout is still at the base commit")
+		}
+		if err := git.RemoveUnchangedWorktree(ctx, w.RepoPath, w.CheckoutPath); err != nil {
+			return retainedRunWorkspace(w, message, err.Error())
+		}
+	} else if !os.IsNotExist(err) {
+		return retainedRunWorkspace(w, message, err.Error())
+	}
+	entries, err := git.ListWorktrees(ctx, w.RepoPath)
+	if err != nil {
+		return retainedRunWorkspace(w, message, err.Error())
+	}
+	for _, entry := range entries {
+		if entry.Branch == w.Branch || sameCheckoutPath(entry.Path, w.CheckoutPath) {
+			return retainedRunWorkspace(w, message, "a worktree registration remains")
 		}
 	}
-	if head, err := git.ResolveCommit(ctx, w.RepoPath, "refs/heads/"+w.Branch); err == nil && head == w.BaseCommit {
-		if err := git.DeleteBranch(ctx, w.RepoPath, w.Branch); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	if err := errors.Join(errs...); err != nil {
-		return message + "; cleanup incomplete: " + err.Error()
+	if err := git.DeleteBranchAtCommit(ctx, w.RepoPath, w.Branch, w.BaseCommit); err != nil {
+		return retainedRunWorkspace(w, message, "could not remove the unchanged branch: "+err.Error())
 	}
 	return message
+}
+
+func retainedRunWorkspace(w state.PipelineWorkspace, message, reason string) string {
+	return fmt.Sprintf("%s; cleanup stopped (%s). Inspect %s and branch %q in %s, preserve any changes, then start a new run with a different branch name",
+		message, reason, w.CheckoutPath, w.Branch, w.RepoPath)
 }
 
 // verifyRunCheckout requires the recorded path, repository, branch and Git's
@@ -296,6 +330,7 @@ func (s *workspaceOperations) runWorkspaceSetup(ctx context.Context, w state.Pip
 
 // startCheckout is what the shared readiness seam resolved for one start.
 type startCheckout struct {
+	Location  checkoutLocation
 	Cwd       string
 	Recreated bool
 	Branch    string
@@ -325,11 +360,15 @@ func (s *workspaceOperations) resolveStartCheckout(ctx context.Context, agentID,
 	}
 	if workspaceID == "" {
 		recreated, warning, ae := s.ensureWorktreeCheckout(ctx, projectID, cwd)
+		if ae != nil {
+			return startCheckout{}, ae
+		}
 		out := startCheckout{Cwd: cwd, Recreated: recreated, Warning: warning}
 		if recreated {
 			row, _ := s.ownedWorktree(projectID)
 			out.Branch = row.Branch
 		}
+		out.Location, ae = s.readyStartCheckout(agentID, cwd)
 		return out, ae
 	}
 	w, recreated, warning, ae := s.ensureRunWorkspace(ctx, workspaceID)
@@ -343,7 +382,8 @@ func (s *workspaceOperations) resolveStartCheckout(ctx context.Context, agentID,
 		return startCheckout{}, apiError(runtime.CodeValidation, fmt.Sprintf(
 			"this agent's checkout %s does not match pipeline workspace %s", cwd, workspaceID))
 	}
-	return startCheckout{Cwd: cwd, Recreated: recreated, Branch: w.Branch, Warning: warning}, nil
+	location, ae := s.readyStartCheckout(agentID, cwd)
+	return startCheckout{Cwd: cwd, Location: location, Recreated: recreated, Branch: w.Branch, Warning: warning}, ae
 }
 
 // pipelineWorkspaceDetail runs the on-demand observations for one workspace.

@@ -32,6 +32,7 @@ type workspaceOperations struct {
 	writeProject            func(string, config.Project) error
 	beginProjectStart       func(string) (func(), *runtime.APIError)
 	holdStartCheckout       func(string, string) *runtime.APIError
+	readyStartCheckout      func(string, string) (checkoutLocation, *runtime.APIError)
 	checkoutRemovalInFlight func(string) bool
 	beginCheckoutRemoval    func(string) (func(), *runtime.APIError)
 	checkCheckoutUsers      func(path, workspaceID string) *runtime.APIError
@@ -830,7 +831,15 @@ func sameCheckoutPath(a, b string) bool {
 	}
 	ra, errA := filepath.EvalSymlinks(a)
 	rb, errB := filepath.EvalSymlinks(b)
-	return errA == nil && errB == nil && ra == rb
+	if errA != nil || errB != nil {
+		return false
+	}
+	if ra == rb {
+		return true
+	}
+	infoA, errA := os.Stat(ra)
+	infoB, errB := os.Stat(rb)
+	return errA == nil && errB == nil && os.SameFile(infoA, infoB)
 }
 
 // worktreeLock is the per-project recreation claim.
