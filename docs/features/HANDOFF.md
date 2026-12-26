@@ -1727,20 +1727,16 @@ With canonical `TMPDIR`, untagged verification reached the separate R82
 follow-up fixture failure recorded below. The receipt and logs are in
 project resources under `r80-refusal/combined-b0e13cd6/`. The integration slot is released.
 
-### Application services R84 provider cwd under aliases (`b0e13cd6`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Application services R84 provider cwd under aliases (`b0e13cd6`) — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-**Must fix R84-CWD-WIRE-1** (FS-05.R43/A26, TS-12.R4/R14, TS-01.R60, INV §§6/12/17/23).
-`internal/runtime/chat_startup_policy.go` sends the canonical checkout path
-to the provider instead of the frozen cwd. With the default macOS `/var`
-temporary path, `TestAntigravityHistoryHeadFork` and
-`TestFailedReindexPreservesNativeResume` fail their frozen setup checks.
-Both pass with a canonical temporary path and with a default-path overlay
-that restores just the frozen wire cwd. Verify alias compatibility at the
-provider setup boundary while preserving checkout identity checks at process
-start and durable publication. Repair `88d9a3f4` passed focused checks with
-the default macOS temporary path. Independent verification and combined Go
-coverage on a successor pin are owed. Evidence is under
-`r80-refusal/combined-b0e13cd6/` in project resources.
+Independent check `tk_dfca1b234d134d2f` passed on `88d9a3f4` and closed
+R84-CWD-WIRE-1 (FS-05.R43/A26, TS-12.R4/R14, TS-01.R60, INV §§6/12/17/23).
+ACP New, Fork and Load send the frozen cwd spelling. Process startup and
+durable publication retain the admitted checkout identity. The explicit
+symlink wire regression and failed-reindex Resume passed on the repair and
+failed on the parent overlay. Focused plain SQLite and FTS5 checks passed,
+including checkout exclusion after restart. Combined Go verification is with
+`a_2169c7`.
 
 ### Application services R82 retrieval revocation fixture (`b0e13cd6`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
