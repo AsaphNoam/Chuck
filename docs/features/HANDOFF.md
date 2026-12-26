@@ -680,13 +680,6 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 
 ## Confirmed investigations
 
-### LIFECYCLE-FIXTURE-RACES-1 — pipeline Continue timeout open (2026-12-26)
-
-`TestPipelineControlLaunchOutlivesItsRequest/continue` timed out once in 10 seconds waiting
-for the first owner while 18 test processes ran. The cause is unexplained. It then passed 96
-runs on each side of the R56 migration, with matching durations. Fix routing awaits a verified
-cause.
-
 ### CODEX-ASYNC-1 — Question not shown in Misc (2026-12-25) — **Fix model** none, working as specified
 
 **Confirmed.** The operator annotated event 3 of Codex chat `a_95e15b` (gpt-6.1-sol)
@@ -953,6 +946,35 @@ samples, dashboard exit status and admission-time budget, claim, generation and
 release records to distinguish resource causes and test any excess admission.
 
 ## Investigations awaiting evidence
+
+### LIFECYCLE-FIXTURE-RACES-1 — pipeline Continue timeout (2026-12-26) — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+`TestPipelineControlLaunchOutlivesItsRequest/continue` timed out once waiting 10 seconds for
+the first owner on `5a2014e0`, in a plain SQLite build with 18 test processes running.
+The two other fixture races in this unit closed in `157f452a`.
+
+- **Confirmed for the incident.** The task was claimed within the second the run was created.
+  It was still `starting` with its runtime claim created, zero start attempts and no attention
+  reason when the wait expired. Dispatch was not the delay.
+- **Confirmed by probe.** Delaying the fake peer by 11 seconds produces the same timeout and task
+  state. The first launch execs a new private copy of the peer, and later launches reuse it.
+  Median first exec of a new copy rose from 243 ms alone to 1,053 ms with eight at once
+  (slowest 2,745 ms, seen alone). A second exec of the same copy took 6–7 ms. Warming the copy
+  first cut the wait for the first owner from about 350 ms to 220–245 ms.
+- **Probable cause.** Slow peer startup under load outlasted the fixture's 10-second wait. The
+  product allows 30 seconds per startup call (TS-04.R22), so this wait is stricter than the contract.
+  No evidence points to a product defect or the R56 migration. Both sides passed 96 loaded runs.
+- **Undetermined.** Natural load never reproduced the timeout. The full failing log was
+  overwritten by a rerun, and only excerpts remain. The file named `d-plain` in the R56 evidence is
+  the later passing run. Nothing recorded whether the peer had started, so a stalled handshake
+  is not excluded.
+
+**Worth fixing**, test only: `gateAdapter` and `waitStage` in
+`internal/server/dispatch_lifetime_test.go` (FS-16.R25, TS-10.R17, TS-06.R48). A loaded machine can
+fail this test without a defect. Exec the copied peer once before the timed wait, and print on
+timeout whether the gate started and the peer answered `initialize`. If it recurs, that output
+separates slow exec from a stalled handshake. Keep the 10-second wait after the control request.
+Probe evidence is in project resources under `agent-execution-lifecycle/continue-timeout/`.
 
 ### Hosted Antigravity withdrawal test — single failure (2026-12-22)
 
