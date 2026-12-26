@@ -183,8 +183,9 @@ Follow the selected skill. Archives are not live queues.
   on the old path when notice acknowledgement was followed by a replacement claim.
   The repaired sweep leaves that claim eligible. Focused shuffled plain SQLite
   and FTS5 race checks passed, including live progress, append and index repair,
-  interrupted input, refusal, room continuation and task restart. The operator
-  coordinates both full Go suites and the build on the next combined pin.
+  interrupted input, refusal, room continuation and task restart. Both full
+  Go variants and the build passed on isolated `86a5ec4d` with the continuation
+  receipt repair `ac4afde6`.
   The R80 post-admission refusal checkpoint moves the hold into continuation
   settlement and fences it by the admitted generation and turn. The SQLite
   restart test preserves the hold and caught a mutation that accepted stale
@@ -584,8 +585,6 @@ chooses a look.
 ## Review queue
 
 R80 post-admission refusal moved to Review findings for `/fix`.
-
-R80 continuation settlement moved to Review findings for `/fix`.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1643,47 +1642,21 @@ ownership read failures in Preview and Start. All five server regressions
 failed on `01be35a2`. Focused shuffled FTS5 race and untagged checks passed
 on the repair. The shared coordinator owns the broad Go runs.
 
-### Application services R80 continuation settlement (`f630c526`) — repair pending independent check — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Application services R80 continuation settlement (`f630c526`) — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Review `tk_2537c7567a94cbf1` verified the replacement guard and found three
-existing repair gaps in the extracted path (TS-01.R80, TS-10.R42–R44,
-FS-01.R44–R45). Keep the unit together for `/fix`. Inventory receipt ownership
-across success, hold, episode replacement and restart. The reviewed code depended
-on a keyed, still-claimed row remaining reachable in the first batch.
-
-- **Must fix** **R80-SUCCESS-1** (INV §§15/17/18/19). In
-  `quota_continuation_settlement.go:confirmSuccess`, an empty successful turn
-  commits success before `MarkQuotaNotice`. Interrupt that second write and run
-  `RecoverQuotaClaims` then `repair`. Both temporary race runs produced
-  `uncertain_delivery` with success true and no key. Completion and interrupted
-  input settlement are skipped. Commit the key with success and recover existing
-  success-only receipts. Verify one notice and withdrawal of only that chain's
-  offer without provider replay. The existing seed writes the key first.
-- **Must fix** **R80-PROGRESS-1** (INV §§15/18/23). Fail `persistNotice` once after
-  a root delta commits the key, then end the turn with a non-quota error before
-  the sweep. In `quota.go:settleQuotaTurnWithoutEvidence`, `HoldQuota` moves
-  the receipt outside both `PendingQuotaNotices` and index acknowledgement.
-  Both temporary restart tests retained `non_quota_failure` with no notice.
-  Preserve exact-attempt repair through terminal transitions. Verify one notice,
-  unchanged failure and no success or input settlement, including after replacement.
-- **Must fix** **R80-BATCH-1** (INV §§7/16/18). In
-  `internal/state/quota_notices.go:PendingQuotaNotices`, every sweep selects
-  the same oldest eight when their writers fail. With nine success receipts
-  and the first eight writers unavailable, four temporary sweeps left the
-  healthy ninth claimed and unacknowledged. Advance bounded selection past
-  failures and verify eventual retry of the skipped writers.
-
-Repair commits success and its notice key together, recovers legacy success-only
-receipts, and preserves outstanding notices through holds and episode replacement.
-The bounded repair cursor advances past unavailable writers and wraps to retry them.
+Independent check `tk_4d449488c3d3f47a` closed R80-SUCCESS-1, R80-PROGRESS-1
+and R80-BATCH-1 on repair `ac4afde6` (TS-01.R80, TS-02.R45, TS-10.R42–R44,
+FS-01.R44–R45/A27, INV §§7/15–19/23). All three regressions failed on
+`c2a963aa`. The repair commits success and its notice key together, recovers
+legacy success-only receipts, preserves outstanding notices through holds and
+episode replacement, and advances a bounded cursor past unavailable writers.
 The [ownership inventory](../ready-changes/application-services-and-server-composition.md#r80-continuation-receipt-ownership)
-and composition checks record the receipt writers, state transitions and recovery calls.
-All three regressions failed before the repair. Focused shuffled plain and FTS5 race
-checks passed on the isolated repair snapshot, including live notice delivery,
+and composition checks record receipt writers, state transitions and recovery calls.
+Focused shuffled plain and FTS5 race checks passed, including live notice delivery,
 input recovery and task restart. Evidence is in project resources under
-`r80-continuation-repair/verification.md`. The three findings stay open for one
-independent check at the difficult band. The shared coordinator owns the combined
-full Go runs.
+`r80-continuation-repair/`. Isolated `86a5ec4d` passed `make test` (spec checks
+and both full Go variants) and `make build`, with logs under
+`r80-continuation-repair/combined-86a5ec4d/`.
 
 ### Application services R81 startup recovery (`d91d496e`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
