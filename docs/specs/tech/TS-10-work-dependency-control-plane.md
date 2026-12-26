@@ -506,8 +506,10 @@ parallel copy of them.
   token before any provider/resume effect, then take the existing lifecycle and runtime turn gates.
   Revalidate global enablement, same-work ownership, archive/project eligibility and owner closure
   inside the admission transaction/lease held through the provider frame. Busy/claim/capacity
-  deferrals preserve the due intent without spending task start attempts; store failures surface
-  instead of guessing. Ordinary task runtime budget and room opening admission remain authoritative.
+  deferrals preserve the due intent without spending task start attempts. Report policy-read and
+  claim-write errors. A failed read of the winning claim returns that exact unstarted claim to the
+  due sweep with `store_failure`. A confirmed unavailable owner uses the `owner_unavailable` hold.
+  Ordinary task runtime budget and room opening admission remain authoritative.
   Before resuming a stopped borrowed task, atomically reserve its existing assignment as a woke
   runtime under that same budget. Created/woke assignments retain their already reserved slot;
   capacity deferral changes neither ownership nor the task's start-attempt allowance.
@@ -615,10 +617,12 @@ supply a verified reset time, so due-time dispatch has no provider-driven schedu
   ordinary continuation path. No other pending work may consume this authorization, and no
   continuation is admitted from a stale or failed check. Check success alone neither clears the
   quota block nor writes notices, results or room/task allowance. Keep it distinguishable from
-  `provider_started`, which continues to mean the original-work provider boundary. If the checked
-  continuation immediately returns quota with no new reliable reset, hold `check_ready_but_quota`
-  rather than run repeated probes and failed wakes. Actual continuation progress still uses R44's
-  receipt/notice path with FS-01.R50's honest wording for new notices.
+  `provider_started`, which continues to mean the original-work provider boundary. If the claim
+  cannot be read during admission, defer the exact unstarted claim without charging allowance.
+  Read the started check receipt within the allowance transaction so a failed read rolls back
+  the charge. If the checked continuation immediately returns quota with no new reliable reset, hold
+  `check_ready_but_quota` rather than run repeated probes and failed wakes. Actual continuation progress
+  still uses R44's receipt/notice path with FS-01.R50's honest wording for new notices.
 - **R47 (implemented 2026-10-17) — Recover checks without confusing them with work delivery.** Keep a check's
   process/session/cwd cleanup under one owner, bounded by TS-04.R97. Persist its session reference
   before prompting, and retain at most one pending cleanup reference per conversation. A failed
@@ -631,7 +635,8 @@ supply a verified reset time, so due-time dispatch has no provider-driven schedu
   with no automatic replay. Child-process stdin closure and normal adapter disposal plus the
   active check's cancellation/timeout teardown close process resources; never equate bare PID
   existence with ownership. Cleanup references remain after cancellation until resolved, without
-  reviving the cancelled intent. Independent records continue dispatching when one cleanup fails.
+  reviving the cancelled intent. A cleanup that invalidates an unstarted check's revision leaves
+  it due for a new claim. Independent records continue dispatching when one cleanup fails.
   Each bounded cleanup sweep advances a stable agent-key cursor past every selected row,
   including in-flight, cooldown and failed references, and wraps after reaching the end.
   Per-reference backoff remains in force; later references cannot starve behind a failed batch.

@@ -56,7 +56,7 @@ func TestQuotaCheckRevalidatesOwnerWhenCharging(t *testing.T) {
 				t.Fatalf("initial eligibility=%v err=%v", eligible, err)
 			}
 			invalidate()
-			if eligible, err := st.StartEligibleQuotaCheck(q, "codex-acp", 2); eligible || !errors.Is(err, ErrQuotaOwner) {
+			if _, eligible, err := st.StartEligibleQuotaCheck(q, "codex-acp", 2); eligible || !errors.Is(err, ErrQuotaOwner) {
 				t.Fatalf("changed owner admitted=%v err=%v", eligible, err)
 			}
 			if got, err := st.GetQuota(q.AgentID); err != nil || got.ChecksStarted != 0 || got.CheckStarted {

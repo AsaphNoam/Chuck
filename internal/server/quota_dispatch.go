@@ -33,22 +33,7 @@ func (s *Server) dispatchQuotaContinuations(ctx context.Context) {
 // visible reason when the live policy cannot be reread, rather than stranding
 // it until restart (FS-01.R44, TS-10.R40/R43). Callers hold configMu.
 func (s *Server) deferQuotaPolicyFailure(q state.QuotaIntent, err error) {
-	s.deferQuotaStoreFailure(q, "read quota continuation policy", err)
-}
-
-// deferQuotaStoreFailure returns an unstarted claim whose read failed this pass
-// to the due sweep; `claimed` is not in the due scan, so only startup would
-// otherwise see it again (TS-01.R49, INV §18). A lost compare-and-swap means
-// another owner already moved the intent.
-func (s *Server) deferQuotaStoreFailure(q state.QuotaIntent, operation string, err error) {
-	s.log.Error(operation, "err", err)
-	if q.State != state.QuotaClaimed {
-		return
-	}
-	if deferErr := s.stateStore.DeferQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, time.Now().UTC().Add(taskDispatchInterval), "store_failure"); deferErr != nil && !errors.Is(deferErr, state.ErrQuotaConflict) {
-		s.log.Error("defer quota claim after store failure", "operation", operation, "err", deferErr)
-	}
-	_, _ = s.stateMgr.Touch(q.AgentID)
+	s.quotaDue.deferQuotaStoreFailure(q, "read automatic quota policy", err)
 }
 
 func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent) {
@@ -63,7 +48,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 				s.log.Error("hold quota continuation with unavailable owner", "err", holdErr)
 			}
 		} else {
-			s.deferQuotaStoreFailure(q, "read quota admission owner", err)
+			s.quotaDue.deferQuotaStoreFailure(q, "read quota admission owner", err)
 		}
 		return
 	}
@@ -104,29 +89,11 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 	}
 	normalizeTaskConcurrency(&cfg)
 	if q.State != state.QuotaClaimed {
-		token := mintHookToken()
-		if err := s.stateStore.ClaimQuota(q.AgentID, q.EpisodeID, q.Revision, token); err != nil {
-			return
-		}
-		claimed := q
-		claimed.State, claimed.Revision, claimed.AttemptToken = state.QuotaClaimed, q.Revision+1, token
-		q, err = s.stateStore.GetQuota(q.AgentID)
-		if err != nil {
-			s.deferQuotaStoreFailure(claimed, "read claimed quota", err)
-			return
-		}
+		q, ok = s.quotaDue.claimQuota(q)
 	} else {
-		fresh, err := s.stateStore.GetQuota(q.AgentID)
-		if err != nil {
-			s.deferQuotaStoreFailure(q, "reread claimed quota", err)
-			return
-		}
-		if fresh.State != state.QuotaClaimed || fresh.EpisodeID != q.EpisodeID || fresh.Revision != q.Revision || fresh.AttemptToken != q.AttemptToken {
-			return
-		}
-		q = fresh
+		q, ok = s.quotaDue.readUnstartedClaim(q, "reread claimed quota continuation")
 	}
-	if q.ProviderStarted || q.NextAction != state.QuotaActionContinue {
+	if !ok || q.NextAction != state.QuotaActionContinue {
 		return
 	}
 	defer func() { _, _ = s.stateMgr.Touch(q.AgentID) }()

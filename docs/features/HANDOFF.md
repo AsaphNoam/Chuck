@@ -1456,6 +1456,17 @@ retains host integration, live Codex and paired-phone verification for implement
   into ordinary refusal. Verify re-admission, untouched replacements, no check
   allowance spent, and unchanged R79 room admission and refusal.
 
+  Repair checkpoint: the due claim and check admission share the exact-claim
+  reread and fenced deferral. Due policy reads and non-conflict claim writes
+  report errors. Transient check owner, selection, project and eligibility
+  reads defer; the started receipt is read before the allowance charge
+  commits. Cleanup that invalidates an unstarted check makes it due again.
+  SQLite fault injection reproduced the stranded claims, false owner hold and
+  premature allowance charge before the fix. The focused regression cases
+  cover re-admission without restart, stale claims and R79 room admission
+  and refusal. Leave the finding open pending the independent fix check.
+  Full Go and build stay with the shared coordinator.
+
 ### [Application services R79 judge and teardown](../ready-changes/application-services-and-server-composition.md) (`ccf18fc9`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** R79-JUDGE-STOP-1 (FS-21.R42, TS-01.R79, TS-09.R54, TS-14.R20,

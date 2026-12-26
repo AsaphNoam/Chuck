@@ -45,26 +45,31 @@ func (s *Store) StartQuotaCheck(agentID, episode string, revision int64, token, 
 }
 
 // StartEligibleQuotaCheck rechecks owner/capacity and charges in one transaction,
-// without borrowing or reserving a runtime on behalf of an isolated probe.
-func (s *Store) StartEligibleQuotaCheck(q QuotaIntent, backend string, budget int) (bool, error) {
+// returning the exact started claim only after it commits.
+func (s *Store) StartEligibleQuotaCheck(q QuotaIntent, backend string, budget int) (QuotaIntent, bool, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return false, err
+		return QuotaIntent{}, false, err
 	}
 	defer tx.Rollback()
 	decision, err := decideTurnAdmission(tx, TurnAdmissionRequest{
 		AgentID: q.AgentID, Check: AdmitQuotaOwner, Quota: q, Budget: budget,
 	})
 	if err != nil || !decision.Allowed {
-		return false, err
+		return QuotaIntent{}, false, err
 	}
 	if err := startQuotaCheckTx(tx, q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, backend); err != nil {
-		return false, err
+		return QuotaIntent{}, false, err
+	}
+	started, err := scanQuota(tx.QueryRow(quotaSelect+` WHERE agent_id=? AND episode_id=? AND revision=?
+AND state='claimed' AND attempt_token=? AND check_started=1`, q.AgentID, q.EpisodeID, q.Revision+1, q.AttemptToken))
+	if err != nil {
+		return QuotaIntent{}, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return false, err
+		return QuotaIntent{}, false, err
 	}
-	return true, nil
+	return started, true, nil
 }
 
 func startQuotaCheckTx(tx *sql.Tx, agentID, episode string, revision int64, token, backend string) error {
@@ -98,7 +103,12 @@ func (s *Store) ResolveQuotaCheckCleanup(agentID, session string) error {
 	}
 	// The active Antigravity attempt still needs its creating provider for
 	// receipt validation after the exact cleanup reference is cleared.
+	// A cleanup that wins during check admission invalidates the worker's
+	// revision. Leave that unstarted check due so another worker can claim it.
+	const unstartedCheck = `state='claimed' AND next_action='check' AND check_started=0 AND provider_started=0`
 	_, err := s.db.Exec(`UPDATE quota_intents SET revision=revision+1, check_session='',
+state=CASE WHEN `+unstartedCheck+` THEN 'deferred' ELSE state END,
+reason_code=CASE WHEN `+unstartedCheck+` THEN 'busy' ELSE reason_code END,
 check_backend=CASE WHEN state='claimed' AND check_started=1 AND check_backend='antigravity-acp' THEN check_backend ELSE '' END,
 updated_at=? WHERE agent_id=? AND check_session=?`,
 		formatTime(timeNow()), agentID, session)

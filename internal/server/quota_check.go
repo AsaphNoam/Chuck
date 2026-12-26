@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"sort"
 	"strconv"
 	"time"
@@ -17,6 +18,8 @@ import (
 // quotaCleanupRetry bounds how often an unresolved exact probe cleanup spawns
 // another short-lived adapter process.
 const quotaCleanupRetry = 10 * time.Minute
+
+var errQuotaCheckSelectionRead = errors.New("read quota check selection")
 
 // quotaCheckEnv is a process's provider environment without hook, resource or
 // coordination layers: the selection an isolated check may reuse.
@@ -32,6 +35,9 @@ func (s *Server) quotaCheckEnv(be config.Backend, model config.Model, providerEn
 func (s *Server) quotaCheckSpec(agentID string) (runtime.QuotaCheckSpec, error) {
 	a, err := s.stateStore.ReadAgent(agentID)
 	if err != nil {
+		if !errors.Is(err, state.ErrNotFound) {
+			err = fmt.Errorf("%w: %w", errQuotaCheckSelectionRead, err)
+		}
 		return runtime.QuotaCheckSpec{}, err
 	}
 	if _, err := s.stateStore.ReadRunning(agentID); err == nil {
@@ -42,15 +48,18 @@ func (s *Server) quotaCheckSpec(agentID string) (runtime.QuotaCheckSpec, error) 
 		live.Effort, live.Fast = a.Effort, a.Fast
 		return live, nil
 	} else if !errors.Is(err, state.ErrNotFound) {
-		return runtime.QuotaCheckSpec{}, err
+		return runtime.QuotaCheckSpec{}, fmt.Errorf("%w: %w", errQuotaCheckSelectionRead, err)
 	}
 	snap, err := s.stateStore.ReadSession(agentID)
 	if err != nil {
+		if !errors.Is(err, state.ErrNotFound) {
+			err = fmt.Errorf("%w: %w", errQuotaCheckSelectionRead, err)
+		}
 		return runtime.QuotaCheckSpec{}, err
 	}
 	backends, err := s.resumeBackends()
 	if err != nil {
-		return runtime.QuotaCheckSpec{}, err
+		return runtime.QuotaCheckSpec{}, fmt.Errorf("%w: %w", errQuotaCheckSelectionRead, err)
 	}
 	be, ok := backends.Backends[a.Backend]
 	if !ok {
@@ -221,7 +230,13 @@ func (s *Server) resolveQuotaCleanup(agentID, sessionID string) {
 func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpec, specErr error) (state.QuotaIntent, bool) {
 	keys, err := s.quotaDue.quotaAdmissionKeys(q)
 	if err != nil {
-		_ = s.stateStore.HoldQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, "owner_unavailable")
+		if errors.Is(err, state.ErrNotFound) {
+			if err := s.stateStore.HoldQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, "owner_unavailable"); err != nil && !errors.Is(err, state.ErrQuotaConflict) {
+				s.log.Error("hold quota check with unavailable owner", "err", err)
+			}
+		} else {
+			s.quotaDue.deferQuotaStoreFailure(q, "read quota check owner", err)
+		}
 		return state.QuotaIntent{}, false
 	}
 	release, ok := s.claimQuotaActions(keys)
@@ -246,8 +261,8 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 		return state.QuotaIntent{}, false
 	}
 	normalizeTaskConcurrency(&cfg)
-	fresh, err := s.stateStore.GetQuota(q.AgentID)
-	if err != nil || fresh.State != state.QuotaClaimed || fresh.EpisodeID != q.EpisodeID || fresh.AttemptToken != q.AttemptToken || fresh.NextAction != state.QuotaActionCheck {
+	fresh, ok := s.quotaDue.readUnstartedClaim(q, "read claimed quota check")
+	if !ok || fresh.NextAction != state.QuotaActionCheck {
 		return state.QuotaIntent{}, false
 	}
 	hold := func(reason string) (state.QuotaIntent, bool) {
@@ -257,15 +272,28 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 		return state.QuotaIntent{}, false
 	}
 	a, err := s.stateStore.ReadAgent(q.AgentID)
+	deferStoreFailure := func(operation string, err error) (state.QuotaIntent, bool) {
+		s.quotaDue.deferQuotaStoreFailure(fresh, operation, err)
+		return state.QuotaIntent{}, false
+	}
+	if err != nil && !errors.Is(err, state.ErrNotFound) {
+		return deferStoreFailure("read quota check agent", err)
+	}
 	if err != nil || a.Archived || a.Interface != "chat" {
 		return hold("archived")
 	}
 	if ae := s.projectArchiveGate(a.Project, "project is archived"); ae != nil {
+		if ae.Code != runtime.CodeProjectArchived {
+			return deferStoreFailure("read quota check project policy", ae)
+		}
 		return hold("project_ineligible")
 	}
 	if fresh.AntigravitySelection != "" {
 		// The Claude/Codex probe has no Antigravity isolation or disposal proof.
 		return hold("check_unsupported")
+	}
+	if errors.Is(specErr, errQuotaCheckSelectionRead) {
+		return deferStoreFailure("resolve quota check selection", specErr)
 	}
 	if specErr != nil || spec.BackendType != "claude-acp" && spec.BackendType != "codex-acp" {
 		return hold("check_unsupported")
@@ -290,8 +318,7 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 		if errors.Is(err, state.ErrQuotaOwner) {
 			return hold("owner_unavailable")
 		}
-		s.log.Error("read quota check eligibility", "agent", q.AgentID, "err", err)
-		return hold("store_failure")
+		return deferStoreFailure("read quota check eligibility", err)
 	} else if !eligible {
 		return deferBusy()
 	}
@@ -302,21 +329,17 @@ func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpe
 		}
 		return state.QuotaIntent{}, false
 	}
-	if eligible, err := s.stateStore.StartEligibleQuotaCheck(fresh, spec.BackendType, cfg.TaskConcurrency); err != nil {
+	started, eligible, err := s.stateStore.StartEligibleQuotaCheck(fresh, spec.BackendType, cfg.TaskConcurrency)
+	if err != nil {
 		if errors.Is(err, state.ErrQuotaOwner) {
 			return hold("owner_unavailable")
 		}
 		if !errors.Is(err, state.ErrQuotaConflict) {
-			s.log.Error("admit quota check", "agent", q.AgentID, "err", err)
-			return hold("store_failure")
+			return deferStoreFailure("admit quota check", err)
 		}
 		return state.QuotaIntent{}, false
 	} else if !eligible {
 		return deferBusy()
-	}
-	started, err := s.stateStore.GetQuota(q.AgentID)
-	if err != nil {
-		return state.QuotaIntent{}, false
 	}
 	return started, true
 }

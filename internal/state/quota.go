@@ -483,7 +483,7 @@ func (s *Store) DeferQuota(agentID, episode string, revision int64, token string
 	if due.IsZero() || !validQuotaReason(reason) {
 		return ErrQuotaConflict
 	}
-	res, err := s.db.Exec(`UPDATE quota_intents SET state='deferred', revision=revision+1, due_at=?, reason_code=?, provider_started=0, updated_at=? WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt_token=? AND provider_started=0`, formatTime(due), reason, formatTime(timeNow()), agentID, episode, revision, token)
+	res, err := s.db.Exec(`UPDATE quota_intents SET state='deferred', revision=revision+1, due_at=?, reason_code=?, provider_started=0, updated_at=? WHERE agent_id=? AND episode_id=? AND revision=? AND state='claimed' AND attempt_token=? AND provider_started=0 AND check_started=0`, formatTime(due), reason, formatTime(timeNow()), agentID, episode, revision, token)
 	return quotaCASResult(res, err)
 }
 

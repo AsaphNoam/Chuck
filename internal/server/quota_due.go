@@ -16,7 +16,7 @@ type quotaDueDispatch struct {
 	log                 *slog.Logger
 	touch               func(string)
 	claimActions        func([]string) (func(), bool)
-	lockAutomaticPolicy func() (bool, func())
+	lockAutomaticPolicy func() (bool, error, func())
 	slots               chan struct{}
 	quotaDueAfter       time.Time
 	quotaDueAfterAgent  string
@@ -74,20 +74,58 @@ func (d *quotaDueDispatch) claimDueQuota(q state.QuotaIntent) (state.QuotaIntent
 		return state.QuotaIntent{}, false
 	}
 	defer release()
-	enabled, unlock := d.lockAutomaticPolicy()
+	enabled, err, unlock := d.lockAutomaticPolicy()
 	defer unlock()
+	if err != nil {
+		d.log.Error("read due quota policy", "agent", q.AgentID, "err", err)
+		return state.QuotaIntent{}, false
+	}
 	if !enabled {
 		return state.QuotaIntent{}, false
 	}
-	if err := d.store.ClaimQuota(q.AgentID, q.EpisodeID, q.Revision, mintHookToken()); err != nil {
+	return d.claimQuota(q)
+}
+
+func (d *quotaDueDispatch) claimQuota(q state.QuotaIntent) (state.QuotaIntent, bool) {
+	token := mintHookToken()
+	if err := d.store.ClaimQuota(q.AgentID, q.EpisodeID, q.Revision, token); err != nil {
+		if !errors.Is(err, state.ErrQuotaConflict) {
+			d.log.Error("claim quota intent", "agent", q.AgentID, "err", err)
+		}
 		return state.QuotaIntent{}, false
 	}
+	q.State, q.Revision, q.AttemptToken = state.QuotaClaimed, q.Revision+1, token
+	return d.readUnstartedClaim(q, "read admitted quota intent")
+}
+
+func (d *quotaDueDispatch) readUnstartedClaim(q state.QuotaIntent, operation string) (state.QuotaIntent, bool) {
 	fresh, err := d.store.GetQuota(q.AgentID)
 	if err != nil {
-		d.log.Error("read admitted quota continuation", "err", err)
+		if !errors.Is(err, state.ErrNotFound) {
+			d.deferQuotaStoreFailure(q, operation, err)
+		}
+		return state.QuotaIntent{}, false
+	}
+	if fresh.State != state.QuotaClaimed || fresh.EpisodeID != q.EpisodeID ||
+		fresh.Revision != q.Revision || fresh.AttemptToken != q.AttemptToken ||
+		fresh.ProviderStarted || fresh.CheckStarted {
 		return state.QuotaIntent{}, false
 	}
 	return fresh, true
+}
+
+// Return an unstarted claim to the due sweep. The original tuple fences the
+// deferral from cancellation, replacement and provider admission.
+func (d *quotaDueDispatch) deferQuotaStoreFailure(q state.QuotaIntent, operation string, err error) {
+	d.log.Error(operation, "agent", q.AgentID, "err", err)
+	if q.State != state.QuotaClaimed {
+		return
+	}
+	if err := d.store.DeferQuota(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, time.Now().UTC().Add(taskDispatchInterval), "store_failure"); err == nil {
+		d.touch(q.AgentID)
+	} else if !errors.Is(err, state.ErrQuotaConflict) {
+		d.log.Error("defer quota claim after store failure", "operation", operation, "agent", q.AgentID, "err", err)
+	}
 }
 
 func (d *quotaDueDispatch) quotaAdmissionKeys(q state.QuotaIntent) ([]string, error) {

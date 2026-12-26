@@ -418,11 +418,11 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		touch:        func(agentID string) { _, _ = stateMgr.Touch(agentID) },
 		claimActions: s.claimQuotaActions,
 		slots:        make(chan struct{}, state.MaxQuotaDueBatch),
-		lockAutomaticPolicy: func() (bool, func()) {
+		lockAutomaticPolicy: func() (bool, error, func()) {
 			s.quotaControlMu.Lock()
 			s.configMu.Lock()
 			cfg, err := cfgStore.ReadConfig()
-			return err == nil && cfg.AutoContinue, func() {
+			return cfg.AutoContinue, err, func() {
 				s.configMu.Unlock()
 				s.quotaControlMu.Unlock()
 			}

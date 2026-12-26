@@ -176,7 +176,13 @@ func TestQuotaCheckCleanupAndRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	q, _ = st.GetQuota(id)
-	if err := st.StartQuotaCheck(id, q.EpisodeID, q.Revision, "tok", "codex-acp"); err != nil {
+	if q.State != QuotaDeferred || q.ChecksStarted != 0 {
+		t.Fatalf("cleanup did not return the unstarted check to the due sweep: %+v", q)
+	}
+	if err := st.ClaimQuota(id, q.EpisodeID, q.Revision, "retry-token"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.StartQuotaCheck(id, q.EpisodeID, q.Revision+1, "retry-token", "codex-acp"); err != nil {
 		t.Fatal(err)
 	}
 	if err := st.RecoverQuotaClaims(); err != nil {
