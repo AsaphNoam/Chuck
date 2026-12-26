@@ -1,6 +1,8 @@
 # Answer Codex questions while work continues
 
-**State:** Implemented and queued for review. See the [handoff](../features/HANDOFF.md#review-queue).
+**State:** Implementation review closed after `5bad0be1` and `c17f9ac8`.
+Signed-in Codex and physical phone push [acceptance](../features/ACCEPTANCE-GATES.md#other-gates)
+remain open. The [handoff](../features/HANDOFF.md#active-change) records the verified pins.
 
 **Why:** The operator wants to answer a running agent without pausing it or racing a timer.
 

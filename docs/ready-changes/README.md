@@ -63,15 +63,16 @@ tests can proceed in parallel. Land changes to shared runtime paths one at a tim
 
 ## Changes in progress
 
-- [Asynchronous Codex questions](asynchronous-codex-questions.md) — implemented and queued
-  for review. See the acceptance gates for the signed-in and physical phone checks.
+- [Asynchronous Codex questions](asynchronous-codex-questions.md) — implementation review
+  closed. Signed-in Codex and physical phone push acceptance remain open.
 
 - [Conversation and frontend](conversation-frontend-architecture.md) —
-  R193 desktop selection is implemented and queued for review.
+  R193 desktop selection review closed in `ada9525b`. Signed-in provider and
+  physical phone acceptance remain open.
 
 - [Application services and server composition](application-services-and-server-composition.md) —
-  composition-order and listener-scope characterization. Room progression requires guarded
-  execution operations. Submission requires reviewed frontend examples and stable admission.
+  overnight checkpoints reviewed. R80 terminal evidence settlement and R82 Revisit
+  selection admission remain open. See the handoff for checkpoint evidence and combined checks.
 
 - [Agent execution and lifecycle](agent-execution-and-lifecycle.md) — fixture isolation and
   opener characterization. The opener extraction waits for TURN-TRIAL and shared integration

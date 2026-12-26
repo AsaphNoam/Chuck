@@ -1,11 +1,10 @@
 # Share chat turn reservation and scope prompt authority
 
 **State:** Runtime implementation `2b579996^..328d7c32` reviewed.
-Focused checks passed. On the combined pin `20eecf17`, `make test` passed
-both Go variants and `make build` passed. Evidence is in project resources
-under `chat-turn-reservations/combined-20eecf17/`. The review's
-[TURN-RESET-1](../features/HANDOFF.md#review-findings)
-repair and independent check remain open.
+[TURN-RESET-1](../features/HANDOFF.md#review-findings) closed after independent
+verification of `2e5bdbf2`. Focused checks passed. Both Go variants, spec checks
+and the build passed on `4472eaae` plus the scoped R79 and TURN-RESET-1 patches.
+Evidence is in project resources under `r79-room-capture/combined-4472eaae/`.
 **Why:** Give fresh reservations one owner and keep the previous prompt’s authority out of a waiting successor.
 **Relevant requirements:** [TS-01.R65–R66](../specs/tech/TS-01-architecture.md#chat-turn-reservation-and-handoff)
 under TS-01.R42–R45, TS-01.R54, TS-02.R67, TS-02.R73,

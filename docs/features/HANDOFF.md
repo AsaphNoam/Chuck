@@ -70,8 +70,9 @@ Follow the selected skill. Archives are not live queues.
   survived on the repair. All 2,038 UI tests, the embed and spec checks passed.
   Both full Go variants, spec checks and `make build` passed on isolated combined
   pin `c17f9ac8` with its verified UI assets. Logs and the embed manifest are in
-  project resources under `r83-promotion/combined-c17f9ac8/`. Signed-in Codex
-  and physical phone push remain release acceptance gates.
+  project resources under `r83-promotion/combined-c17f9ac8/`. Implementation review
+  is closed. Signed-in Codex and physical phone push remain
+  [release acceptance gates](ACCEPTANCE-GATES.md#other-gates).
 
 - [Application services and server composition](../ready-changes/application-services-and-server-composition.md)
   — the first R78 read checkpoint moves startup attachment receipt enumeration into a
@@ -208,8 +209,9 @@ Follow the selected skill. Archives are not live queues.
   restart test preserves the hold and caught a mutation that accepted stale
   execution evidence. Focused plain SQLite and FTS5 race checks passed for
   refusal, room compensation, task restart, notice repair and startup order.
-  Spec checks passed. The operator owns both full Go suites and the build
-  on the next combined pin. The R80 startup checkpoint moves claim recovery
+  Spec checks passed. R80-REFUSAL-1 closed after independent verification of
+  `646e36d0`. The [review findings](#review-findings) record combined coverage on
+  `b0e13cd6`. The R80 startup checkpoint moves claim recovery
   and the initial bounded repair into continuation settlement. The composition
   inventory covers the quota pass internally and its position before mail recovery.
   Focused shuffled plain SQLite and FTS5 race checks passed twice. Reversing
@@ -219,8 +221,7 @@ Follow the selected skill. Archives are not live queues.
   race checks passed twice on that isolated commit. Disposable probes confirmed
   a notice read failure blocked readiness and the ninth notice waited for the
   next pass. The inventory caught reversed quota phases and mail before quota.
-  The operator owns the combined suites and build. Terminal evidence settlement
-  is the next R80 checkpoint.
+  Terminal evidence settlement is the next R80 checkpoint.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -368,8 +369,9 @@ Follow the selected skill. Archives are not live queues.
   and records removal only on proven absence. All 31 focused plain and FTS5 race
   tests passed, including aliases, uncertain process identity, interrupted removal,
   preserved history, dirty consent and missing branches. Spec checks passed.
-  Evidence is in project resources under `r84-workspace/`.
-  Combined Go suites and build stay with the operator.
+  Evidence is in project resources under `r84-workspace/`. The workspace repair
+  `3d33db9b` and frozen provider cwd repair `88d9a3f4` passed independent checks.
+  The [review findings](#review-findings) record the combined coverage.
   The initial R82 checkpoint moves guarded formulation publication and cleanup settlement
   into a private operation. The pre-extraction SQLite characterization passed for a current
   attempt, an active lifecycle claim, a replaced origin, cancellation, deadline and resolution.
@@ -549,7 +551,8 @@ Follow the selected skill. Archives are not live queues.
   Independent review at `9c386fa5` found gaps when the catalog disappears.
   All 2,029 tests in 157 files passed with `cd ui && npm test`.
   The focused SQLite FTS5 Antigravity API boundary test passed. The R193 repair
-  is independently verified below. Signed-in provider and physical phone gates remain.
+  passed independent verification, and review closed in `ada9525b`. Signed-in
+  provider and physical phone gates remain.
 
 These other changes are implemented and reviewed. Each waits on the acceptance named here.
 [Ready changes](../ready-changes/README.md) has their status.
@@ -637,7 +640,10 @@ chooses a look.
 
 ## Review queue
 
-R80 post-admission refusal moved to Review findings for `/fix`.
+No completed overnight unit is awaiting review. R80 terminal evidence settlement and
+R82 Revisit selection admission remain implementation work. Outstanding acceptance
+and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
+[Blocked on human](#blocked-on-human).
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1813,8 +1819,8 @@ and checks that removal leaves the replacement intact.
 
 Design review checked the planned items against room controls, autocomplete, setup,
 dialog focus, speaker slots and membership summaries. Independent review of `4c72f030`
-closed TANK-SOURCE-1 (INV §8). The implementation review above covers publication
-and the participant read.
+closed TANK-SOURCE-1 (INV §8). The [closed implementation review](../ready-changes/think-tank-desktop-cleanup.md#review-closure)
+covers publication and the participant read.
 
 <a id="arch-post030"></a>
 

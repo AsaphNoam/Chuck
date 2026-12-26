@@ -1,7 +1,8 @@
 # Share conversation behavior and isolate shell effects
 
-**State:** R188–R193 are implemented. The handoff tracks R193 review and the
-remaining acceptance checks.
+**State:** R188–R193 are implemented and reviewed. R193 desktop selection closed
+in `ada9525b`. Signed-in provider and physical phone
+[acceptance](../features/ACCEPTANCE-GATES.md) remain open.
 **Why:** The operator wants desktop and phone to share conversation rules while preserving their different interaction and history behavior.
 **Relevant requirements:** [TS-08.R188–R193](../specs/tech/TS-08-frontend-presentation.md#220-conversation-ownership-across-desktop-and-phone),
 TS-03.R74/R97/R99, TS-13.R18/R28–R29/R34, FS-03.R2–R5/R12/R36/R48–R50/R81–R86/R100/R118/R124–R129/R132–R137,
