@@ -39,7 +39,7 @@ Follow the selected skill. Archives are not live queues.
   - Physical Finder folder drag and live-provider ZIP extraction for folder attachments.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
-- **Open findings.** SKILL-PICK-IME-1 blocks release.
+- **Open findings.** SKILL-PICK-IME-1 and UPDATE-QUOTA-1 block release.
   See [Review findings](#review-findings). Older reports under
   **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. Its tracked files are unchanged since v0.30.0. The untracked
@@ -1753,6 +1753,29 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### UPDATE-QUOTA-1 — [GitHub #12](https://github.com/AsaphNoam/Chuck/issues/12) (2026-12-26) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix · confirmed** (FS-10.R7/R14/R30, TS-06.R19/R40, INV §§8/10/22).
+On Chuck 0.31.0 linux-amd64 in WSL2, `chuck update` printed
+`Error: resolve latest release: GET https://api.github.com/repos/AsaphNoam/Chuck/releases/latest: 403 Forbidden`.
+The reporter saw `API rate limit exceeded` in the body. Shared IP quota exhaustion is
+**probable**. No incident headers or other logs were attached. Remaining quota zero
+on that response would confirm the primary limit and the reset header would give retry time.
+
+`internal/release/github.go` calls the API anonymously in `Latest`. On 403, `get`
+discards the reason and headers. `internal/cli/update.go` returns the error unchanged.
+`scripts/release/install.sh` lines 373–375 blame the network on any failed latest lookup.
+All three paths match v0.31.0 at `ed054ef6`. On Darwin arm64 with a temporary installation,
+the CLI overlay in shared resources under `issue12/` injected quota and plain 403 responses
+for default, `--check` and `--yes`. All six returned the same error after one request
+and retained 0.31.0. A stub curl exiting 22 reproduced the installer advice.
+`--version 0.31.0` skipped lookup and reached manifest download. WSL2 was unavailable.
+
+**Next for /fix** — Give both callers a retry action. Test 403/429 with zero remaining,
+valid and missing reset times, and unrelated denials. Preserve missing-asset handling
+and tag/manifest checks. Keep raw bodies private. R14 requires actionable recovery.
+Bypassing API quota via redirects or adding token support are separate proposals.
 
 ### ARCH-POST031 — combined architecture through `99d93c93` — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
