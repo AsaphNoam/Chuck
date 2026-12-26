@@ -14,8 +14,7 @@ A change is either:
 - **In progress** — an agent has started it. `HANDOFF.md` names the unit and records its next step;
   other units may be in design, work, review, or fix at the same time.
 - **Paused** — it remains here with the decision or blocker needed to continue.
-- **Finished or cancelled** — remove the file once other records no longer link to it.
-  The specifications and Git history record the result.
+- **Finished or cancelled** — remove the file; the specifications and Git history record the result.
 
 ## Change-file template
 
@@ -130,12 +129,6 @@ None.
 
 - [`five-message-chat-queue.md`](five-message-chat-queue.md) — implemented; CHAT-QUEUE-1–4
   repairs independently checked. Native paired-device acceptance remains owed.
-
-## Completed changes with linked records
-
-- [Chat turn reservations](chat-turn-reservations.md) — runtime review closed and TURN-RESET-1
-  independently verified at `2e5bdbf2`. Separate reliability work remains tracked in
-  [ideas](../ideas.md).
 
 ## Paused changes
 

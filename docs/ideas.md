@@ -402,7 +402,7 @@ Example:
   room and task; state Stop's rule for a delivered result; and make the exit hook and `turn_end`
   one signal for server-side settlement. Coordinate with the two entries above.
 
-  **2026-12-25 design trial.** [Chat turn reservations](ready-changes/chat-turn-reservations.md)
+  **2026-12-25 design trial.** [Chat turn reservations](archive/state/chat-turn-reservations.md)
   covers fresh claims, paired release and prompt authority for pending successors
   (TS-01.R65–R66). Keep the remaining EXEC-12, OUTCOME-7 and STEER-HOLD-6 work open.
   See [TURN-TRIAL-1 and TURN-TRIAL-2](features/HANDOFF.md#review-findings) for separate

@@ -1804,7 +1804,7 @@ detects a forced refusal, and all three suites detect a caught POST after handle
 The scoped patch, browser capture, and check logs are in shared project resources under
 `r193-repair/`.
 
-### [Chat turn reservations](../ready-changes/chat-turn-reservations.md) (`2b579996^..328d7c32`, TS-01.R65–R66) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### [Chat turn reservations](../archive/state/chat-turn-reservations.md) (`2b579996^..328d7c32`, TS-01.R65–R66) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 TURN-RESET-1 closed after independent check `tk_3ff0f7740bce7997` (INV §§5/17/23).
 Permission retries retain the prior resolution during a pending native Steer reply and
