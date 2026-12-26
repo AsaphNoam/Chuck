@@ -151,7 +151,8 @@ Follow the selected skill. Archives are not live queues.
   Focused quota characterization passed before the move on `6b7de9ff`. Spec checks and
   focused shuffled plain SQLite and FTS5 race checks cover the scoped change on
   `b8bfb246`. Full Go suites and build are owed on the next coordinated integration pin.
-  The next R80 checkpoint is continuation settlement.
+  Review of `7cad0d66` routed R80-SETTLE-1 and R80-CLEANUP-1 to `/fix`.
+  Continuation settlement remains the next R80 checkpoint.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
   ID-less Send, and upload ownership on refusal and replay. Eight focused server tests
@@ -491,11 +492,6 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
-
-- **R80 check settlement** — Review “Isolate quota check settlement” against
-  TS-01.R75/R80, TS-10.R45–R47 and INV §§5/15/17–18/23. Check the ordering of
-  exact-session cleanup and readiness, late results after cancellation, and
-  R80-STORE-1 requeue behavior when cleanup displaces an unstarted claim.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1521,6 +1517,37 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Application services R80 check settlement (`7cad0d66`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Both failures predate extraction. In `internal/server/quota_check_settlement.go`,
+`run` relinquishes the worker even when durable settlement or cleanup ownership
+is missing. Inventory the receipt, disposal, refresh and finish failures together
+with `internal/state/quota_checks.go` (TS-01.R75/R80).
+
+**Must fix — R80-SETTLE-1.** Hold `BEGIN IMMEDIATE` on a second SQLite connection
+after recording the session. Return ready and cleaned, then release the lock
+after `run` returns. Both writes timed out. Two cleanup sweeps cleared the
+reference but left `claimed`, `check_started=1`, no due row and a permanent
+`starting` projection until intervention or restart. The final refresh also
+silently drops read errors and `FinishQuotaCheck` maps scan errors to conflict.
+Recover the exact started attempt with bounded retries or fenced attention.
+Preserve the charge, cancellation and replacement without replaying the probe
+(TS-10.R46–R47, INV §§7/18/23).
+
+**Must fix — R80-CLEANUP-1.** Cancel after Codex session creation but before
+`OnSessionCreated`. The callback correctly refuses prompting. If immediate
+disposal fails, runtime returns the known ID with `Cleaned=false`, but `run`
+discards it. Two sweeps saw no reference and made zero disposal attempts.
+Retain exact cleanup ownership with the creating selection independently of
+prompt authorization. Verify cleanup after restart without reviving the
+cancelled claim or overwriting a successor's receipt (FS-01.R51, TS-04.R97,
+TS-10.R47, INV §§15/18/23).
+
+Temporary FTS5 race probes reproduced both failures. The unlocked control
+scheduled one continuation. Focused shuffled server and state race checks
+passed twice, including R80-STORE-1. Moving cleanup after finish broke the
+new ready assertion as expected (TS-06.R35, INV §17).
 
 ### Application services R82 capture and generation lifecycle (`b8bfb246`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
