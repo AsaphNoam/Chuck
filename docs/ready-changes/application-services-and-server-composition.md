@@ -7,8 +7,10 @@ evidence settlement passed independent review. R82 Revisit selection admission c
 `0b76f7cc` after independent verification of R82-RESERVE-1 and R82-CLIP-1.
 
 **Pending verification:** The requester coordinates the combined full Go suites and build.
-The rendered desktop Follow-ups journeys remain outstanding under
-[TS-16.R12](../specs/tech/TS-16-follow-ups.md#6-verification).
+
+The [TS-16.R12](../specs/tech/TS-16-follow-ups.md#6-verification) rendered desktop
+Follow-ups journeys passed with local fixtures on `81652887`. Provider qualification
+remains tracked in the [acceptance gates](../features/ACCEPTANCE-GATES.md).
 
 **Why:** The operator wants to change and verify feature policy independently of HTTP and provider startup.
 **Relevant requirements:** [TS-01.R75–R84](../specs/tech/TS-01-architecture.md#server-composition-and-application-services),

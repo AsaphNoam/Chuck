@@ -427,6 +427,13 @@ Follow the selected skill. Archives are not live queues.
   the embedded files matched `ui/dist`, and `make build` passed. The combined
   Go suites for the receipt checkpoint remain with `a_2169c7`. Independent review
   and repair of the selection admission checkpoint closed on `1ee691c3`.
+  The TS-16.R12 rendered desktop journeys passed on `81652887` with isolated SQLite
+  and fake ACP in Chromium. FS-23.A1–A4 evidence covers capture and focus,
+  held generation and reload, counts, archived-source fallback, received mail and
+  one-recipient recovery after launch cancellation, response loss and restart.
+  Focused FTS5 Go tests passed. Screenshots, scripts and logs are in project resources
+  under `r82-desktop-acceptance/`. The requester coordinates combined Go suites and
+  build. Signed-in provider qualification remains in the acceptance gates.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -667,7 +674,9 @@ chooses a look.
 
 ## Review queue
 
-None.
+- **Follow-ups rendered desktop acceptance** (`Record Follow-ups rendered desktop acceptance`).
+  Review the fixture evidence for FS-23.A1–A4 and TS-16.R12 on `81652887`.
+  The record covers browser and service assertions with isolated SQLite and fake ACP.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

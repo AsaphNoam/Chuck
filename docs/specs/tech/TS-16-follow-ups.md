@@ -10,7 +10,7 @@ Follow-ups are retained project records. They reuse SQLite state, retained conve
 navigation, existing agent authorization and annotation delivery. They are not tasks, assignments,
 mail or pipeline runs. R1–R8 are implemented: storage, the scoped service and its HTTP, CLI and
 agent-tool transports, and formulation. R9–R11 are implemented: desktop capture, views and
-revisit through a collection-scoped server receipt (§7). The rendered R12 journeys remain owed.
+revisit through a collection-scoped server receipt (§7).
 
 The shipped configuration addresses projects by JSON filename stem (`internal/config/projects.go`),
 and agents/history retain a project string. Timestamp-generated slugs reduce collisions but do not
@@ -230,6 +230,9 @@ cancellation and keyboard focus, held
 generation/reload, cross-view count agreement, retained archived-source fallback, launch cancellation
 and retry, and no task form. Trace these checks to FS-23.A1–A4 and the applicable invariant classes.
 
+The fixture-backed rendered desktop journeys passed on `81652887` in Chromium with fake ACP.
+The handoff records the A1–A4 evidence and the separate verification still due.
+
 ## 7. Deviations & open decisions
 
 - R1 binding: the project definition carries `follow_up_token`, minted under `configMu` on
@@ -268,7 +271,6 @@ and retry, and no task form. Trace these checks to FS-23.A1–A4 and the applica
   or `unverified` when its lines are left to the reader's unique excerpt match. The active and
   archived readers reveal a passage only on `exact` at the saved start event; otherwise they show
   the saved excerpt.
-- The R12 rendered desktop journeys remain outstanding. No product decision is pending.
 
 ## 8. Traceability
 
