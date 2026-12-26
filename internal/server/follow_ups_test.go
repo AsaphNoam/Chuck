@@ -409,7 +409,7 @@ func TestFollowUpResolveBetweenClaimAndWorkerRegistration(t *testing.T) {
 	if resolved.Status != "resolved" || resolved.Generation.State != "superseded" {
 		t.Fatalf("resolve did not supersede the claimed attempt: %+v", resolved)
 	}
-	if srv.startClaimedFollowUpGeneration(t.Context(), claimed) {
+	if srv.followUps().generation.startClaimed(t.Context(), claimed, srv.runFollowUpGeneration) {
 		t.Fatal("superseded claim started a sidecar worker")
 	}
 	srv.sidecarRetrieval.mu.Lock()

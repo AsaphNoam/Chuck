@@ -693,10 +693,7 @@ func TestAntigravityFollowUpCrashDuringInitialize(t *testing.T) {
 			item = waitAntigravityFollowUp(t, f, item)
 			rt := f.srv.followUps()
 			for deadline := time.Now().Add(3 * time.Second); ; {
-				rt.mu.Lock()
-				_, running := rt.running[item.Generation.Attempt]
-				rt.mu.Unlock()
-				if !running {
+				if !rt.generation.isRunning(item.Generation.Attempt) {
 					break
 				}
 				if time.Now().After(deadline) {

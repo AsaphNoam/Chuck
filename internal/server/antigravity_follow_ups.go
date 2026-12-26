@@ -32,7 +32,7 @@ func (s *Server) antigravityFollowUpPlan(ctx context.Context, f state.FollowUp, 
 	if native != "" && spec.Origin != nil && nativeHeadCurrent() {
 		plan.SourceCut = s.antigravityFollowUpCut(ctx, f.OriginAgentID, spec.Provenance)
 	}
-	rt := s.followUps()
+	generation := &s.followUps().generation
 	plan.Admit = func(native bool, effect func() error) error {
 		// This is the isolated transport's pre-write commit point. Mutations
 		// may supersede an admitted effect, then cancel its context without
@@ -40,20 +40,9 @@ func (s *Server) antigravityFollowUpPlan(ctx context.Context, f state.FollowUp, 
 		// checks the exact provider head after these local locks are released.
 		s.lifecycleMu.Lock()
 		defer s.lifecycleMu.Unlock()
-		rt.mu.Lock()
-		defer rt.mu.Unlock()
-		if s.lifecycleBusy[f.OriginAgentID] != nil || !matchesOrigin() || native && !nativeHeadCurrent() {
-			return state.ErrFollowUpConflict
-		}
-		current, err := s.stateStore.ReadFollowUp(f.ItemID)
-		if err != nil {
-			return err
-		}
-		if current.Status != "open" || current.Generation.State != "running" ||
-			current.Generation.Attempt != f.Generation.Attempt || current.Revision != f.Generation.ExpectedRevision {
-			return state.ErrFollowUpConflict
-		}
-		return effect()
+		return generation.admitSidecar(f, func() bool {
+			return s.lifecycleBusy[f.OriginAgentID] == nil && matchesOrigin() && (!native || nativeHeadCurrent())
+		}, effect)
 	}
 	return plan
 }

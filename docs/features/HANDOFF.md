@@ -252,8 +252,13 @@ Follow the selected skill. Archives are not live queues.
   against the parent and caught removal of the origin check. A disposable probe read
   the committed result inside both guards. Focused shuffled server and state checks
   passed in plain SQLite and FTS5 race runs.
-  The operator owns the combined Go suites and build. Next characterize saturated scheduling
-  and interrupted retry before moving them. Revisit remains a later checkpoint.
+  The R82 generation checkpoint owns durable capture and retry signals, interruption recovery,
+  host and origin slots, and the claim check under the mutation lock. Server supplies execution
+  and sequences sidecar cleanup. The two new characterizations passed before extraction.
+  Focused shuffled plain SQLite and FTS5 race checks passed on `e3dc7420` plus the checkpoint.
+  Increasing the host cap admitted the third capture and failed the saturation test.
+  Evidence is under `r82-generation/` in shared project resources. The operator owns the
+  combined Go suites and build. Revisit is the next R82 checkpoint.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -478,6 +483,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **R82 capture and generation lifecycle** — Review “Isolate follow-up capture and scheduling”
+  against TS-01.R75/R82, TS-15.R8–R9 and TS-16.R5–R8. Check that durable capture survives
+  saturation, recovery leaves interrupted attempts explicitly retryable, and supersession
+  shares the provider admission guard.
 
 - **R81 dispatch progression** — Review “Isolate task dispatch progression”
   against TS-01.R75/R76/R81, TS-10.R3/R15/R19/R27/R35/R49 and INV §§5/15–18/23.

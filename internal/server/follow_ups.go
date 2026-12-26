@@ -25,14 +25,13 @@ import (
 // injects prompt context (TS-16.R4/R7).
 
 const (
-	followUpCallerOperator  = "operator"
-	followUpMaxTitle        = 200
-	followUpMaxDescription  = 8000
-	followUpMaxSelection    = 60000
-	followUpMaxText         = 16000
-	followUpMaxSources      = 20
-	followUpHostConcurrency = 2
-	followUpWorkerInterval  = 2 * time.Second
+	followUpCallerOperator = "operator"
+	followUpMaxTitle       = 200
+	followUpMaxDescription = 8000
+	followUpMaxSelection   = 60000
+	followUpMaxText        = 16000
+	followUpMaxSources     = 20
+	followUpWorkerInterval = 2 * time.Second
 )
 
 var (
@@ -54,33 +53,29 @@ func (c followUpCaller) key() string {
 	return "agent:" + c.AgentID
 }
 
-// followUpRuntime holds the in-memory side of formulation: cancel functions
-// for running attempts and the worker's wake signal.
+// followUpRuntime holds the follow-up operations owned by this server.
 type followUpRuntime struct {
-	mu        sync.Mutex
-	running   map[string]context.CancelFunc // attempt -> cancel
-	byOrigin  map[string]bool
-	wake      chan struct{}
-	cleanupMu sync.Mutex
+	generation followUpGeneration
+	cleanupMu  sync.Mutex
 	// cleanupCursor is where the next disposal sweep resumes; cleanupMu
 	// guards it.
 	cleanupCursor state.SidecarCleanupKey
-	// revisiting holds revisit commands being carried out in this process.
+	// mu guards revisit commands being carried out in this process.
+	mu         sync.Mutex
 	revisiting map[string]bool
 }
 
 func (s *Server) followUps() *followUpRuntime {
 	s.followUpOnce.Do(func() {
-		s.followUpRT = &followUpRuntime{running: map[string]context.CancelFunc{}, byOrigin: map[string]bool{}, wake: make(chan struct{}, 1), revisiting: map[string]bool{}}
+		s.followUpRT = &followUpRuntime{
+			generation: followUpGeneration{
+				store: s.stateStore, log: s.log,
+				running: make(map[string]context.CancelFunc), byOrigin: make(map[string]bool), wake: make(chan struct{}, 1),
+			},
+			revisiting: make(map[string]bool),
+		}
 	})
 	return s.followUpRT
-}
-
-func (rt *followUpRuntime) poke() {
-	select {
-	case rt.wake <- struct{}{}:
-	default:
-	}
 }
 
 func newFollowUpToken() (string, error) {
@@ -470,12 +465,7 @@ func (s *Server) CreateFollowUp(caller followUpCaller, in followUpCreateInput) (
 	}
 	item := state.FollowUp{OriginAgentID: origin.AgentID, OriginName: origin.Name, CaptureSelection: in.Selection,
 		CaptureInstruction: in.Instruction, CaptureInput: in.Input, Title: in.Title, Description: in.Description}
-	generate := !agentCreate && !projectWide
-	f, replay, err := s.stateStore.CreateFollowUp(req, item, sources, generate)
-	if err == nil && !replay && generate {
-		s.followUps().poke()
-	}
-	return f, replay, err
+	return s.followUps().generation.capture(req, item, sources, !agentCreate && !projectWide)
 }
 
 // projectFormOrigin admits a chat chosen in the project view: a running,
@@ -577,21 +567,8 @@ func (s *Server) UpdateFollowUp(caller followUpCaller, itemID string, in followU
 			Item string
 			In   followUpUpdateInput
 		}{itemID, in})}
-	rt := s.followUps()
-	rt.mu.Lock()
-	f, replay, superseded, err := s.stateStore.MutateFollowUp(req, itemID, in.ExpectedRevision,
+	return s.followUps().generation.mutate(req, itemID, in.ExpectedRevision,
 		state.FollowUpMutation{Title: in.Title, Description: in.Description, AddSources: sources, Status: in.Status, Retry: in.Retry})
-	if cancel := rt.running[superseded]; cancel != nil {
-		cancel()
-	}
-	rt.mu.Unlock()
-	if err != nil {
-		return f, false, err
-	}
-	if in.Retry && !replay {
-		rt.poke()
-	}
-	return f, replay, nil
 }
 
 // ListFollowUps returns one bounded list page plus the open counts the views
@@ -655,12 +632,8 @@ func (s *Server) ListFollowUps(caller followUpCaller, project, collectionID, sta
 // startFollowUpWorker fences attempts a previous server left running, then
 // dispatches pending formulations under host and per-origin bounds.
 func (s *Server) startFollowUpWorker(ctx context.Context) {
-	rt := s.followUps()
-	// Owed disposals live in sidecar_cleanups, independent of formulation
-	// state, so fencing here only settles the items (SIDECAR-DESIGN-2).
-	if _, err := s.stateStore.InterruptFollowUpGenerations(); err != nil {
-		s.log.Error("follow-ups: fence interrupted formulations", "err", err)
-	}
+	generation := &s.followUps().generation
+	generation.recoverInterrupted()
 	// No sidecar of this home runs yet, so every directory carrying its scratch
 	// tag was left by a crash, whether or not a session was ever recorded.
 	if n, err := runtime.RemoveSidecarScratch(s.sidecarScratchOwner()); err != nil {
@@ -681,14 +654,10 @@ func (s *Server) startFollowUpWorker(ctx context.Context) {
 			s.dispatchFollowUpGenerations(ctx)
 			select {
 			case <-ctx.Done():
-				rt.mu.Lock()
-				for _, cancel := range rt.running {
-					cancel()
-				}
-				rt.mu.Unlock()
+				generation.cancelRunning()
 				return
 			case <-ticker.C:
-			case <-rt.wake:
+			case <-generation.wake:
 			}
 		}
 	}()
@@ -760,10 +729,7 @@ func (s *Server) sweepSidecarCleanups(ctx context.Context) {
 		if ctx.Err() != nil {
 			return
 		}
-		rt.mu.Lock()
-		_, running := rt.running[c.Attempt]
-		rt.mu.Unlock()
-		if running || !c.LastTriedAt.IsZero() && time.Since(c.LastTriedAt) < sidecarCleanupRetry {
+		if rt.generation.isRunning(c.Attempt) || !c.LastTriedAt.IsZero() && time.Since(c.LastTriedAt) < sidecarCleanupRetry {
 			continue
 		}
 		if attempts == sidecarCleanupBatch {
@@ -836,72 +802,7 @@ func (s *Server) sidecarCleanupSpec(c state.SidecarCleanup) (runtime.QuotaCheckS
 }
 
 func (s *Server) dispatchFollowUpGenerations(ctx context.Context) {
-	rt := s.followUps()
-	rt.mu.Lock()
-	free := followUpHostConcurrency - len(rt.running)
-	rt.mu.Unlock()
-	if free <= 0 || ctx.Err() != nil {
-		return
-	}
-	pending, err := s.stateStore.PendingFollowUpGenerations(followUpHostConcurrency * 8)
-	if err != nil {
-		s.log.Error("follow-ups: list pending formulations", "err", err)
-		return
-	}
-	for _, itemID := range pending {
-		if free == 0 {
-			return
-		}
-		f, err := s.stateStore.ReadFollowUp(itemID)
-		if err != nil {
-			continue
-		}
-		rt.mu.Lock()
-		busy := rt.byOrigin[f.OriginAgentID]
-		rt.mu.Unlock()
-		if busy {
-			continue // one attempt per origin at a time; the item stays pending
-		}
-		claimed, ok, err := s.stateStore.ClaimFollowUpGeneration(itemID)
-		if err != nil || !ok {
-			continue
-		}
-		if s.startClaimedFollowUpGeneration(ctx, claimed) {
-			free--
-		}
-	}
-}
-
-// Register against the durable claim under the same lock used by mutations.
-// A mutation either makes the claim stale here or cancels the registered worker.
-func (s *Server) startClaimedFollowUpGeneration(ctx context.Context, claimed state.FollowUp) bool {
-	rt := s.followUps()
-	attempt := claimed.Generation.Attempt
-	rt.mu.Lock()
-	defer rt.mu.Unlock()
-	current, err := s.stateStore.ReadFollowUp(claimed.ItemID)
-	if err != nil {
-		s.log.Error("follow-ups: verify formulation claim", "item", claimed.ItemID, "err", err)
-		return false
-	}
-	if current.Generation.State != "running" || current.Generation.Attempt != attempt {
-		return false
-	}
-	attemptCtx, cancel := context.WithCancel(ctx)
-	rt.running[attempt] = cancel
-	rt.byOrigin[claimed.OriginAgentID] = true
-	go func() {
-		defer func() {
-			cancel()
-			rt.mu.Lock()
-			delete(rt.running, attempt)
-			delete(rt.byOrigin, claimed.OriginAgentID)
-			rt.mu.Unlock()
-			rt.poke()
-		}()
-		s.runFollowUpGeneration(attemptCtx, claimed)
-	}()
-	return true
+	s.followUps().generation.dispatch(ctx, s.runFollowUpGeneration)
 }
 
 type followUpOrigin struct {

@@ -1445,6 +1445,11 @@ cleanup and formulation results in state, with lifecycle exclusion through the c
 supplies the captured origin check and idle native-turn guard. A head-only refusal returns the
 fresh continuation decision to the same worker, which retains the original deadline and input.
 
+The generation lifecycle stays private to server. It commits a scoped capture before signaling
+dispatch, couples retry and supersession mutations to the live attempt registry, and fences
+interrupted claims on startup. It owns the bounded pending pass, claim recheck and slot release.
+Server supplies the isolated execution callback and sequences cleanup reconciliation separately.
+
 **R83 (planned) — Extract submission one command at a time.** Extend TS-03.R74/R99 and
 TS-08.R188. Verify actual Go writers against its independently reviewed shared examples before
 moving any command. Keep bounded parsing, upload slots, temporary file cleanup and response
