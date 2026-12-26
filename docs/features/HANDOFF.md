@@ -80,6 +80,11 @@ Follow the selected skill. Archives are not live queues.
   three R78 Go files, four focused attachment recovery tests passed twice shuffled in
   plain SQLite and under FTS5 with the race detector. Spec checks passed. Ignoring
   visitor errors in the snapshot lost the attachment in both corrupt receipt cases.
+  Review of `63021d1f` closed R78-SOURCE-1 and R78-PRUNE-1 (INV §§7/17/19).
+  Omitting the moved receipt's source passed the old restart test and lost the
+  pending original in the strengthened test. TS-02.R47/R73 now distinguish
+  superseded upload cleanup from ownership under FS-22.A12. All four checks
+  passed twice shuffled in plain SQLite and under FTS5 with the race detector.
   Next R78 checkpoint is tracked files and commands, followed by phone file authorization
   and search-match reads. The operator coordinates the combined Go suites and build.
   Initial slice 1 tests cover invocation order, both listener muxes, publication failure,
@@ -570,11 +575,6 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
-
-- **Application services R78 attachment recovery** — commit
-  `Move startup attachment recovery reads into state` (TS-01.R76/R78, TS-02.R73,
-  TS-09.R69, INV §§7/17/19). Review the streaming projection and the corrupt
-  receipt, moved attachment, edited queue and committed room recovery checks.
 
 R80 continuation settlement moved to Review findings for `/fix`.
 

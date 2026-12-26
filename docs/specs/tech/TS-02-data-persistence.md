@@ -632,7 +632,8 @@ upgrades checkpoint-50 receipt rows in place, preserving their contents while ad
 state and larger bounded recovery JSON. `prepared` means no provider frame was released and may be
 offered for explicit recovery after restart; `unknown` after submission remains ambiguous and is
 never automatically redelivered. Provisional blobs have durable pending markers; startup prunes
-only unreferenced blobs that still carry a pending marker. Retained blobs remain untouched if an
+only unreferenced blobs that still carry a pending marker, except for the superseded queue
+uploads in R73. Retained blobs remain untouched if an
 older transcript is corrupt, because ownership recovery fails closed. Startup recovery is
 per conversation: an owned blob is retained without byte validation, and a conversation whose
 ownership cannot be enumerated keeps its copies and is logged, while other conversations and new
@@ -1168,8 +1169,11 @@ fingerprint. That evidence holds the action, recovery source, text and ordered a
 selectors. Each selector holds the submitted attachment ID and the descriptor metadata covered
 by the fingerprint, never bytes. Edits change only the deliverable revision. Replay validation
 reads only this evidence and so does not depend on the current revision or retained files.
-Attachment ownership enumeration and startup pruning ignore it. Older receipts without the
-evidence keep their current replay path.
+Original evidence grants no ownership. For revised queue entries, startup uses the original
+selectors to identify superseded uploads (FS-22.A12). Prune those copies even after their
+pending markers have cleared only when no current receipt or transcript event references
+them. If enumeration fails, preserve the conversation's copies under R47. Older receipts
+without the evidence keep their current replay path.
 
 For a draft-tracked Send (TS-03.R99), exact status uses original-request admission evidence
 from this same receipt. Preserve the admission fact across delivery settlement, edit, queue

@@ -603,9 +603,8 @@ func TestMovedAttachmentClaimRestartKeepsBytesRecoverable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := files.Retain("a_old", []string{d.ID}); err != nil {
-		t.Fatal(err)
-	}
+	// Leave the upload pending as after a failed Retain. Only the moved
+	// receipt's source ownership can protect the original from pruning.
 	raw, _ := json.Marshal(runtime.Message{Attachments: []attachment.Descriptor{d}})
 	task := createPipelineSnapshotTask(t, srv, "pr_claim_crash", "tk_claim_crash", inputSnapshot)
 	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state='waiting', assigned_agent_id='a_old' WHERE task_id=?`, task.TaskID); err != nil {
