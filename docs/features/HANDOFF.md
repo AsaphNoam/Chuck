@@ -408,8 +408,10 @@ Follow the selected skill. Archives are not live queues.
   receipt without dispatch, and the composer reports recovered delivery.
   The HTTP and composer regressions failed before repair. Shuffled plain SQLite,
   two shuffled FTS5 race runs, 33 focused Follow-ups UI tests and spec checks passed.
-  The combined Go suites and build for this repair remain with `a_8c5ac7`.
-  Full UI verification and embed remain owed. Selection admission remains a separate slice.
+  The full UI suite passed all 2,039 tests in 158 files on the UI tree shared by
+  `448589ed` and `da319830`. On `da319830`, `make embed` passed the UI build,
+  the embedded files matched `ui/dist`, and `make build` passed. The combined
+  Go suites remain with `a_2169c7`. Selection admission remains a separate slice.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
