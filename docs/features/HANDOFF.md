@@ -35,15 +35,15 @@ Follow the selected skill. Archives are not live queues.
   and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51675041462) passed on that commit.
   The public Mac release installed over v0.30.0, rolled back and updated forward in isolated roots.
   [Release notes](../archive/state/RELEASE-v0.31.0-notes.md) hold checksums, evidence and limits.
-- **Owed after v0.31.0.** None of these has been run:
-  - SKILL-PICK-IME-1 on a physical Android phone. Waived for v0.31.0 only; the finding stays open.
+- **Still owed.** None of these has been run. The first two are resolved by waiver for v0.32.0 only:
+  - SKILL-PICK-IME-1 on a physical Android phone. Earlier waivers have expired. The finding stays open for later releases.
   - Ubuntu desktop, SSH and signed-in provider [rows](ACCEPTANCE-GATES.md#ubuntu-lts-releases) on
-    x64 and ARM64. Waived for v0.31.0 only.
+    x64 and ARM64. The v0.31.0 waiver has expired.
   - The [Windows 11 with WSL 2 matrix](ACCEPTANCE-GATES.md#wsl-2). Ubuntu archives now exist for it.
   - Physical Finder folder drag and live-provider ZIP extraction for folder attachments.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
-- **Open findings.** SKILL-PICK-IME-1 blocks release.
+- **Open findings.** SKILL-PICK-IME-1 is waived for v0.32.0 and blocks later releases.
   See [Review findings](#review-findings). Older reports under
   **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. Its tracked files are unchanged since v0.30.0. The untracked
