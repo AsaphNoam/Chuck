@@ -486,13 +486,12 @@ func (s *Server) dispatchTurnEnd(agentID, generation, turnID string) {
 // stops a live owner only while idle or settling endingTurn; settled=false
 // means it is still busy (TS-10.R19/R35/R48, INV §5).
 func (s *Server) stopTaskRuntime(ctx context.Context, task state.Task, endingTurn string) (bool, error) {
-	deferred := task.PendingYield || task.OutcomeSource == "agent"
 	agentID, generation := task.AssignedAgentID, task.AssignedGeneration
 	if !s.claimLifecycle(agentID) {
-		return false, errors.New("a lifecycle transition is already in progress")
+		return false, nil
 	}
 	defer s.releaseLifecycle(agentID)
-	return s.stopExecutionClaimed(ctx, agentID, generation, deferred, endingTurn)
+	return s.stopExecutionClaimed(ctx, agentID, generation, deferredTaskCleanup(task), endingTurn)
 }
 
 // reconcilePipelineForTask re-drives the run a settled cleanup effect belongs to.

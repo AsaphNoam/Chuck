@@ -520,12 +520,13 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		publishUnsuccessfulStart: s.taskProgress.publishUnsuccessfulStart,
 	}
 	s.taskCleanup = taskCleanup{
-		store:          stateStore,
-		log:            log,
-		lockStart:      s.lockTaskStart,
-		stopOwned:      s.stopTaskRuntime,
-		cancelBorrowed: registry.CancelGuarded,
-		publish:        s.publishTaskUpdate,
+		store:           stateStore,
+		log:             log,
+		lockStart:       s.lockTaskStart,
+		stopOwned:       s.stopTaskRuntime,
+		borrowedSettled: registry.TaskTurnSettled,
+		cancelBorrowed:  registry.CancelGuarded,
+		publish:         s.publishTaskUpdate,
 		publishRelease: func(task state.Task) {
 			s.publishTaskUpdate(s.rereadTask(task))
 		},

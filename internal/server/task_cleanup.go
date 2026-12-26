@@ -19,11 +19,20 @@ type taskCleanup struct {
 
 	lockStart         func(string) func()
 	stopOwned         func(context.Context, state.Task, string) (bool, error)
+	borrowedSettled   func(agentID, generation, endingTurn string) (bool, error)
 	cancelBorrowed    func(context.Context, string, string, string) (bool, error)
 	publish           func(state.Task)
 	publishRelease    func(state.Task)
 	publishYield      func(state.Task)
 	reconcilePipeline func(state.Task)
+}
+
+type taskCleanupTurn struct {
+	agentID, generation, turnID string
+}
+
+func deferredTaskCleanup(task state.Task) bool {
+	return task.PendingYield || task.OutcomeSource == "agent"
 }
 
 func (c *taskCleanup) onTurnEnd(ctx context.Context, agentID, generation, turnID string) {
@@ -44,7 +53,7 @@ func (c *taskCleanup) releaseYieldedTask(ctx context.Context, agentID, generatio
 		c.log.Debug("read pending task yield failed", "agent", agentID, "err", err)
 		return
 	}
-	c.finish(ctx, task.TaskID, turnID)
+	c.finishObserved(ctx, task.TaskID, taskCleanupTurn{agentID, generation, turnID})
 }
 
 // releaseReportedTask completes the release a recorded result already promised:
@@ -61,7 +70,7 @@ func (c *taskCleanup) releaseReportedTask(ctx context.Context, agentID, generati
 		c.log.Debug("read pending task release failed", "agent", agentID, "err", err)
 		return
 	}
-	c.finish(ctx, task.TaskID, turnID)
+	c.finishObserved(ctx, task.TaskID, taskCleanupTurn{agentID, generation, turnID})
 }
 
 // reconcileDueTaskCleanup performs one bounded pass. The caller decides whether failure
@@ -72,23 +81,30 @@ func (c *taskCleanup) reconcileDueTaskCleanup(ctx context.Context) error {
 		return err
 	}
 	for _, task := range tasks {
-		c.finish(ctx, task.TaskID, "")
+		c.finish(ctx, task.TaskID)
 	}
 	return nil
 }
 
+func (c *taskCleanup) finish(ctx context.Context, taskID string) {
+	c.finishObserved(ctx, taskID, taskCleanupTurn{})
+}
+
 // Reread the durable intent under the task-start lock before applying it.
-// At turn end, endingTurn names the observed turn that may still be settling.
-func (c *taskCleanup) finish(ctx context.Context, taskID, endingTurn string) {
+// A turn-end observation can grant authority only for its own generation.
+func (c *taskCleanup) finishObserved(ctx context.Context, taskID string, observed taskCleanupTurn) {
 	unlock := c.lockStart(taskID)
 	defer unlock()
 	task, err := c.store.ReadTask(taskID)
-	if err != nil || (!task.PendingRelease && !task.PendingYield) {
+	if err != nil || task.CleanupUnsafe || (!task.PendingRelease && !task.PendingYield) {
+		return
+	}
+	if observed.agentID != "" && (task.AssignedAgentID != observed.agentID || task.AssignedGeneration != observed.generation) {
 		return
 	}
 	// A busy deferral is not a failure backoff: the turn end it waited for
 	// may settle the effect at once.
-	busyDeferral := endingTurn != "" && task.CleanupFailureCount == 0
+	busyDeferral := observed.turnID != "" && task.CleanupFailureCount == 0
 	if task.CleanupNextRetryAt != nil && task.CleanupNextRetryAt.After(time.Now().UTC()) && !busyDeferral {
 		return
 	}
@@ -109,23 +125,27 @@ func (c *taskCleanup) finish(ctx context.Context, taskID, endingTurn string) {
 			return
 		}
 	}
-	if task.RuntimeClaim == state.ClaimCreated || task.RuntimeClaim == state.ClaimWoke {
-		settled, err := c.stopOwned(ctx, task, endingTurn)
-		if err != nil {
-			c.recordFailure(task, phase, err, isUnsafeTaskCleanupError(err))
-			return
+	settled := true
+	switch task.RuntimeClaim {
+	case state.ClaimCreated, state.ClaimWoke:
+		settled, err = c.stopOwned(ctx, task, observed.turnID)
+	case state.ClaimBorrowed:
+		if deferredTaskCleanup(task) {
+			settled, err = c.borrowedSettled(task.AssignedAgentID, task.AssignedGeneration, observed.turnID)
 		}
-		if !settled {
-			// A turn of the owned generation is running; its turn end, the
-			// generation's exit teardown or a later idle retry settles this
-			// obligation. Moving the deadline is not a failure; it only keeps a
-			// busy runtime from holding the head of the bounded retry batch.
-			if err := c.store.DeferTaskCleanup(task.TaskID, time.Now().UTC().Add(taskDispatchInterval)); err != nil {
-				c.log.Debug("defer busy task cleanup", "task", task.TaskID, "err", err)
-			}
-			c.log.Debug("task cleanup waits for its runtime to go idle", "task", task.TaskID, "phase", phase)
-			return
+	}
+	if err != nil {
+		c.recordFailure(task, phase, err, isUnsafeTaskCleanupError(err))
+		return
+	}
+	if !settled {
+		// Turn end or a later retry settles a busy runtime once its turn or
+		// lifecycle transition ends. Keep the existing failure streak.
+		if err := c.store.DeferTaskCleanup(task.TaskID, time.Now().UTC().Add(taskDispatchInterval)); err != nil {
+			c.log.Debug("defer busy task cleanup", "task", task.TaskID, "err", err)
 		}
+		c.log.Debug("task cleanup waits for runtime quiescence or lifecycle release", "task", task.TaskID, "phase", phase)
+		return
 	}
 	if task.PendingYield {
 		settled, err := c.store.CompleteTaskYield(task.TaskID)

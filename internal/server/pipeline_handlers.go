@@ -323,7 +323,7 @@ func (s *Server) handleRepairPipelineCleanup(w http.ResponseWriter, r *http.Requ
 			if repairErr != nil {
 				return repairErr
 			}
-			s.taskCleanup.finish(r.Context(), task.TaskID, "")
+			s.taskCleanup.finish(r.Context(), task.TaskID)
 			return nil
 		})
 	})
@@ -354,7 +354,7 @@ func (s *Server) handleStopPipelineRun(w http.ResponseWriter, r *http.Request) {
 			if cancelErr != nil {
 				return cancelErr
 			}
-			s.taskCleanup.finish(r.Context(), cancelled.TaskID, "")
+			s.taskCleanup.finish(r.Context(), cancelled.TaskID)
 			s.publishTaskUpdate(cancelled)
 			return nil
 		}); err != nil {

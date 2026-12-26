@@ -1666,6 +1666,15 @@ The extraction carries forward these gaps in `internal/server/task_cleanup.go`
 (TS-01.R81). Each failed twice in a disposable FTS5 race probe on `25be28f2`.
 Keep the shared settlement operation. Combined suites and build stay with the operator.
 
+Repair awaits independent check. The locked reread now fences turn-end identity and
+unsafe retry eligibility. Deferred borrowed reports and watched yields retain their
+claims until turn end, verified quiescence or verified exit. Lifecycle contention
+preserves the existing failure streak. The regressions reproduced all four findings
+on the old path, including premature borrowed report and yield settlement. Focused
+plain SQLite and FTS5 race checks passed twice shuffled, including restart and pipeline
+repair. Spec and whitespace checks passed. The independent reviewer owns the guarded
+boundary, an adjacent restart or consumer path, and the regression checks before closure.
+
 **Must fix R81-CLEANUP-1** (FS-16.R4, TS-10.R19/R48, INV §§5/23).
 The turn-end lookups pass only task ID and turn to `finish`. Between lookup and
 lock, settle the yield, admit the same task on a new generation and record its

@@ -392,9 +392,11 @@ parallel copy of them.
   needs-attention notifications. After persistent-failure attention, safe reconciliation may keep
   checking at the capped interval and clear attention when repaired; no manual click is needed to
   recognize recovery. An unsafe effect waits for a relevant state change or explicit repair before
-  another guarded attempt. Retry cleanup revalidates safety and retries only the retained effect;
-  task execution attempts, outcomes, stage position and immutable reports are untouched. Never
-  discard claims, advance a stage or declare Stop complete while a required effect remains unresolved.
+  another guarded attempt. Recheck unsafe status and the retry deadline under task-start
+  serialization before applying a previously selected effect. Retry cleanup revalidates safety
+  and retries only the retained effect. Task execution attempts, outcomes, stage position and
+  immutable reports are untouched. Never discard claims, advance a stage or declare Stop complete
+  while a required effect remains unresolved.
 - **R36 — superseded 2026-09-12 by FS-14.R78 and FS-06.R30–R36:** Separate coordinator-update
   records, continuation requests and delivery watermarks are withdrawn. Intervention awareness uses
   ordinary deferred mail under TS-01.R31–R33, TS-02.R34 and TS-04.R53.
@@ -437,11 +439,16 @@ parallel copy of them.
   caller that happens to run it. An agent-reported result (`outcome_source = agent`) and every
   `pending_yield` are *deferred*: a matching turn_end, the dispatcher's retry pass and any other
   retry all stop the owned generation only through the guarded idle-stop gate, which admits the stop
-  while that generation is idle or settling exactly the observed ending turn. A busy generation moves
-  the effect's next due time without counting a cleanup failure, so the turn that reported, and any
-  later turn, receives its response first. A person-recorded result or a cancel is *immediate* and
-  stops its own generation right after the commit. With no live registry owner (restart, exit) every
-  mode reaps through the ordinary stop seam, and a newer generation is never stopped. Capacity counts
+  while that generation is idle or settling exactly the observed ending turn. Revalidate the
+  observation's assignee and generation under the task-start lock before granting that exception.
+  Deferred borrowed claims stay held until the same turn boundary, verified quiescence or
+  verified exit. An unregistered generation with a retained running record still owes settlement.
+  Borrowed cleanup releases only the task's claim.
+  A busy generation or lifecycle claim moves the effect's next due time without counting a cleanup
+  failure. Any active turn can receive its response before deferred cleanup. A person-recorded result
+  or a cancel is *immediate* and stops its own generation right after the commit when the lifecycle
+  claim is available. With no live registry owner (restart, exit), owned runtime cleanup is
+  reaped through the ordinary stop seam. A newer generation is never stopped. Capacity counts
   every created/woke runtime claim whatever the task state, including finished or yielding rows whose
   effect is still pending, through one predicate shared by ordinary admission and quota's
   borrowed-to-woke conversion; only completed release or yield, abandonment, or interruption frees

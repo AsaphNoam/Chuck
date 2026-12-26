@@ -600,6 +600,33 @@ func (r *Registry) CancelGuarded(ctx context.Context, agentID, expectedGeneratio
 	return rt.CancelGuarded(ctx, agentID, expectedGeneration, expectedTurn)
 }
 
+// TaskTurnSettled verifies that a borrowed task can give up its runtime
+// claim. The conversation stays available for the next input.
+func (r *Registry) TaskTurnSettled(agentID, generation, endingTurn string) (bool, error) {
+	r.mu.Lock()
+	if r.generationByAgent[agentID] != generation || r.rtByAgent[agentID] == nil {
+		r.mu.Unlock()
+		// Stop withdraws the handle before the process exits. The running
+		// record retains the generation until teardown confirms its exit.
+		running, err := r.store.ReadRunning(agentID)
+		if errors.Is(err, state.ErrNotFound) {
+			return true, nil
+		}
+		return err == nil && running.Generation != generation, err
+	}
+	defer r.mu.Unlock()
+	if r.rtByAgent[agentID] != r.chat {
+		return false, nil
+	}
+	as, err := r.chat.lookup(agentID)
+	if err != nil {
+		return false, nil
+	}
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	return !as.turn.turnActive || (endingTurn != "" && as.turn.execTurnID == endingTurn), nil
+}
+
 // StopGuardedIdle tears down only the captured chat generation while its turn
 // gate is idle, or only endingTurn is still settling. It is used for a room
 // launch claimed before pipeline Stop and for task release, so cleanup cannot

@@ -376,7 +376,7 @@ func TestTheBudgetLimitsRuntimesWithoutNarrowingReadiness(t *testing.T) {
 	if err != nil {
 		t.Fatalf("finish first: %v", err)
 	}
-	srv.taskCleanup.finish(context.Background(), done.TaskID, "")
+	srv.taskCleanup.finish(context.Background(), done.TaskID)
 	assertSlotWait(second.TaskID, false)
 	srv.dispatchReadyTasks(context.Background())
 	waitTaskState(t, srv, second.TaskID, state.TaskRunning)
@@ -735,7 +735,7 @@ func TestBorrowedCancellationWithoutTurnIsUnsafeNotAnUnguardedCancel(t *testing.
 	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state = ?, outcome = ?, pending_release = 1, runtime_claim = ?, assigned_agent_id = ?, assigned_generation = ?, execution_turn = '' WHERE task_id = ?`, state.TaskFinished, state.OutcomeCancelled, state.ClaimBorrowed, "a_borrowed", "g1", task.TaskID); err != nil {
 		t.Fatal(err)
 	}
-	srv.taskCleanup.finish(context.Background(), task.TaskID, "")
+	srv.taskCleanup.finish(context.Background(), task.TaskID)
 	retained, err := srv.stateStore.ReadTask(task.TaskID)
 	if err != nil {
 		t.Fatal(err)
@@ -884,6 +884,8 @@ func TestFinishingLeavesABorrowedRuntimeAlone(t *testing.T) {
 		state.TaskResult{Outcome: state.OutcomeBlocked, Summary: "needs a decision"}); err != nil {
 		t.Fatalf("RecordAgentTaskResult: %v", err)
 	}
+	// This untargeted observation must verify that the borrowed turn is idle.
+	waitTurnReleased(t, srv, agentID)
 	srv.dispatchTurnEnd(agentID, realGeneration, "")
 
 	if _, err := srv.stateStore.ReadRunning(agentID); err != nil {
@@ -1626,6 +1628,72 @@ func TestCleanupTickWaitsForDeferredTurnEnd(t *testing.T) {
 				}
 				time.Sleep(20 * time.Millisecond)
 			}
+		})
+	}
+}
+
+// FS-16.R4/R34, TS-10.R19/R28/R29: both borrowed intents keep their
+// assignment claim while the provider still owns the tool response's turn.
+func TestBorrowedTaskCleanupWaitsForDeferredTurnEnd(t *testing.T) {
+	for _, mode := range []string{"report", "watched_yield"} {
+		t.Run(mode, func(t *testing.T) {
+			srv := fakeACPCleanupTestServer(t)
+			hold := filepath.Join(t.TempDir(), "release")
+			t.Setenv("FAKEACP_SCENARIO", "hold_turn")
+			t.Setenv("FAKEACP_HOLD_FILE", hold)
+			launched, ae := srv.launchClaimed(t.Context(), launchRequest{Project: "tmpproj", Role: "impl"}, launchOptions{})
+			if ae != nil {
+				t.Fatal(ae)
+			}
+			id := launched.Agent.AgentID
+			task := newAgentTask(t, srv, id, mode)
+			srv.dispatchReadyTasks(t.Context())
+			running := waitTaskState(t, srv, task.TaskID, state.TaskRunning)
+			srv.recovering.Store(true) // observe the committed wake before admission
+			generation, turn := running.AssignedGeneration, running.ExecutionTurn
+			if mode == "report" {
+				if _, err := srv.stateStore.RecordBoundAgentTaskResult(task.TaskID, id, generation,
+					running.ExecutionHandle, turn, state.TaskResult{Outcome: state.OutcomeSuccess, Summary: "done"}); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				child := newCleanupTestChild(t, srv.stateStore, running)
+				if _, _, err := srv.stateStore.WaitForTasks(id, generation, running.ExecutionHandle,
+					[]state.TaskWaitObservation{{TaskID: child.TaskID, AfterRevision: child.Revision}}); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := srv.cancelTask(t.Context(), child.TaskID, nil); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := srv.taskCleanup.reconcileDueTaskCleanup(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			srv.dispatchTurnEnd(id, generation, "stale-turn")
+			busy, err := srv.stateStore.ReadTask(task.TaskID)
+			if err != nil || busy.RuntimeClaim != state.ClaimBorrowed || busy.CleanupFailureCount != 0 ||
+				busy.CleanupNextRetryAt == nil || !srv.registry.Chat().OwnsWork(id) ||
+				busy.ContinuationPending || busy.PendingYield != (mode == "watched_yield") ||
+				busy.PendingRelease != (mode == "report") || busy.ResumeNeeded != (mode == "watched_yield") {
+				t.Fatalf("borrowed claim or intent changed during its held turn: %+v, %v", busy, err)
+			}
+			if err := os.WriteFile(hold, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, func() bool {
+				settled, err := srv.stateStore.ReadTask(task.TaskID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if settled.PendingRelease || settled.PendingYield {
+					return false
+				}
+				if settled.RuntimeClaim != "" || settled.ContinuationPending != (mode == "watched_yield") ||
+					srv.registry.Generation(id) != generation {
+					t.Fatalf("settling borrowed work changed its conversation or continuation: %+v", settled)
+				}
+				return true
+			})
 		})
 	}
 }
