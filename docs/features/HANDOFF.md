@@ -1577,7 +1577,7 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### Application services R81 startup recovery (`d91d496e`) — closed
+### Application services R81 startup recovery (`d91d496e`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 R81-INTERRUPT-1 closed after independent check `tk_47a38c07483b58f2`
 (FS-16.R4/R17/R33, TS-01.R75/R81, TS-10.R15/R29, INV §§5/7/15/16/17/18/23).
