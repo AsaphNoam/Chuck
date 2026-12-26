@@ -452,9 +452,10 @@ func (s *Server) publishTaskUpdate(task state.Task) {
 	}
 }
 
-// writeTaskError maps the state layer's typed refusals onto the shared envelope
+// writeTaskError maps typed task refusals onto the shared envelope
 // (TS-03.R3, FS-16.R20).
 func (s *Server) writeTaskError(w http.ResponseWriter, err error) {
+	var ineligible retryAssigneeError
 	switch {
 	case errors.Is(err, state.ErrNotFound):
 		writeAPIError(w, apiError(runtime.CodeNotFound, "no such task"))
@@ -483,6 +484,10 @@ func (s *Server) writeTaskError(w http.ResponseWriter, err error) {
 	case errors.Is(err, state.ErrRetryRequiresRearm):
 		ae := apiError(runtime.CodeValidation, err.Error())
 		ae.Details = map[string]any{"code": "retry_requires_rearm"}
+		writeAPIError(w, ae)
+	case errors.As(err, &ineligible):
+		ae := apiError(runtime.CodeValidation, ineligible.Error())
+		ae.Details = map[string]any{"code": "target_ineligible"}
 		writeAPIError(w, ae)
 	case errors.Is(err, state.ErrTaskNotRetryable), errors.Is(err, state.ErrTaskNotRearmable),
 		errors.Is(err, state.ErrTaskNotReportable):
@@ -579,47 +584,17 @@ func (s *Server) handleRetryTask(w http.ResponseWriter, r *http.Request) {
 		s.writeTaskError(w, err)
 		return
 	}
-	// Retry acts on the assignee the task already has, so an assignee that has
-	// since gone is a typed refusal rather than a start that will fail three
-	// times: the work is restarted by creating a new task (FS-16.R23).
-	if ae := s.retryAssigneeGate(existing); ae != nil {
-		writeAPIError(w, ae)
-		return
-	}
-	task, err := s.stateStore.RetryTask(existing.TaskID)
+	task, err := s.retryTask(existing)
 	if err != nil {
 		s.writeTaskError(w, err)
 		return
 	}
-	s.publishTaskUpdate(task)
 	detail, err := s.taskDetail(task)
 	if err != nil {
 		s.writeTaskError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, detail)
-}
-
-func (s *Server) retryAssigneeGate(task state.Task) *runtime.APIError {
-	target := task.AssignedAgentID
-	if target == "" {
-		target = task.TargetAgentID
-	}
-	if target == "" {
-		return nil
-	}
-	agent, err := s.stateStore.ReadAgent(target)
-	if err != nil {
-		ae := apiError(runtime.CodeValidation, "the agent this task was assigned to no longer exists")
-		ae.Details = map[string]any{"code": "target_ineligible"}
-		return ae
-	}
-	if agent.Archived {
-		ae := apiError(runtime.CodeValidation, "the agent this task was assigned to is archived")
-		ae.Details = map[string]any{"code": "target_ineligible"}
-		return ae
-	}
-	return nil
 }
 
 type rearmRequest struct {
@@ -644,12 +619,11 @@ func (s *Server) handleRearmTask(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, ae)
 		return
 	}
-	task, err := s.stateStore.RearmTask(r.PathValue("id"), arms)
+	task, err := s.rearmTask(r.PathValue("id"), arms)
 	if err != nil {
 		s.writeTaskError(w, err)
 		return
 	}
-	s.publishTaskUpdate(task)
 	detail, err := s.taskDetail(task)
 	if err != nil {
 		s.writeTaskError(w, err)
@@ -1004,25 +978,17 @@ func (s *Server) RetryAgentTask(taskID, creatorAgentID string) (state.Task, erro
 	if err != nil {
 		return state.Task{}, err
 	}
-	if ae := s.retryAssigneeGate(existing); ae != nil {
-		return state.Task{}, &messaging.ToolError{Code: "target_ineligible", Message: ae.Message}
+	task, err := s.retryTask(existing)
+	var ineligible retryAssigneeError
+	if errors.As(err, &ineligible) {
+		return state.Task{}, &messaging.ToolError{Code: "target_ineligible", Message: ineligible.Error()}
 	}
-	task, err := s.stateStore.RetryTask(taskID)
-	if err != nil {
-		return state.Task{}, err
-	}
-	s.publishTaskUpdate(task)
-	return task, nil
+	return task, err
 }
 
 func (s *Server) RearmAgentTask(taskID, creatorAgentID string, arms []state.TaskArm) (state.Task, error) {
 	if _, err := s.agentOwnedTask(taskID, creatorAgentID); err != nil {
 		return state.Task{}, err
 	}
-	task, err := s.stateStore.RearmTask(taskID, arms)
-	if err != nil {
-		return state.Task{}, err
-	}
-	s.publishTaskUpdate(task)
-	return task, nil
+	return s.rearmTask(taskID, arms)
 }

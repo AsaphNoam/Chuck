@@ -209,8 +209,14 @@ Follow the selected skill. Archives are not live queues.
   race checks passed across server, messaging and state. Removing the agent
   check failed the masked-refusal assertion. The coordinator owns the combined
   Go suites and build.
-  Retry and Re-arm are the next R81 checkpoints. Dispatch and its recovery,
-  failure, waiter and cleanup cycle still move together after the controls.
+  The R81 Retry and Re-arm checkpoint shares the assignee gate, durable
+  transitions and post-commit publication across REST and MCP. Focused
+  pre-extraction characterization passed against `4a9147b0`. Focused plain
+  SQLite and shuffled FTS5 race checks passed across server, messaging and
+  state, and `make check-specs` passed. Removing the archived-assignee check
+  or Re-arm publication failed the corresponding regression. The operator
+  owns the combined Go suites and build. Dispatch and its recovery, failure,
+  waiter and cleanup cycle are the next R81 checkpoint.
   The initial R82 checkpoint moves guarded formulation publication and cleanup settlement
   into a private operation. The pre-extraction SQLite characterization passed for a current
   attempt, an active lifecycle claim, a replaced origin, cancellation, deadline and resolution.
@@ -444,6 +450,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **R81 Retry and Re-arm** — Review “Share REST and agent task retry and re-arm”
+  against TS-01.R81, FS-16.R23–R25/R48 and INV §§2/5/11/15/17. Check caller
+  authority, masked absence, assignee refusal codes, arm replacement and task
+  updates through both entry points.
 
 - **R82 guarded formulation publication** — Review the checkpoint titled
   “Isolate guarded follow-up publication” against TS-01.R59/R82, TS-16.R7–R8 and

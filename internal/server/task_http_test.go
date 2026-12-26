@@ -420,6 +420,17 @@ func TestRetryRunsAgainOnTheSameAssignee(t *testing.T) {
 	}
 	waitTaskState(t, srv, task.TaskID, state.TaskInterrupted)
 
+	if err := srv.stateStore.SetAgentsArchived([]string{first}, true); err != nil {
+		t.Fatal(err)
+	}
+	if resp, body := post(t, ts.URL+"/api/tasks/"+task.TaskID+"/retry", nil); resp.StatusCode != http.StatusUnprocessableEntity ||
+		!strings.Contains(string(body), `"target_ineligible"`) ||
+		!strings.Contains(string(body), "the agent this task was assigned to is archived") {
+		t.Fatalf("retry with archived assignee = %d: %s", resp.StatusCode, body)
+	}
+	if err := srv.stateStore.SetAgentsArchived([]string{first}, false); err != nil {
+		t.Fatal(err)
+	}
 	resp, body := post(t, ts.URL+"/api/tasks/"+task.TaskID+"/retry", nil)
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("retry = %d: %s", resp.StatusCode, body)
@@ -642,20 +653,44 @@ func TestAgentTaskControlUsesCreatorAuthorityAndBoundedList(t *testing.T) {
 		unauthorized.Code != unknown.Code || unauthorized.Message != unknown.Message {
 		t.Fatalf("unauthorized = %v, unknown = %v", unauthorizedErr, unknownErr)
 	}
-	rearmed, err := srv.RearmAgentTask(mine.TaskID, creator, []state.TaskArm{{
+	arms := []state.TaskArm{{
 		Kind: state.ArmSignal, SignalName: "reviewed",
-	}})
+	}}
+	events, unsubscribe := srv.eventBus.Subscribe()
+	defer unsubscribe()
+
+	_, err = srv.RearmAgentTask(mine.TaskID, other, arms)
+	if !errors.As(err, &unauthorized) || unauthorized.Code != "task_not_found" || unauthorized.Message != "No such task." {
+		t.Fatalf("unauthorized re-arm = %v, want masked absence", err)
+	}
+	rearmed, err := srv.RearmAgentTask(mine.TaskID, creator, arms)
 	if err != nil || rearmed.State != state.TaskArmed || len(rearmed.Arms) != 1 {
 		t.Fatalf("RearmAgentTask = %+v, %v", rearmed, err)
 	}
-	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state = ?, attention_reason = ? WHERE task_id = ?`,
+	requireTaskUpdate(t, events, srv, mine.TaskID, state.TaskArmed, "")
+	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state = ?, attention_reason = ?, assigned_agent_id = 'a_missing' WHERE task_id = ?`,
 		state.TaskInterrupted, "agent stopped", mine.TaskID); err != nil {
 		t.Fatalf("park task for retry: %v", err)
 	}
+	_, err = srv.RetryAgentTask(mine.TaskID, other)
+	if !errors.As(err, &unauthorized) || unauthorized.Code != "task_not_found" || unauthorized.Message != "No such task." {
+		t.Fatalf("unauthorized retry = %v, want masked absence", err)
+	}
+	_, err = srv.RetryAgentTask(mine.TaskID, creator)
+	var ineligible *messaging.ToolError
+	if !errors.As(err, &ineligible) || ineligible.Code != "target_ineligible" ||
+		ineligible.Message != "the agent this task was assigned to no longer exists" {
+		t.Fatalf("retry with missing assignee = %v, want target_ineligible", err)
+	}
+	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET assigned_agent_id = '' WHERE task_id = ?`, mine.TaskID); err != nil {
+		t.Fatal(err)
+	}
 	retried, err := srv.RetryAgentTask(mine.TaskID, creator)
-	if err != nil || retried.State != state.TaskReady {
+	if err != nil || retried.State != state.TaskReady || len(retried.Arms) != 1 ||
+		retried.Arms[0].SignalName != "reviewed" {
 		t.Fatalf("RetryAgentTask = %+v, %v", retried, err)
 	}
+	requireTaskUpdate(t, events, srv, mine.TaskID, state.TaskReady, "")
 }
 
 // TS-09.R39/R41/R49, FS-14.R73 — a standing stage owner controls the work its
@@ -787,7 +822,7 @@ func TestAcceptedStageResultPublishesItsRunUpdate(t *testing.T) {
 				t.Fatalf("published run update = %+v, want the finishing run this report committed", update)
 			}
 			// The run is published before the stage task it now carries.
-			requireSourceTaskUpdate(t, events, srv, stageTaskID)
+			requireTaskUpdate(t, events, srv, stageTaskID, state.TaskFinished, state.OutcomeSuccess)
 			return
 		case <-deadline:
 			t.Fatal("an accepted stage result published no run update")
@@ -812,15 +847,14 @@ func TestAcceptedOrdinaryResultPublishesItsTask(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	requireSourceTaskUpdate(t, events, srv, taskID)
+	requireTaskUpdate(t, events, srv, taskID, state.TaskFinished, state.OutcomeSuccess)
 }
 
-// requireSourceTaskUpdate waits for the task_update carrying the committed
-// terminal row: its id, state, outcome and revision as stored.
-func requireSourceTaskUpdate(t *testing.T, events <-chan bus.Event, srv *Server, taskID string) {
+// requireTaskUpdate checks the committed transition and its publication.
+func requireTaskUpdate(t *testing.T, events <-chan bus.Event, srv *Server, taskID, wantState, wantOutcome string) {
 	t.Helper()
 	stored, err := srv.stateStore.ReadTask(taskID)
-	if err != nil || stored.State != state.TaskFinished || stored.Outcome != state.OutcomeSuccess {
+	if err != nil || stored.State != wantState || stored.Outcome != wantOutcome {
 		t.Fatalf("stored task = %+v, %v", stored, err)
 	}
 	deadline := time.After(2 * time.Second)
@@ -836,7 +870,7 @@ func requireSourceTaskUpdate(t *testing.T, events <-chan bus.Event, srv *Server,
 			}
 			return
 		case <-deadline:
-			t.Fatalf("accepted result for %s published no task_update", taskID)
+			t.Fatalf("transition for %s published no task_update", taskID)
 		}
 	}
 }

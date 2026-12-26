@@ -29,3 +29,41 @@ func (s *Server) cancelTask(cleanupCtx context.Context, taskID string, authorize
 	s.publishTaskUpdate(task)
 	return s.rereadTask(task), nil
 }
+
+type retryAssigneeError string
+
+func (e retryAssigneeError) Error() string { return string(e) }
+
+// retryTask takes the task already read through the caller's authority.
+func (s *Server) retryTask(existing state.Task) (state.Task, error) {
+	// Retry keeps the confirmed assignee. An unavailable assignee is a typed
+	// refusal before spending any start attempts (FS-16.R23).
+	target := existing.AssignedAgentID
+	if target == "" {
+		target = existing.TargetAgentID
+	}
+	if target != "" {
+		agent, err := s.stateStore.ReadAgent(target)
+		if err != nil {
+			return state.Task{}, retryAssigneeError("the agent this task was assigned to no longer exists")
+		}
+		if agent.Archived {
+			return state.Task{}, retryAssigneeError("the agent this task was assigned to is archived")
+		}
+	}
+	task, err := s.stateStore.RetryTask(existing.TaskID)
+	if err != nil {
+		return state.Task{}, err
+	}
+	s.publishTaskUpdate(task)
+	return task, nil
+}
+
+func (s *Server) rearmTask(taskID string, arms []state.TaskArm) (state.Task, error) {
+	task, err := s.stateStore.RearmTask(taskID, arms)
+	if err != nil {
+		return state.Task{}, err
+	}
+	s.publishTaskUpdate(task)
+	return task, nil
+}
