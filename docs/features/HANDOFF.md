@@ -217,6 +217,10 @@ Follow the selected skill. Archives are not live queues.
   or Re-arm publication failed the corresponding regression. The operator
   owns the combined Go suites and build. Dispatch and its recovery, failure,
   waiter and cleanup cycle are the next R81 checkpoint.
+  Independent review closed Retry and Re-arm on `ef14dce2` without findings.
+  Focused plain SQLite and shuffled FTS5 race tests passed across server,
+  messaging and state. Omitting Retry publication in a disposable Go overlay
+  failed the agent task update assertion.
   The initial R82 checkpoint moves guarded formulation publication and cleanup settlement
   into a private operation. The pre-extraction SQLite characterization passed for a current
   attempt, an active lifecycle claim, a replaced origin, cancellation, deadline and resolution.
@@ -455,10 +459,7 @@ chooses a look.
 
 ## Review queue
 
-- **R81 Retry and Re-arm** — Review “Share REST and agent task retry and re-arm”
-  against TS-01.R81, FS-16.R23–R25/R48 and INV §§2/5/11/15/17. Check caller
-  authority, masked absence, assignee refusal codes, arm replacement and task
-  updates through both entry points.
+No units awaiting review.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
