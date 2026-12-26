@@ -546,11 +546,7 @@ chooses a look.
 
 ## Review queue
 
-- **Application services R80 continuation settlement** — review the checkpoint
-  titled “Isolate quota continuation settlement” after `dcba325d`. Verify exact
-  receipt identity across acknowledgement and restart, and that provider
-  progress, successful completion and input recovery retain their order
-  (TS-01.R80, TS-10.R42–R44, FS-01.R44–R45, INV §§15/17/18/23).
+R80 continuation settlement moved to Review findings for `/fix`.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
@@ -1576,6 +1572,39 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### Application services R80 continuation settlement (`f630c526`) — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Review `tk_2537c7567a94cbf1` verified the replacement guard and found three
+existing repair gaps in the extracted path (TS-01.R80, TS-10.R42–R44,
+FS-01.R44–R45). Keep the unit together for `/fix`. Inventory receipt ownership
+across success, hold, episode replacement and restart. Repair currently depends
+on a keyed, still-claimed row remaining reachable in the first batch.
+
+- **Must fix** **R80-SUCCESS-1** (INV §§15/17/18/19). In
+  `quota_continuation_settlement.go:confirmSuccess`, an empty successful turn
+  commits success before `MarkQuotaNotice`. Interrupt that second write and run
+  `RecoverQuotaClaims` then `repair`. Both temporary race runs produced
+  `uncertain_delivery` with success true and no key. Completion and interrupted
+  input settlement are skipped. Commit the key with success and recover existing
+  success-only receipts. Verify one notice and withdrawal of only that chain's
+  offer without provider replay. The existing seed writes the key first.
+- **Must fix** **R80-PROGRESS-1** (INV §§15/18/23). Fail `persistNotice` once after
+  a root delta commits the key, then end the turn with a non-quota error before
+  the sweep. In `quota.go:settleQuotaTurnWithoutEvidence`, `HoldQuota` moves
+  the receipt outside both `PendingQuotaNotices` and index acknowledgement.
+  Both temporary restart tests retained `non_quota_failure` with no notice.
+  Preserve exact-attempt repair through terminal transitions. Verify one notice,
+  unchanged failure and no success or input settlement, including after replacement.
+- **Must fix** **R80-BATCH-1** (INV §§7/16/18). In
+  `internal/state/quota_notices.go:PendingQuotaNotices`, every sweep selects
+  the same oldest eight when their writers fail. With nine success receipts
+  and the first eight writers unavailable, four temporary sweeps left the
+  healthy ninth claimed and unacknowledged. Advance bounded selection past
+  failures and verify eventual retry of the skipped writers.
+
+Focused shuffled FTS5 race tests passed for notice repair, progress, continuation
+and task restart. The operator coordinates broad checks on the combined pin.
 
 ### Application services R81 startup recovery (`d91d496e`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
