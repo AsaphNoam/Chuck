@@ -67,6 +67,7 @@ func TestCompositionInvocationOrder(t *testing.T) {
 	}{
 		{"New", []string{"newRoomTurnService", "recoverAttachmentStorage", "SetHistoryPublisher", "SetEventSink", "quotaContinuation.confirmProgress", "SetExitHook"}},
 		{"settleQuotaTurnWithoutEvidence", []string{"quotaContinuation.confirmSuccess", "ResolveQuota", "HoldQuota"}},
+		{"repair", []string{"retryRefusedStarts", "PendingQuotaNotices"}},
 		{"recoverAndPublish", []string{
 			"recoverIncompleteLaunches", "recoverEdits", "startReconciliationSweep",
 			"RecoverQuotaClaims", "quotaContinuation.repair", "RecoverMailActivations",

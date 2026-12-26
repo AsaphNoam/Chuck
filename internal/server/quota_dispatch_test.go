@@ -157,8 +157,17 @@ func TestQuotaDispatcherContinuesSameConversationOnce(t *testing.T) {
 // No turn end settles that claim, so dispatch must, rather than leave it
 // claimed with no due time until a restart.
 func TestQuotaContinuationRefusedAfterAdmissionLeavesClaim(t *testing.T) {
-	for _, owner := range []string{"ordinary", "room"} {
-		t.Run(owner, func(t *testing.T) {
+	for _, tc := range []struct {
+		name, owner       string
+		failHold, replace bool
+	}{
+		{name: "ordinary", owner: "ordinary"},
+		{name: "room", owner: "room"},
+		{name: "retry hold", owner: "ordinary", failHold: true},
+		{name: "replacement before retry", owner: "ordinary", failHold: true, replace: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			owner := tc.owner
 			termLog := filepath.Join(t.TempDir(), "term.log")
 			t.Setenv("FAKEACP_TERM_LOG", termLog)
 			s, ts, log := activationTestServer(t)
@@ -224,6 +233,9 @@ func TestQuotaContinuationRefusedAfterAdmissionLeavesClaim(t *testing.T) {
 					time.Sleep(5 * time.Millisecond)
 				}
 			}
+			if tc.failHold {
+				rejectQuotaRefusalHold(t, s)
+			}
 			s.startQuotaContinuation(context.Background(), q)
 			_ = syscall.Kill(-running.PID, syscall.SIGKILL)
 			if err := <-stopped; err != nil {
@@ -233,13 +245,75 @@ func TestQuotaContinuationRefusedAfterAdmissionLeavesClaim(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if tc.failHold {
+				if got.State != state.QuotaClaimed || !got.ProviderStarted || got.ReasonCode != "" {
+					t.Fatalf("hold failure did not leave an admitted claim: %+v", got)
+				}
+				// A second write failure must still leave the refusal eligible for repair.
+				if err := s.quotaContinuation.repair(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				allowQuotaRefusalHold(t, s)
+				if tc.replace {
+					obs.EpisodeID = "replacement"
+					replacement, err := observe(obs)
+					if err != nil || replacement.EpisodeID != obs.EpisodeID {
+						t.Fatalf("replace refused episode: %+v, %v", replacement, err)
+					}
+					const replacementAttempt = "replacement-attempt"
+					if err := s.stateStore.ClaimQuota(id, replacement.EpisodeID, replacement.Revision, replacementAttempt); err != nil {
+						t.Fatal(err)
+					}
+					if err := s.stateStore.MarkQuotaProviderStarted(id, replacement.EpisodeID, replacement.Revision+1,
+						replacementAttempt, "replacement-generation", "replacement-turn"); err != nil {
+						t.Fatal(err)
+					}
+					if err := s.quotaContinuation.repair(t.Context()); err != nil {
+						t.Fatal(err)
+					}
+					got, err := s.stateStore.GetQuota(id)
+					if err != nil || got.EpisodeID != replacement.EpisodeID || got.Revision != replacement.Revision+2 ||
+						got.State != state.QuotaClaimed || !got.ProviderStarted || got.ReasonCode != "" {
+						t.Fatalf("refusal settled replacement: %+v, %v", got, err)
+					}
+					if n := promptCount(t, log); n != 0 {
+						t.Fatalf("provider prompts=%d", n)
+					}
+					return
+				}
+				if err := s.quotaContinuation.repair(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				got, err = s.stateStore.GetQuota(id)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 			if got.State != state.QuotaNeedsAttention || got.ReasonCode != "provider_start_failed" {
 				t.Fatalf("quota=%+v", got)
+			}
+			if got.DueAt != nil || got.NoticeKey != "" || got.SuccessConfirmed {
+				t.Fatalf("refusal authorized dispatch or notice: %+v", got)
 			}
 			if n := promptCount(t, log); n != 0 {
 				t.Fatalf("provider prompts=%d", n)
 			}
 		})
+	}
+}
+
+func rejectQuotaRefusalHold(t *testing.T, s *Server) {
+	t.Helper()
+	if _, err := s.stateStore.DB().Exec(`CREATE TRIGGER fail_quota_refusal_hold BEFORE UPDATE ON quota_intents
+WHEN OLD.provider_started=1 AND NEW.state='needs_attention' BEGIN SELECT RAISE(FAIL, 'injected refusal hold failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func allowQuotaRefusalHold(t *testing.T, s *Server) {
+	t.Helper()
+	if _, err := s.stateStore.DB().Exec(`DROP TRIGGER fail_quota_refusal_hold`); err != nil {
+		t.Fatal(err)
 	}
 }
 

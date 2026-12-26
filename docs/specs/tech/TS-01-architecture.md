@@ -1430,9 +1430,14 @@ and notice key. A replacement remains with its own dispatcher or turn.
 For a refused start after durable admission, Server passes the exact admitted
 generation and turn to continuation settlement after any room compensation.
 Settlement holds only the matching claimed episode and attempt at its current
-revision. Preserve the start path's reason and resume cleanup. Restart retains
-the recorded hold and cannot readmit that work. Startup continues to order
-claim recovery and notice repair explicitly under R76.
+revision. If the store rejects the hold, retain the exact refusal and its reason
+for bounded periodic settlement retries. Recheck the admitted identity and
+progress before each write. Each pass advances past failed writes, and a
+committed retry publishes the agent change. Only settlement is retried.
+Preserve resume cleanup. Restart retains a committed hold. If the process
+exits before the refusal commits, claim recovery holds the admitted attempt
+for uncertain delivery. Startup continues to order claim recovery and notice
+repair explicitly under R76.
 
 **R81 (planned) — Share task controls without sharing authority.** Extend TS-10.R1–R6,
 R15, R17–R20, R26–R29, R38, R54–R60 and R63–R65. REST and agent tools call one operation per

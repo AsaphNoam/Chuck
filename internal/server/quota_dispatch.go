@@ -100,9 +100,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 	var reservationGeneration, admittedTurn string
 	hold := func(reason string) {
 		if admittedTurn != "" {
-			if err := s.quotaContinuation.holdRefusedStart(q, reservationGeneration, admittedTurn, reason); err != nil {
-				s.log.Error("hold refused quota continuation", "agent", q.AgentID, "err", err)
-			}
+			s.quotaContinuation.recordRefusedStart(q, reservationGeneration, admittedTurn, reason)
 			return
 		}
 		fresh, err := s.stateStore.GetQuota(q.AgentID)
@@ -314,7 +312,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			if passSettled {
 				return
 			}
-			if ae.Code == runtime.CodeConflict {
+			if ae.Code == runtime.CodeConflict && admittedTurn == "" {
 				deferBusy()
 			} else {
 				hold("provider_start_failed")

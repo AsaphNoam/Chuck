@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -12,6 +13,11 @@ import (
 )
 
 const quotaNoticeBatch = 8
+const quotaRefusalBatch = 8
+
+type quotaStartRefusal struct {
+	agentID, episode, attempt, generation, turn, reason string
+}
 
 type quotaContinuationSettlement struct {
 	store                 *state.Store
@@ -22,27 +28,79 @@ type quotaContinuationSettlement struct {
 	publishRecoveryChange func(agentID, requestID string)
 	repairMu              sync.Mutex
 	repairAfter           state.QuotaNoticeCursor
+	refusalMu             sync.Mutex
+	refusals              []quotaStartRefusal
 }
 
 // A single lock covers live-writer and stopped-writer retries and prevents
 // receipt repair from racing the event-sink append.
 var quotaNoticeAppendMu sync.Mutex
 
-// holdRefusedStart settles admission when StartActivation did not hand off a
-// turn and no terminal callback will do so. Admission advanced the revision.
-func (c *quotaContinuationSettlement) holdRefusedStart(q state.QuotaIntent, generation, turn, reason string) error {
-	current, err := c.store.GetQuota(q.AgentID)
+// recordRefusedStart owns settlement after StartActivation refused a durably
+// admitted turn. No terminal callback will retry a failed hold.
+func (c *quotaContinuationSettlement) recordRefusedStart(q state.QuotaIntent, generation, turn, reason string) {
+	refusal := quotaStartRefusal{q.AgentID, q.EpisodeID, q.AttemptToken, generation, turn, reason}
+	if _, err := c.holdRefusedStart(refusal); err != nil {
+		c.refusalMu.Lock()
+		c.refusals = append(c.refusals, refusal)
+		c.refusalMu.Unlock()
+		c.log.Warn("hold refused quota continuation", "agent", q.AgentID, "err", err)
+	}
+}
+
+// Admission advanced the revision. Check the original execution before each
+// write and use the current revision to fence replacement or progress.
+func (c *quotaContinuationSettlement) holdRefusedStart(refusal quotaStartRefusal) (bool, error) {
+	current, err := c.store.GetQuota(refusal.agentID)
 	if errors.Is(err, state.ErrNotFound) {
-		return nil
+		return false, nil
 	}
 	if err != nil {
-		return err
+		return false, err
 	}
-	if current.EpisodeID != q.EpisodeID || current.AttemptToken != q.AttemptToken ||
-		!quotaNoticeClaimMatches(current, generation, turn) {
-		return nil
+	if current.EpisodeID != refusal.episode || current.AttemptToken != refusal.attempt ||
+		!quotaNoticeClaimMatches(current, refusal.generation, refusal.turn) ||
+		current.NoticeKey != "" || current.NoticeConfirmed || current.SuccessConfirmed {
+		return false, nil
 	}
-	return c.store.HoldQuota(current.AgentID, current.EpisodeID, current.Revision, current.AttemptToken, reason)
+	err = c.store.HoldQuota(current.AgentID, current.EpisodeID, current.Revision, current.AttemptToken, refusal.reason)
+	return err == nil, err
+}
+
+// repair serializes these passes. Put failed writes behind unvisited receipts
+// so a persistent failure cannot starve later work.
+func (c *quotaContinuationSettlement) retryRefusedStarts(ctx context.Context) {
+	c.refusalMu.Lock()
+	n := min(len(c.refusals), quotaRefusalBatch)
+	batch := slices.Clone(c.refusals[:n])
+	clear(c.refusals[:n])
+	c.refusals = c.refusals[n:]
+	if len(c.refusals) == 0 {
+		c.refusals = nil
+	}
+	c.refusalMu.Unlock()
+
+	var pending []quotaStartRefusal
+	for i, refusal := range batch {
+		if ctx.Err() != nil {
+			pending = append(pending, batch[i:]...)
+			break
+		}
+		held, err := c.holdRefusedStart(refusal)
+		if err != nil {
+			pending = append(pending, refusal)
+			c.log.Warn("retry refused quota continuation hold", "agent", refusal.agentID, "err", err)
+		} else if held {
+			if err := c.touch(refusal.agentID); err != nil {
+				c.log.Warn("publish refused quota continuation hold", "agent", refusal.agentID, "err", err)
+			}
+		}
+	}
+	if len(pending) > 0 {
+		c.refusalMu.Lock()
+		c.refusals = append(c.refusals, pending...)
+		c.refusalMu.Unlock()
+	}
 }
 
 func (c *quotaContinuationSettlement) confirmProgress(ev runtime.Event) error {
@@ -186,6 +244,7 @@ func sameQuotaContinuationIdentity(current, original state.QuotaIntent) bool {
 func (c *quotaContinuationSettlement) repair(ctx context.Context) error {
 	c.repairMu.Lock()
 	defer c.repairMu.Unlock()
+	c.retryRefusedStarts(ctx)
 	items, err := c.store.PendingQuotaNotices(c.repairAfter, quotaNoticeBatch)
 	if err != nil {
 		return err

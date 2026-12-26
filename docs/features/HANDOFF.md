@@ -1631,6 +1631,18 @@ before retry. Focused unmodified plain SQLite and FTS5 race checks passed for
 refusal, room compensation, task and notice restart, and startup order.
 The operator owns broad checks.
 
+Refusal repair awaits independent verification. Settlement retains the original
+refusal and reason through transient database failures, retries bounded batches
+on the task tick, and fences replacement before writing. The ordinary Stop,
+running room, and resumed room recovery regressions failed on the old code.
+Removing the identity fence failed the admitted-replacement regression.
+Focused shuffled plain SQLite and FTS5 race checks passed on the isolated
+repair over `38a579d9`, including task restart, notice recovery, and composition
+order. Spec and whitespace checks passed. The shared coordinator owns the full
+Go checks on the combined revision.
+The independent reviewer owns the boundary, adjacent restart or consumer,
+and regression checks before closure.
+
 ### Application services R84 workspace operations (`01be35a2`) — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Independent check `tk_dbc9f7e83a84d85e` passed on `3d33db9b` and closed

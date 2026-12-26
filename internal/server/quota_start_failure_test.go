@@ -12,10 +12,11 @@ import (
 // attempt and capture without a prompt, contribution or completed allowance.
 func TestQuotaRoomStartFailureAbandonsAttempt(t *testing.T) {
 	for _, tc := range []struct {
-		name                      string
-		stopped, failCompensation bool
+		name                                string
+		stopped, failCompensation, failHold bool
 	}{
 		{name: "running"}, {name: "resumed", stopped: true}, {name: "compensation retry", failCompensation: true},
+		{name: "running hold retry", failHold: true}, {name: "resumed hold retry", stopped: true, failHold: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, ts, prompts := activationTestServer(t)
@@ -66,9 +67,26 @@ WHEN OLD.turn_id<>'quota-source' AND NEW.state='failed' BEGIN SELECT RAISE(FAIL,
 					t.Fatal(err)
 				}
 			}
+			if tc.failHold {
+				rejectQuotaRefusalHold(t, s)
+			}
 			s.startQuotaContinuation(context.Background(), q)
 			got, err := s.stateStore.GetQuota(id)
-			if err != nil || got.State != state.QuotaNeedsAttention {
+			if tc.failHold {
+				if err != nil || got.State != state.QuotaClaimed || !got.ProviderStarted {
+					t.Fatalf("hold failure did not leave an admitted claim: %+v, %v", got, err)
+				}
+				allowQuotaRefusalHold(t, s)
+				if err := s.quotaContinuation.repair(t.Context()); err != nil {
+					t.Fatal(err)
+				}
+				got, err = s.stateStore.GetQuota(id)
+			}
+			reason := "owner_unavailable"
+			if tc.stopped {
+				reason = "provider_start_failed"
+			}
+			if err != nil || got.State != state.QuotaNeedsAttention || got.ReasonCode != reason {
 				t.Fatalf("quota=%+v err=%v", got, err)
 			}
 			if n := promptCount(t, prompts); n != 0 {

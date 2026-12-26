@@ -52,16 +52,18 @@ func TestQuotaRefusedStartSettlementSurvivesRestart(t *testing.T) {
 		{"stale-generation", "current-turn"},
 		{"current-generation", "stale-turn"},
 	} {
-		if err := settlement.holdRefusedStart(claim, tc.generation, tc.turn, reason); err != nil {
-			t.Fatal(err)
+		refusal := quotaStartRefusal{agentID, claim.EpisodeID, claim.AttemptToken, tc.generation, tc.turn, reason}
+		if held, err := settlement.holdRefusedStart(refusal); err != nil || held {
+			t.Fatalf("hold stale refusal: held=%t, err=%v", held, err)
 		}
 		got, err := store.GetQuota(agentID)
 		if err != nil || got.Revision != admitted.Revision || got.State != state.QuotaClaimed {
 			t.Fatalf("stale refusal changed admission: %+v, err=%v", got, err)
 		}
 	}
-	if err := settlement.holdRefusedStart(claim, "current-generation", "current-turn", reason); err != nil {
-		t.Fatal(err)
+	refusal := quotaStartRefusal{agentID, claim.EpisodeID, claim.AttemptToken, "current-generation", "current-turn", reason}
+	if held, err := settlement.holdRefusedStart(refusal); err != nil || !held {
+		t.Fatalf("hold refused start: held=%t, err=%v", held, err)
 	}
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
