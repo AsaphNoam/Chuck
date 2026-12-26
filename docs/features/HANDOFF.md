@@ -160,8 +160,11 @@ Follow the selected skill. Archives are not live queues.
   covered cancellation, replacement, and protection of the successor's receipt.
   The build passed on isolated `5aa5052d`. Its plain suite found a stale
   writer inventory count. Main correction `5d768c08` records the cleanup-only
-  write. Combined Go verification is running on isolated `8bb4a958`, which
-  adds only that inventory correction to `5aa5052d`.
+  write. Isolated `8bb4a958` adds only that inventory correction to `5aa5052d`.
+  Both full Go suites, spec checks and `make build` passed there with the
+  verified embed. It covers all Go checkpoints after `13502eee` through
+  `5aa5052d`, with R80–R83 receipts in project resources under
+  `r80-settlement/combined-5aa5052d-plus-5d768c08/`. The integration slot is released.
   Continuation settlement remains the next R80 checkpoint.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
@@ -215,13 +218,14 @@ Follow the selected skill. Archives are not live queues.
   for HTTP projection. On `8d790a5a` plus this checkpoint, focused plain SQLite and FTS5 race
   checks passed for the R188 replies, quota reservation and replay, Stop, and queue recovery.
   Removing the Stop recheck failed the process-free test for an admission that wins before
-  Stop. The combined-pin Go suites and build remain with the coordinator.
+  Stop. Combined Go suites and build passed on `13502eee`.
   R83-NOW-ID-1 closed after the independent check `tk_3bb3d672aa4c98e9` found a
   successor's Send now ID could replay a moved assignment receipt. The HTTP
   regression failed on `13502eee`. The follow-up returns the request-content
   conflict at the successor while preserving the original Send and Send now
   replays. Focused plain SQLite and FTS5 race checks covered the collision,
-  moved-receipt restart recovery, Stop and submission replay.
+  moved-receipt restart recovery, Stop and submission replay. Combined Go suites
+  and build passed on `8bb4a958` with the successor receipt repair `4a9147b0`.
   R81 Cancel (`3cc92e37`) shares the task-start-locked commit and post-commit
   cleanup, evaluation, publication and reread for REST and MCP. The operator
   route keeps its stage guard. Agent ownership is checked under the start lock.
@@ -242,8 +246,8 @@ Follow the selected skill. Archives are not live queues.
   pre-extraction characterization passed against `4a9147b0`. Focused plain
   SQLite and shuffled FTS5 race checks passed across server, messaging and
   state, and `make check-specs` passed. Removing the archived-assignee check
-  or Re-arm publication failed the corresponding regression. The operator
-  owns the combined Go suites and build.
+  or Re-arm publication failed the corresponding regression. Combined Go suites
+  and build included Retry and Re-arm on `8bb4a958`.
   Independent review closed Retry and Re-arm on `ef14dce2` without findings.
   Focused plain SQLite and shuffled FTS5 race tests passed across server,
   messaging and state. Omitting Retry publication in a disposable Go overlay
@@ -261,8 +265,8 @@ Follow the selected skill. Archives are not live queues.
   The repair re-evaluates the durable prerequisite and checks the current watch and source
   in the wake write. Both assertions failed against the parent: the old park blocked a child
   created after Retry and woke a waiter registered at the retried revision. Focused plain
-  SQLite and shuffled FTS5 race checks passed. The shared coordinator `a_30fa7a` owns
-  combined Go verification and the build on `5aa5052d`.
+  SQLite and shuffled FTS5 race checks passed. Combined Go suites and build
+  included the R81 park repair on `8bb4a958`.
   The R81 startup recovery checkpoint moves interrupted-start settlement and its
   bounded retry queue into one private operation. The server supplies the shared
   task-start lock, runtime stop and post-commit progression. Focused plain SQLite
@@ -293,8 +297,8 @@ Follow the selected skill. Archives are not live queues.
   Evidence is under `r82-generation/` in shared project resources. Independent check
   `tk_a5ef304ed7a19d25` closed R82-RECOVERY-1 on repair `e7017815` (FS-23.R3,
   TS-01.R82, TS-15.R9, TS-16.R7, INV §§9/17/18/23). Four focused SQLite tests passed.
-  A parent overlay left the old claim running and failed the regression. The shared
-  coordinator `a_30fa7a` owns combined Go verification on `5aa5052d` and the build.
+  A parent overlay left the old claim running and failed the regression. Combined Go
+  suites and build included the R82 startup repair on `8bb4a958`.
   The R82 Revisit receipt checkpoint owns advancement, discard exclusion, launch
   confirmation and recovery from the accepted conversation input. Server retains selection
   admission and supplies launch under the lifecycle claim, conversation delivery,
