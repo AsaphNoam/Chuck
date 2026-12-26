@@ -99,7 +99,11 @@ Follow the selected skill. Archives are not live queues.
   characterization passed before the move with FTS5. On isolated `b0e13cd6` plus
   the six scoped Go files, the focused server checks passed twice shuffled in plain
   SQLite and with FTS5 under the race detector. Spec checks passed. Independent
-  review is next. The operator coordinates combined Go suites and the build.
+  review of `b883704e` closed cleanly. Focused server checks passed twice shuffled
+  in plain SQLite and under FTS5 with the race detector. Temporary state probes
+  verified exact spelling, multibyte limits, stale digests and cancellation in both
+  variants. HTTP tests caught a writer-bound session lookup and a tracking error
+  masked as a missing file. The operator coordinates combined Go suites and the build.
   Initial slice 1 tests cover invocation order, both listener muxes, publication failure,
   lost dispatch kicks and retained history across a permission append failure. Focused server and
   state tests and spec checks passed on an isolated `c4365d90` plus the scoped change. The
@@ -621,12 +625,6 @@ chooses a look.
   and INV §§5/15–18/23. Check the locked reread, exact generation and turn effects,
   busy deferral, retry deadlines, and post-commit continuation and pipeline wake.
   Combined Go suites and build stay with the operator.
-
-- **Application services R78 phone files and search match** —
-  `Move phone file authorization and search match reads into state`. Review
-  TS-01.R78, TS-13.R22 and TS-03.R83. Check exact agent/path matching, fail-closed
-  file reads, read-only history selection, byte bounds, cancellation and storage
-  error distinctions. Combined Go suites and build stay with the operator.
 
 R80 post-admission refusal moved to Review findings for `/fix`.
 
