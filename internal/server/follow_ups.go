@@ -60,9 +60,7 @@ type followUpRuntime struct {
 	// cleanupCursor is where the next disposal sweep resumes; cleanupMu
 	// guards it.
 	cleanupCursor state.SidecarCleanupKey
-	// mu guards revisit commands being carried out in this process.
-	mu         sync.Mutex
-	revisiting map[string]bool
+	revisit       followUpRevisitOperation
 }
 
 func (s *Server) followUps() *followUpRuntime {
@@ -72,7 +70,11 @@ func (s *Server) followUps() *followUpRuntime {
 				store: s.stateStore, log: s.log,
 				running: make(map[string]context.CancelFunc), byOrigin: make(map[string]bool), wake: make(chan struct{}, 1),
 			},
-			revisiting: make(map[string]bool),
+			revisit: followUpRevisitOperation{
+				store: s.stateStore, inFlight: make(map[string]bool),
+				launch: s.launchRevisitAgent, deliverPrompt: s.deliverRevisitPrompt,
+				commitMail: s.commitRevisitMail, notifyMail: s.notifyRevisitMail,
+			},
 		}
 	})
 	return s.followUpRT

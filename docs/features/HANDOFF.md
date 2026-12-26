@@ -283,7 +283,15 @@ Follow the selected skill. Archives are not live queues.
   TS-01.R82, TS-15.R9, TS-16.R7, INV §§9/17/18/23). Four focused SQLite tests passed.
   A parent overlay left the old claim running and failed the regression. The shared
   coordinator `a_30fa7a` owns combined Go verification on `5aa5052d` and the build.
-  Revisit is the next R82 checkpoint.
+  The R82 Revisit receipt checkpoint owns advancement, discard exclusion, launch
+  confirmation and recovery from the accepted conversation input. Server retains selection
+  admission and supplies launch under the lifecycle claim, conversation delivery,
+  project-guarded mail commit and notification. The SQLite regression injects a write
+  failure after input acceptance and checks recovery of the same effect and recipient.
+  Focused shuffled plain SQLite and FTS5 race checks passed. Changing the input receipt
+  lookup to miss the accepted prompt failed the regression. Spec checks passed.
+  Independent review of the receipt checkpoint comes next. The operator coordinates
+  combined Go verification and build. Selection admission remains a separate slice.
 
 - **Provider decisions and prompt interpretation** ([change](../ready-changes/provider-architecture-and-outcome-interpretation.md)).
   Review of `b6ef9dda` closed PROVIDER-PRECEDENCE-1 (INV §17). Check and sidecar
@@ -508,6 +516,11 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **Application services and server composition, R82 Revisit receipt** — review the
+  checkpoint commit titled “Isolate follow-up Revisit receipt progression”
+  (FS-23.R5, TS-01.R75/R82, TS-16.R10–R11). Check launch and delivery replay,
+  project binding, shared send and discard exclusion, and settlement after a lost write.
 
 The operator removed the standalone website on 2026-12-22. Reconciliation against
 the landed review and fix commits confirmed that the ready-change summaries for native
