@@ -150,8 +150,18 @@ Follow the selected skill. Archives are not live queues.
   cleanup skips a live probe and a late ready result cannot revive a cancelled claim.
   Focused quota characterization passed before the move on `6b7de9ff`. Spec checks and
   focused shuffled plain SQLite and FTS5 race checks cover the scoped change on
-  `b8bfb246`. Full Go suites and build are owed on the next coordinated integration pin.
-  Review of `7cad0d66` routed R80-SETTLE-1 and R80-CLEANUP-1 to `/fix`.
+  `b8bfb246`.
+  Independent check `tk_da52a8e254711ad4` closed R80-SETTLE-1 and R80-CLEANUP-1
+  from review `7cad0d66` on repair `5aa5052d` (FS-01.R51, TS-01.R80,
+  TS-04.R97, TS-10.R46–R47, INV §§7/15/17/18/23). Shuffled FTS5 race checks
+  passed across server, state and runtime. The SQLite lock and prompt-refusal
+  regressions failed before repair. The sweep retries settlement for the exact
+  attempt and retains disposal ownership across refusal and restart. Checks
+  covered cancellation, replacement, and protection of the successor's receipt.
+  The build passed on isolated `5aa5052d`. Its plain suite found a stale
+  writer inventory count. Main correction `5d768c08` records the cleanup-only
+  write. Combined Go verification is running on isolated `8bb4a958`, which
+  adds only that inventory correction to `5aa5052d`.
   Continuation settlement remains the next R80 checkpoint.
   R83 characterization compares all 44 reviewed R188 examples from `9bdf3a19` with
   actual Go receipt writers and HTTP handlers. The new tests cover exact wire fields,
@@ -1591,48 +1601,6 @@ restart, park propagation and waiter wake.
 original assignment, quota holds and current state before acting. Verify a
 watcher wakes after settlement, a replacement stays untouched and no borrowed
 runtime is stopped. Distinguish a failed write from a failed post-commit read.
-
-### Application services R80 check settlement (`7cad0d66`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Both failures predate extraction. In `internal/server/quota_check_settlement.go`,
-`run` relinquishes the worker even when durable settlement or cleanup ownership
-is missing. Inventory the receipt, disposal, refresh and finish failures together
-with `internal/state/quota_checks.go` (TS-01.R75/R80).
-
-**Must fix — R80-SETTLE-1.** Hold `BEGIN IMMEDIATE` on a second SQLite connection
-after recording the session. Return ready and cleaned, then release the lock
-after `run` returns. Both writes timed out. Two cleanup sweeps cleared the
-reference but left `claimed`, `check_started=1`, no due row and a permanent
-`starting` projection until intervention or restart. The final refresh also
-silently drops read errors and `FinishQuotaCheck` maps scan errors to conflict.
-Recover the exact started attempt with bounded retries or fenced attention.
-Preserve the charge, cancellation and replacement without replaying the probe
-(TS-10.R46–R47, INV §§7/18/23).
-
-**Must fix — R80-CLEANUP-1.** Cancel after Codex session creation but before
-`OnSessionCreated`. The callback correctly refuses prompting. If immediate
-disposal fails, runtime returns the known ID with `Cleaned=false`, but `run`
-discards it. Two sweeps saw no reference and made zero disposal attempts.
-Retain exact cleanup ownership with the creating selection independently of
-prompt authorization. Verify cleanup after restart without reviving the
-cancelled claim or overwriting a successor's receipt (FS-01.R51, TS-04.R97,
-TS-10.R47, INV §§15/18/23).
-
-Temporary FTS5 race probes reproduced both failures. The unlocked control
-scheduled one continuation. Focused shuffled server and state race checks
-passed twice, including R80-STORE-1. Moving cleanup after finish broke the
-new ready assertion as expected (TS-06.R35, INV §17).
-
-**Repair pending independent check.** The cleanup sweep owns bounded retries
-of completed outcomes. Exact attempt fencing preserves the charge and leaves
-cancellation and replacement in force. A refused prompt can retain its exact
-cleanup receipt, and a failed receipt clear after successful disposal retries
-the SQLite write. The regressions cover a second SQLite writer, continuation
-eligibility, cancellation and replacement before retry, restart cleanup and
-successor receipt protection. Focused server, state and runtime checks passed
-shuffled in plain SQLite and with `-race -tags sqlite_fts5`. Spec checks
-passed. Both findings stay open for an independent check. Full Go suites and
-build stay with the shared coordinator.
 
 ### Installed Antigravity restore test (`06726ad5`) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
