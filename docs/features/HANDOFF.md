@@ -326,8 +326,17 @@ Follow the selected skill. Archives are not live queues.
   passed. Independent review `tk_183ffa770f490996` closed ready admission on
   `47f52706` with no findings. Focused shuffled plain SQLite and FTS5 race checks
   passed on `78aeef2c`. A control that reserved work with no free worker failed
-  the oldest-first test at the premature reservation. Guarded runtime cleanup
-  is the next R81 checkpoint.
+  the oldest-first test at the premature reservation.
+  Guarded runtime cleanup moved into a private operation in `64397a09`.
+  Cancellation, person-recorded results, pipeline controls, turn end, dispatcher
+  retries and startup share release and yield settlement under the task-start lock.
+  Server supplies the guarded runtime effects and post-commit callbacks. On
+  `b0e13cd6` plus the checkpoint, focused shuffled plain SQLite and FTS5 race
+  checks passed across server, state, messaging and runtime. A SQLite control
+  that let a busy yield release capacity early failed at the retained-claim
+  assertion. Spec checks passed. Six focused restart, deletion, capacity and
+  pipeline repair checks passed with FTS5 and race on `b883704e` plus the checkpoint.
+  Review is queued. Assignment preparation and delivery remain in the dispatcher.
   The operator coordinates combined Go suites and the build.
   The R84 pipeline checkpoint injects late SQLite failures in room-stage creation and
   acceptance of a finalized judge entry. Reopening the store and manager recovers one room
@@ -606,6 +615,12 @@ chooses a look.
   switch shows it above the composer.
 
 ## Review queue
+
+- **Application services R81 guarded runtime cleanup** (`64397a09`) —
+  review FS-16.R4/R33/R34, TS-01.R75/R76/R81, TS-10.R19/R28/R29/R35/R48
+  and INV §§5/15–18/23. Check the locked reread, exact generation and turn effects,
+  busy deferral, retry deadlines, and post-commit continuation and pipeline wake.
+  Combined Go suites and build stay with the operator.
 
 - **Application services R78 phone files and search match** —
   `Move phone file authorization and search match reads into state`. Review
