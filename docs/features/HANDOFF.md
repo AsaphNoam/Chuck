@@ -696,6 +696,8 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   Desktop used the rebuilt isolated dashboard; phone used the working-tree Vite bundle.
   API/SSE fixture data was controlled; no live provider or physical phone was used.
   Script, report and labeled screenshots are in shared resources `code-block-controls/`.
+  Follow-up embed refresh includes the peer's `972a1932` launch-choice/glide changes;
+  `make embed` and whitespace checks passed. This remains the same review unit.
 
 - **FILE-LIMITS** — Review the commit introducing this entry (FS-03.R144/A113,
   TS-03.R40/R80–R81, TS-08.R131/R152/R155, INV §§8/16/17). Separate 5/10/25 MiB
