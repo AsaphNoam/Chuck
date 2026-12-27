@@ -131,6 +131,7 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-permission-actions { display: flex; justify-content: flex-end; gap: var(--ad-space-2); }
 .phone-permission-actions button { width: auto; }
 .phone-pre { background: var(--ad-surface-subtle); border-radius: var(--ad-radius-small); font-family: var(--ad-font-mono); font-size: 0.6875rem; line-height: 1.8; margin: 0; max-height: 40vh; overflow: auto; padding: var(--ad-space-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.phone-app .markdown-code-actions .ad-button { min-height: 44px; }
 .phone-quote { border-left: var(--ad-border-thick) solid var(--ad-border-default); color: var(--ad-text-secondary); display: grid; font-size: var(--ad-size-body); gap: var(--ad-space-1); margin: 0; padding-left: var(--ad-space-3); white-space: pre-wrap; }
 .phone-quote span { color: var(--ad-text-muted); font-size: var(--ad-size-compact); }
 .phone-peer-stop { display: grid; font-size: 0.75rem; gap: var(--ad-space-1); margin: 0; overflow-wrap: anywhere; }

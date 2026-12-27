@@ -1767,7 +1767,7 @@ a.agent-mini-card:focus-visible {
   margin-inline: auto;
 }
 
-.assistant-message:has(pre) {
+.assistant-message:has(pre, .mermaid-diagram) {
   max-width: none;
   width: 100%;
 }
@@ -1799,6 +1799,74 @@ a.agent-mini-card:focus-visible {
 
 .assistant-message pre > code,
 .file-viewer-rendered pre > code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* FS-03.R145: controls stay inside the frame and outside its scrollable code. */
+.markdown-code-block {
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  background: var(--ad-technical-background);
+  color: var(--ad-technical-text);
+  border: var(--ad-border-thin) solid var(--ad-border-default);
+  border-radius: var(--ad-radius-small);
+}
+
+.markdown-code-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--ad-space-1);
+  padding: var(--ad-space-1);
+  white-space: normal;
+  border-bottom: var(--ad-border-thin) solid var(--ad-border-default);
+}
+
+.markdown-code-error {
+  font-size: var(--ad-size-compact);
+  padding-inline: var(--ad-space-2);
+}
+
+.markdown-code-actions .ad-button {
+  color: var(--ad-technical-text);
+}
+
+.markdown-code-actions [aria-pressed="true"] {
+  background: var(--ad-technical-surface);
+  border-color: var(--ad-technical-muted);
+}
+
+.markdown-code-actions [data-slot="label"] {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ad-space-1);
+}
+
+.markdown-code-block > .markdown-code-content {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  margin: 0;
+  padding: var(--ad-space-3);
+  border: 0;
+  border-radius: 0;
+  overflow-x: auto;
+  white-space: pre;
+  overflow-wrap: normal;
+  background: var(--ad-technical-background);
+  color: var(--ad-technical-text);
+  font-family: var(--ad-font-mono);
+}
+
+.markdown-code-block > .markdown-code-content > code {
+  white-space: inherit;
+  overflow-wrap: inherit;
+}
+
+.markdown-code-block.is-wrapped > .markdown-code-content {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

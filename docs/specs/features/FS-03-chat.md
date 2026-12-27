@@ -25,7 +25,7 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   Files and Commands tabs (FS-05).
 - **R2.** The Transcript renders normalized events in sequence: user prompts; assistant text as sanitized
   GitHub-flavored Markdown with syntax highlighting for language-tagged code and wrapping
-  for untagged blocks as in R92; tool calls as R108's one-line
+  for all code blocks as in R145; tool calls as R108's one-line
   summaries with their results folded in, where input or a title the adapter supplies after the
   call first appears updates that call's line (TS-04.R98);
   unified file diffs; permission prompts; turn errors; turn boundaries; and backend-switch dividers.
@@ -777,7 +777,8 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   text at the ordinary chat reading size. Prose, links and inline code wrap within the available
   document width. Untagged code blocks use the block's text and background colors and wrap
   by default, including long paths, preserving whitespace and the original text when copied.
-  Wide tables, language-tagged code and diagrams stay within their own bounded surfaces;
+  R145 extends wrapping to language-tagged fences and adds block controls.
+  Wide tables, code and diagrams stay within their own bounded surfaces;
   horizontal scrolling is local to content that needs it, never the whole document or page.
   Focused prose uses a comfortable reading measure while technical blocks may use the reader's
   available width. The file path remains discoverable in full and actions remain reachable at
@@ -1332,6 +1333,18 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   highlighting, preserving selection, annotations and cited lines. Keep HTML preview for
   complete pages and existing image, table and JSON formatting safeguards. Only complete
   text through 2 MiB qualifies for editing. Explain larger read-only snapshots.
+
+- **R145 — Wrapped code blocks with local controls.** Markdown code blocks, with or without
+  a language tag, wrap by default, including long unbroken tokens. Each block contains an
+  always-visible keyboard-accessible Wrap lines toggle and Copy button above its content.
+  Turning wrapping off preserves lines with horizontal scrolling inside that block; it does
+  not widen the page or change another block. The choice lasts while the block is mounted,
+  including streamed updates. Copy writes the original code text, preserving whitespace and
+  Unicode, without fence markers, toolbar labels or visual wrap breaks. Success shows Copied;
+  failure shows Copy failed inside the block and uses the existing copy error channel.
+  Shared rendered Markdown on desktop and phone, including file previews and Mermaid
+  source/fallback code, uses these controls. Rendered diagrams, inline code and raw source-file
+  views retain their existing behavior. This supersedes R92's language-tagged scrolling default.
 
 ## 3. States & transitions
 
@@ -2464,6 +2477,13 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
 
 - **A113** (R144) — Server and UI tests cover exact and excess reads, escaped saves,
   large source citations, draft overflow and complete HTML preview.
+
+- **A114** (R145) — Render tagged and untagged blocks with indentation, blank lines, Unicode
+  and long tokens. Verify independent toggles, retained choice after a streamed update, exact
+  clipboard contents, success and refused-copy feedback. Inspect desktop and phone layouts in
+  Chromium: wrapped content fits, unwrapped content scrolls locally, and both buttons remain
+  inside the block and reachable. Include the shared file preview and Mermaid source fallback.
+  *Verify:* shared renderer tests and a rendered browser pass.
 
 ## 6. Deviations & open decisions
 

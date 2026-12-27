@@ -1,7 +1,7 @@
 @layer ad-integrations {
-.assistant-message pre,
+.assistant-message pre:not(.markdown-code-content),
 .assistant-message div[class*="language-"],
-.file-viewer-rendered pre,
+.file-viewer-rendered pre:not(.markdown-code-content),
 .file-viewer-rendered div[class*="language-"] {
   background: var(--ad-technical-background);
   border: var(--ad-border-thin) solid var(--ad-technical-muted);

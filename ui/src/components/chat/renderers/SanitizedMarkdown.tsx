@@ -1,10 +1,10 @@
-import { useMemo, useRef, useState, type ComponentProps, type MouseEvent as ReactMouseEvent } from "react";
+import { Children, useMemo, useRef, useState, type ComponentProps, type MouseEvent as ReactMouseEvent } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import type { Components } from "react-markdown";
 import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
 import type { Element } from "hast";
-import { CodeBlock } from "./CodeBlock";
+import { FencedCodeBlock } from "./FencedCodeBlock";
 import { MermaidDiagram } from "./MermaidDiagram";
 import { classifyFileLink, classifyMarkdownLink, resolveFromFile, type FileLink } from "./filePath";
 import { PointerContextMenu, type PointerMenuState } from "../../ui/PointerContextMenu";
@@ -136,12 +136,22 @@ export function SanitizedMarkdown({ text, onOpenFile, agentId, sourcePath, onOpe
     offerWebLink(mouse, (path) => setMenu({ x, y, actions: webLinkActions(path, pushError, browserRef.current, revealRef.current) }));
   };
   const components = useMemo<Components>(() => ({
-    code({ className, children, node }) {
-      const match = /language-(\w+)/.exec(className ?? "");
-      if (!match) return <code className={className}>{children}</code>;
-      const value = String(children).replace(/\n$/, "");
-      if (match[1] === "mermaid" && fenceIsClosed(textRef.current, node)) return <MermaidDiagram source={value} />;
-      return highlightCode ? <CodeBlock language={match[1]}>{value}</CodeBlock> : <code>{children}</code>;
+    pre({ node, children, className }) {
+      const code = node?.children.find((child) => child.type === "element" && child.tagName === "code");
+      if (!code || code.type !== "element") return <pre className={className}>{children}</pre>;
+      const classes = String(code.properties.className ?? "");
+      const language = /language-([^\s,]+)/.exec(classes)?.[1];
+      // ReactMarkdown appends one display newline to a code node. Remove that
+      // newline only; indentation and authored blank lines stay intact.
+      const value = code.children.map((child) => child.type === "text" ? child.value : "").join("").replace(/\n$/, "");
+      return (
+        <div className={className} data-search-passage={node?.properties["data-search-passage"] ? "true" : undefined}>
+          {language === "mermaid" && fenceIsClosed(textRef.current, code)
+            ? <MermaidDiagram source={value} />
+            : <FencedCodeBlock text={value} language={language} highlight={highlightCode && Boolean(language)} />}
+          {Children.toArray(children).slice(1)}
+        </div>
+      );
     },
     // A wide table scrolls inside its own box instead of widening the reading
     // surface; the GFM table markup itself is unchanged (FS-03.R79, TS-08.R108).

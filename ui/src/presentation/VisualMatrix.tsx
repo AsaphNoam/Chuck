@@ -227,7 +227,7 @@ export function VisualMatrix() {
             <p>Readable Markdown uses a deliberate measure and technical detail stays distinct.</p>
             <code>inline_code()</code>
           </article>
-          <AssistantText event={{ seq: 17, kind: "assistant_text", text: "```ts\nconst appearance = 'sky-grove';\n```" }} />
+          <AssistantText event={{ seq: 17, kind: "assistant_text", text: "```ts\nconst appearance = 'sky-grove';\nconst description = 'A long code line demonstrates default wrapping while preserving the original text for Copy across every supported appearance.';\n```\n\n```\nYou are the factory orchestrator responsible for developing Chuck through Chuck. Keep the Handoff queues moving by delegating work, review and fixes to agents using the corresponding workflow skills.\n```" }} />
           <AssistantText event={{ seq: 19, kind: "assistant_text", text: "```mermaid\ngraph TD;\n  Deck-->Agent;\n  Agent-->Task;\n```" }} />
           <AssistantText event={{ seq: 20, kind: "assistant_text", text: "```mermaid\ngraph LR;\n  Intake-->Plan-->Implement-->Verify-->Release;\n```" }} />
           <NoticeRow event={{ seq: 21, kind: "notice", origin: "chuck", continuation_attempt: "fixture-attempt", severity: "info", title: "Chuck automatically continued this conversation after a quota interruption" }} />

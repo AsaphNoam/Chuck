@@ -1,6 +1,7 @@
 import React from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { useUiStore } from "../../../store/uiStore";
 
 // Counts Markdown parses: remark-gfm is attached once per parse.
 const parses = vi.hoisted(() => ({ count: 0 }));
@@ -18,7 +19,50 @@ import { SanitizedMarkdown } from "./SanitizedMarkdown";
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
+  useUiStore.setState({ toasts: [] });
   parses.count = 0;
+});
+
+// FS-03.A114: exercise the shared Markdown entry point, rather than a second
+// parser or copying displayed DOM text (which would include toolbar labels).
+describe("Markdown code block controls", () => {
+  it("keeps independent wrap choices across streaming and copies code without formatting controls", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const code = "  const original = '原文';\n\n\t" + "long-token".repeat(30) + "\n";
+    const text = "Inline `example`.\n\n```javascript\n" + code + "\n```\n\n```\nuntagged\n```";
+    const { rerender } = render(<SanitizedMarkdown text={text} />);
+    const toggles = screen.getAllByRole("button", { name: "Wrap lines" });
+    expect(toggles).toHaveLength(2);
+    expect(toggles[0]).toHaveAttribute("aria-pressed", "true");
+    expect(toggles[1]).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(toggles[0]);
+    expect(toggles[0]).toHaveAttribute("aria-pressed", "false");
+    expect(toggles[1]).toHaveAttribute("aria-pressed", "true");
+    rerender(<SanitizedMarkdown text={text + "\n\nLater streamed paragraph"} />);
+    expect(screen.getAllByRole("button", { name: "Wrap lines" })[0]).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getAllByRole("button", { name: "Copy code" })[0]);
+    await screen.findByText("Copied");
+    expect(writeText).toHaveBeenLastCalledWith(code);
+    fireEvent.click(screen.getAllByRole("button", { name: "Copy code" })[1]);
+    await waitFor(() => expect(writeText).toHaveBeenLastCalledWith("untagged"));
+    expect(screen.getByText("example").tagName).toBe("CODE");
+  });
+
+  it("copies updated code and reports clipboard refusal instead of success", async () => {
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValue(new Error("Permission denied"));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const { rerender } = render(<SanitizedMarkdown text={"```unknown-language\nfirst\n```"} highlightCode={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+    await screen.findByText("Copied");
+    rerender(<SanitizedMarkdown text={"```unknown-language\nfirst plus streamed text\n```"} highlightCode={false} />);
+    expect(screen.queryByText("Copied")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Copy code" }));
+    await waitFor(() => expect(useUiStore.getState().toasts.at(-1)).toMatchObject({ title: "Copy failed", body: "Permission denied" }));
+    expect(writeText).toHaveBeenLastCalledWith("first plus streamed text");
+    expect(screen.queryByText("Copied")).not.toBeInTheDocument();
+  });
 });
 
 // TAB-BLANK-2 (FS-03.R12, INV §16): a streamed delta re-renders every settled

@@ -1634,7 +1634,10 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   file-reader content without importing assistant-bubble chrome. Prose in focus is centered
   and capped at 76ch; technical blocks may use the full allocated width. All shrinkable layout
   tracks and children have a zero intrinsic minimum; prose, inline code and paths wrap, while
-  tables, source lines and language-tagged fences retain local horizontal scrolling.
+  tables and source lines retain local horizontal scrolling. FS-03.R145 supersedes the
+  language-tagged fence default: extend the shared sanitized Markdown pre override with one
+  block wrapper owning local wrap state and Copy controls, reusing CodeBlock and copyText.
+  Keep the component map stable across streaming and leave raw source-file rendering unchanged.
   In the reader and assistant messages, exclude code inside pre from inline styling.
   Soft-wrap untagged blocks even within long tokens without altering source whitespace.
   Bound diagram dimensions

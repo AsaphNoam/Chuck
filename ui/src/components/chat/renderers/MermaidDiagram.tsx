@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { CodeBlock } from "./CodeBlock";
+import { FencedCodeBlock } from "./FencedCodeBlock";
 import { renderDiagram } from "./mermaid";
 import { observePresentationColors, resolvePresentationColors } from "../../../presentation/resolveColors";
 
@@ -48,7 +48,7 @@ export function MermaidDiagram({ source }: { source: string }) {
         // immediately before it reaches the DOM (FS-03.R38, TS-08.R40).
         <div className="mermaid-diagram-figure" dangerouslySetInnerHTML={{ __html: markup }} />
       ) : (
-        <CodeBlock language="mermaid">{source}</CodeBlock>
+        <FencedCodeBlock language="mermaid" text={source} />
       )}
       {note ? <p className="mermaid-diagram-note">{note}</p> : null}
       {markup === null ? null : (
