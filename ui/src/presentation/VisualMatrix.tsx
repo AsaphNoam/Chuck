@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Badge, Button, PageHeader, ProjectColorPicker, Surface, VisuallyHidden } from "../components/ui";
+import { Badge, Button, PageHeader, ProjectColorPicker, Surface } from "../components/ui";
 import { AgentIdentity } from "../components/chat/ChatPanel";
 import { ContextBar } from "../components/grid/ContextBar";
 import { StateBadge } from "../components/grid/StateBadge";
@@ -19,6 +19,7 @@ import { SortableContext } from "@dnd-kit/sortable";
 import { AgentCard } from "../components/grid/AgentCard";
 import { applyAppearance, effectiveAppearance, type EffectiveAppearance } from "../features/appearance/appearance";
 import { PROJECT_COLOR_PRESETS } from "../lib/projectColors";
+import { RuntimeSlider } from "../components/chat/RuntimeSlider";
 import { ProjectNav } from "../components/shell/ActiveProjectNav";
 import "./contract-fixture.css";
 
@@ -140,30 +141,18 @@ export function VisualMatrix() {
           <QuotaBanner value={{ episode_id: "fixture-episode", revision: 3, observed_at: "2026-10-10T10:00:00Z", reset_at: "2026-10-10T12:00:00Z", due_at: "2026-10-10T12:01:00Z", continuation_state: "scheduled" }} onCancel={() => undefined} />
           <QuotaBanner value={{ episode_id: "fixture-check", revision: 2, observed_at: "2026-10-10T10:00:00Z", reset_at: null, due_at: "2026-10-10T11:00:00Z", continuation_state: "scheduled", next_action: "check", checks_remaining: 5 }} onCancel={() => undefined} />
           <div className="chat-runtime-picker">
-            <fieldset className="chat-runtime-staged">
-              <legend>Runtime</legend>
-              <div className="form-field"><label htmlFor="matrix-backend">Backend</label><select id="matrix-backend" defaultValue="codex"><option value="codex">Codex (codex)</option></select></div>
-              <div className="form-field"><label htmlFor="matrix-model">Model</label><select id="matrix-model" defaultValue="gpt-5"><option value="gpt-5">GPT-5 (gpt-5)</option></select></div>
-            </fieldset>
-            <fieldset className="chat-session-settings">
-              <legend><VisuallyHidden>Session settings</VisuallyHidden></legend>
-              <div className="form-field"><label htmlFor="matrix-effort">Effort</label><select id="matrix-effort" defaultValue="high"><option value="low">low</option><option value="high">high</option></select></div>
-              <label className="chat-fast-toggle"><input type="checkbox" defaultChecked /> Fast mode — higher provider usage</label>
-            </fieldset>
-            <fieldset className="chat-permission-modes">
-              <legend>Permissions</legend>
-              <div className="chat-permission-mode-options">
-                {["Manual", "Accept Edits", "Plan Mode", "Don't Ask"].map((name, index) => (
-                  <label key={name} className="chat-permission-mode"><input type="radio" name="matrix-permission-mode" defaultChecked={index === 1} />{name}</label>
-                ))}
-              </div>
-            </fieldset>
+            <div className="chat-runtime-row">
+            {([["Backend", "Codex", ["Codex"]], ["Model", "GPT-5", ["GPT-5"]], ["Effort", "High", ["Low", "High"]], ["Permissions", "Accept Edits", ["Manual", "Accept Edits", "Plan Mode", "Don't Ask"]]] as const).map(([label, value, names]) => (
+              <RuntimeSlider key={label} label={label} value={value} options={names.map((name) => ({ id: name, name }))} open={label === "Permissions"} onOpenChange={() => undefined} onSelect={() => undefined} />
+            ))}
+            <label className="chat-fast-toggle"><input type="checkbox" defaultChecked /> Fast</label>
             <div className="chat-runtime-pending">
               <span>Unapplied changes</span>
               <button className="chat-runtime-switch ad-button-primary" type="button">Switch</button>
               <button className="ad-button-secondary" type="button">Discard</button>
             </div>
             <p className="form-error" role="alert">Runtime switch failed; current settings were restored.</p>
+            </div>
           </div>
         </div>
       </section>

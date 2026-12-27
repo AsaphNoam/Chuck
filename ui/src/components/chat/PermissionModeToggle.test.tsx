@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { setupServer } from "msw/node";
@@ -23,9 +23,15 @@ const advertised = (current: string) => ({
   ],
 });
 
+function Toggle({ agentState }: { agentState: string }) {
+  const [open, setOpen] = useState(false);
+  return <PermissionModeToggle agentId="a1" agentState={agentState} open={open} onOpenChange={setOpen} />;
+}
+const unfold = async () => fireEvent.click(await screen.findByRole("button", { name: /^Permissions: / }));
+
 function renderToggle(agentState = "idle") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><PermissionModeToggle agentId="a1" agentState={agentState} /></QueryClientProvider>);
+  return render(<QueryClientProvider client={client}><Toggle agentState={agentState} /></QueryClientProvider>);
 }
 
 // FS-03.A67
@@ -44,9 +50,15 @@ describe("PermissionModeToggle", () => {
     expect(manual).toBeChecked();
     expect(screen.getAllByRole("radio")).toHaveLength(3);
     expect(screen.getByText("Plan Mode").closest("label")).toHaveAttribute("title", "No tool execution");
+    await unfold();
     fireEvent.click(screen.getByRole("radio", { name: "Plan Mode" }));
     await waitFor(() => expect(screen.getByRole("radio", { name: "Plan Mode" })).toBeChecked());
     expect(posts).toEqual([{ mode: "plan" }]);
+    const label = screen.getByRole("button", { name: "Permissions: Plan Mode" });
+    expect(label).toHaveAttribute("aria-expanded", "true");
+    fireEvent.keyDown(screen.getByRole("radio", { name: "Plan Mode" }), { key: "Escape" });
+    expect(label).toHaveAttribute("aria-expanded", "false");
+    expect(label).toHaveFocus();
   });
 
   it("restores the reported mode and shows the reason when the change is refused", async () => {
@@ -74,11 +86,12 @@ describe("PermissionModeToggle", () => {
       }),
     );
     renderToggle();
-    const picked = await screen.findByRole("radio", { name: "Accept Edits" });
+    await unfold();
+    const picked = screen.getByRole("radio", { name: "Accept Edits" });
     picked.focus();
     fireEvent.click(picked);
     await waitFor(() => expect(posts).toHaveLength(1));
-    const group = screen.getByRole("group", { name: "Permissions" });
+    const group = screen.getByRole("radiogroup", { name: "Permissions" });
     expect(group).toHaveAttribute("aria-busy", "true");
     expect(picked).toBeEnabled();
     expect(fireEvent.keyDown(picked, { key: "ArrowRight" })).toBe(false);
@@ -94,7 +107,7 @@ describe("PermissionModeToggle", () => {
     let current = "plan";
     server.use(http.get("/api/sessions/a1/modes", () => HttpResponse.json(advertised(current))));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-    const view = (state: string) => <QueryClientProvider client={client}><PermissionModeToggle agentId="a1" agentState={state} /></QueryClientProvider>;
+    const view = (state: string) => <QueryClientProvider client={client}><Toggle agentState={state} /></QueryClientProvider>;
     const { rerender } = render(view("busy"));
     expect(await screen.findByRole("radio", { name: "Plan Mode" })).toBeChecked();
     current = "default";

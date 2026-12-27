@@ -617,9 +617,6 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 | [Five-message queue](../ready-changes/five-message-chat-queue.md) | Native paired-device check |
 | [Follow-ups and sidecars](../ready-changes/follow-ups-and-contextual-sidecars.md) | Remaining provider and device checks |
 
-The [chat runtime restyle](../ready-changes/chat-runtime-band.md) is paused until the operator
-chooses a look.
-
 ## Resolved decisions
 
 - **HTML preview navigation (2026-12-21):** Keep sandboxed links. After an in-frame navigation,
@@ -695,6 +692,14 @@ chooses a look.
   Isolated Chromium verified the operator's guide with 28 images, a 52,000-line
   citation, 25 MiB HTML, 10 MiB log and one-byte excess text. Screenshots in
   shared project resources as `limits-guide.png` and `limits-source.png`.
+
+- **CHAT-SLIDERS** — Review the commit introducing this entry (FS-03.R140/A108, R45–R47/R88/A109,
+  TS-08.R55, INV §§8/13/17). The desktop chat header's Backend, Model, Effort and Permissions
+  slide open sideways in place and stay open after a choice, as the operator chose on 2026-12-27.
+  No open decisions. Passed npm test (2,041), make embed, spec and whitespace checks. A Chromium
+  pass with fixture agents covered every slider pair in both directions, four appearances, 1440
+  and 1024 px, 32 models at 1024×500, keyboard and reduced motion. No live provider was used.
+  Script and screenshots are in shared resources `chat-runtime-band/` (`sliders.mjs`, `sliders.png`).
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

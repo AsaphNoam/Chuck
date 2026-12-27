@@ -1309,19 +1309,21 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   A reader without tabs keeps its existing close or back control. The phone reader is
   unchanged. This supersedes R52's and R94's header Reload and Close, and R94's text Focus file
   and Return to chat controls, for the desktop header only.
-- **R140 (deferred 2026-12-24, not shipped) — The runtime band uses one compact control style and
-  folds permissions.** Implemented in `40056a41` and withdrawn before release at the operator's
-  request; R47 and R88 describe the shipped controls. The
-  [paused change](../../ready-changes/chat-runtime-band.md) holds the open choice. The deferred
-  design: Backend, Model and Effort are labelled dropdowns in the application's own text
-  font and one text size; their menus use the application's menu style and mark the current
-  choice. Effort names are capitalized as in New Agent (FS-01.R65). Arrow keys, type-ahead, Enter
-  and Escape work in each menu. **Permissions** rests as one control naming the current mode, for
-  example "Permissions Auto". Activating it unfolds R88's choice in place; activating it again,
-  Escape, or a successful pointer pick folds it. A keyboard pick leaves it open, because arrow keys
-  apply each mode they pass, and a refused change leaves it open with the reason. It starts
-  folded each time a chat opens. This changes no apply rule in R47 or R88 (operator request
-  2026-12-24).
+- **R140 (implemented 2026-12-27) — Runtime settings slide open from their current choice.** In the
+  desktop chat header, Backend, Model, Effort and Permissions each rest as a label and one pill
+  naming the current choice, in the application's text font and one size. Activating the label or
+  the pill slides every choice open sideways, in place. Choosing one glides the highlight to it and
+  leaves the slider open. Only its own label, Escape, or opening another slider folds it, and one is
+  open at a time. Opening another folds the first whichever side it is on. All start folded each
+  time a chat opens. A folded slider is one keyboard stop, its label; Enter or Space opens it, arrow
+  keys choose as in R88, and Escape folds it with focus on the label. Effort names are capitalized as
+  in New Agent (FS-01.R65). Where the row is tight, the other sliders keep their values and drop
+  their labels while one is open or a switch is pending. Choices and controls that still do not fit
+  wrap, and a very long list scrolls within a bounded height, so none is clipped. **Switch** and
+  **Discard** stay reachable with a slider open. The fast-mode toggle reads "Fast" and names its
+  higher provider usage (R45) in its tooltip and accessible name; where the row is tight an open
+  slider leaves only the switch. Reduced motion removes the slides. This changes no apply rule in
+  R45–R47 or R88 (operator choice 2026-12-27, replacing the design deferred 2026-12-24).
 
 - **R144 — File view and edit limits.** Supersedes the size limits of R52 and R111.
   Read HTML (.html/.htm) through 25 MiB, plain text and logs (.txt/.log) through 10 MiB,
@@ -2448,10 +2450,12 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   Closing the tab closes the file. A selection during an agent write shows Update available
   with Reload, which reads that tab once, and a failed first read offers Retry. Verify with
   `FileViewer.test.tsx`, `FileViewer.csv.test.tsx`, `ReaderWorkspace.test.tsx` and desktop browser checks.
-- **A108 (deferred with R140)** — A running chat agent shows Backend, Model, Effort and Permissions in one font
-  and text size in every appearance. Each dropdown opens a styled menu that stays inside the window
-  and works by keyboard. Permissions shows only the current mode until activated, lists every
-  advertised mode when open, and folds with focus on its control after a pointer pick or Escape.
+- **A108** (R140) — A running chat agent shows Backend, Model, Effort and Permissions folded on one
+  row. Open each from every other, in both directions, with a real mouse press: the first folds and
+  the second opens. Choose a model: the highlight glides, the slider stays open and Switch is
+  reachable. A click elsewhere leaves it open; its label or Escape folds it. At 1024×500 with 32
+  models the last is visible and selectable and the composer stays on screen. Reduced motion
+  animates nothing.
   *Verify:* `ChatPanel.test.tsx`, `PermissionModeToggle.test.tsx` and a rendered browser pass.
 - **A109** (R88) — Tab into Permissions and press an arrow key twice, waiting for each change:
   each applies one mode and focus stays in the group. After a refusal focus also stays there.

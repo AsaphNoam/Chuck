@@ -28,7 +28,7 @@ Reload the tab after upgrading (ATTACH-WAKE-1).
 ## Scope
 
 The operator approved v0.31.0 and its eventual publication. The chat runtime restyle is withdrawn
-and [paused](../../ready-changes/chat-runtime-band.md). The standalone website is excluded: its
+and paused. The standalone website is excluded: its
 tracked files are unchanged since v0.30.0, and nothing in this preparation touches or deploys it.
 
 Component pins carry forward: Node 22.22.0, Claude ACP 0.115.1+chuck.1, Codex ACP 2.13.0+chuck.1

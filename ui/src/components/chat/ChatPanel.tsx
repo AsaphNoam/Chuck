@@ -6,7 +6,7 @@ import { RevealInFinderProvider } from "../../lib/revealInFinder";
 import { cancelTurn, resumeAgent, setSessionConfig, stopAgent, switchRuntime } from "../../api/client";
 import { useBackends, useProjects, useRoles } from "../../api/config";
 import { antigravityTerminalReason } from "../../schemas/backends";
-import { projectTitle as projectTitleFor } from "../../lib/labels";
+import { displayLabels, effortLabel, projectTitle as projectTitleFor } from "../../lib/labels";
 import { personaIdentityLabel } from "../../lib/personas";
 import { sseClient } from "../../api/sse";
 import { useAgentStore } from "../../store/agentStore";
@@ -17,7 +17,7 @@ import { useUiStore } from "../../store/uiStore";
 import { ContextBar } from "../grid/ContextBar";
 import { SubscriptionQuotaDisclosure } from "./SubscriptionQuotaDisclosure";
 import { StateBadge, restartHint, stoppedOnError } from "../grid/StateBadge";
-import { Badge, ConfirmDialog, VisuallyHidden } from "../ui";
+import { Badge, ConfirmDialog } from "../ui";
 import { BackIcon, FileIcon } from "../ui/icons";
 import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextMenu";
 import { Composer } from "./Composer";
@@ -27,6 +27,7 @@ import { useQuestionActions } from "./useQuestionActions";
 import { AgentStage, type PanelSlots } from "./AgentStage";
 import { FilesTab } from "./FilesTab";
 import { PermissionModeToggle } from "./PermissionModeToggle";
+import { RuntimeSlider } from "./RuntimeSlider";
 import { TerminalTab } from "./TerminalTab";
 import { resetRuntimeForBackend, type RuntimeSelection } from "../../lib/runtimeSelection";
 import { ownerKey } from "../../features/fileTabs/model";
@@ -35,7 +36,6 @@ import { copyText } from "../../lib/copyText";
 import { RoomCue, ThinkTankTab } from "../../features/thinktank/RoomTurnNotice";
 import { useAgentThinkTanks } from "../../api/thinkTanks";
 import type { FileLink } from "./renderers/filePath";
-import { displayLabels } from "../../lib/labels";
 import { decodeQuotaState } from "../../lib/quota";
 import { QuotaBanner } from "../agent/QuotaBanner";
 import { OverflowMenu } from "../shell/OverflowMenu";
@@ -51,6 +51,12 @@ type PinnedView = "files" | "follow-ups";
 
 // What Switch sends. Effort is a live setting with its own state (TS-08.R55).
 type StagedRuntime = Pick<RuntimeSelection, "backend" | "model">;
+
+/** Catalog entries by name, keeping a current value the catalog no longer lists. */
+function runtimeChoices(entries: Record<string, { name: string }> | undefined, current: string) {
+  const listed = displayLabels(Object.entries(entries ?? {}).map(([id, entry]) => [id, entry.name])).map(([id, name]) => ({ id, name }));
+  return entries?.[current] || !current ? listed : [{ id: current, name: current }, ...listed];
+}
 
 function runtimeSelection({ backend, model }: StagedRuntime): StagedRuntime {
   return { backend, model };
@@ -171,6 +177,10 @@ function AgentPanel({ id }: { id: string }) {
   useEffect(() => { if (followUpSource.requested) { setTab("transcript"); setPinnedView(null); } }, [followUpSource.requested, followUpSource.reveal]);
   const [reveal, setReveal] = useState<{ seq: number } | null>(null);
   const [runtime, setRuntime] = useState<StagedRuntime>(() => agent ? runtimeSelection(agent) : { backend: "", model: "" });
+  // One header slider is open at a time, and each chat starts with all folded (FS-03.R140).
+  const [openSlider, setOpenSlider] = useState<string | null>(null);
+  useEffect(() => setOpenSlider(null), [id]);
+  const slider = (name: string) => ({ open: openSlider === name, onOpenChange: (open: boolean) => setOpenSlider(open ? name : null) });
   const [switchError, setSwitchError] = useState<string | null>(null);
   const [switching, setSwitching] = useState(false);
   const [applyingSetting, setApplyingSetting] = useState<"effort" | "fast" | null>(null);
@@ -356,7 +366,8 @@ function AgentPanel({ id }: { id: string }) {
   };
 
   const projectTitle = projectTitleFor(projects, agent.project);
-  const sessionSettings = (selectedModel?.efforts ?? []).length > 0 || !!currentModel?.fast;
+  const efforts = selectedModel?.efforts ?? [];
+  const sessionSettings = efforts.length > 0 || !!currentModel?.fast;
   const failed = stoppedOnError(agent);
   // Resume reuses the card menu's endpoint and failure toast (FS-02.R27/R28);
   // the page also keeps the refusal beside Resume until the next attempt.
@@ -464,64 +475,57 @@ function AgentPanel({ id }: { id: string }) {
         // Two honest groups (FS-03.R47): backend/model stage a change behind
         // Switch, effort and speed apply on selection (FS-12.R61).
         <div className="chat-runtime-picker">
-          <fieldset className="chat-runtime-staged">
-            <legend>Runtime</legend>
-            <div className="form-field">
-              <label htmlFor="chat-runtime-backend">Backend</label>
-              <select id="chat-runtime-backend" value={runtime.backend} disabled={!backends || switching} onChange={(event) => setRuntime(runtimeSelection(resetRuntimeForBackend(backends, event.target.value)))}>
-                {!backends?.backends[runtime.backend] && runtime.backend && <option value={runtime.backend}>{runtime.backend}</option>}
-                {displayLabels(Object.entries(backends?.backends ?? {}).map(([id, backend]) => [id, backend.name])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select>
+          <div className="chat-runtime-row">
+            <div className="chat-runtime-group" role="group" aria-label="Runtime">
+              <RuntimeSlider label="Backend" value={runtime.backend} options={runtimeChoices(backends?.backends, runtime.backend)} locked={!backends || switching} {...slider("backend")} onSelect={(backend) => setRuntime(runtimeSelection(resetRuntimeForBackend(backends, backend)))} />
+              <RuntimeSlider label="Model" value={runtime.model} options={runtimeChoices(selectedBackend?.models, runtime.model)} locked={!selectedBackend || switching} {...slider("model")} onSelect={(model) => setRuntime({ backend: runtime.backend, model })} />
             </div>
-            <div className="form-field">
-              <label htmlFor="chat-runtime-model">Model</label>
-              <select id="chat-runtime-model" value={runtime.model} disabled={!selectedBackend || switching} onChange={(event) => setRuntime({ backend: runtime.backend, model: event.target.value })}>
-                {!selectedModel && runtime.model && <option value={runtime.model}>{runtime.model}</option>}
-                {displayLabels(Object.entries(selectedBackend?.models ?? {}).map(([id, model]) => [id, model.name])).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-              </select>
-            </div>
-          </fieldset>
-          {sessionSettings && (
-            <fieldset className="chat-session-settings">
-              <legend><VisuallyHidden>Session settings</VisuallyHidden></legend>
-              {(selectedModel?.efforts ?? []).length > 0 && (
-                <div className="form-field">
-                  <label htmlFor="chat-runtime-effort">Effort</label>
-                  <select id="chat-runtime-effort" value={shownEffort} disabled={switching || !!applyingSetting || stagedRuntime} title={stagedRuntime ? "Switch first, then change effort" : undefined} onChange={(event) => void applySetting({ effort: event.target.value }, "effort")}>
-                    {!selectedModel!.efforts!.includes(shownEffort) && <option value={shownEffort}>{shownEffort || "Not set"}</option>}
-                    {selectedModel!.efforts!.map((effort) => <option key={effort} value={effort}>{effort}</option>)}
-                  </select>
-                </div>
-              )}
-              {currentModel?.fast && (
-                // The catalog says this model can go fast, but only the live
-                // session knows whether it really offers the speed tier — a
-                // launch that asked for it and did not get it is a case the
-                // feature deliberately allows (FS-09.R55). Showing an ordinary
-                // enabled off toggle there would let the person flip a control
-                // that silently springs back, so the unavailable case names its
-                // reason and disables the control instead (FS-03.R46, INV §8).
-                <label className="chat-fast-toggle">
-                  {agent.fast_available ? (
-                    <><input type="checkbox" checked={liveFast} disabled={switching || !!applyingSetting || stagedRuntime} onChange={(event) => void applySetting({ fast: event.target.checked }, "fast")} /> {applyingSetting === "fast" ? "Applying…" : "Fast mode — higher provider usage"}</>
+            {sessionSettings && (
+              <div className="chat-runtime-group" role="group" aria-label="Session settings">
+                {efforts.length > 0 && (
+                  <RuntimeSlider
+                    label="Effort"
+                    value={shownEffort}
+                    options={[...(efforts.includes(shownEffort) ? [] : [shownEffort]), ...efforts].map((effort) => ({ id: effort, name: effortLabel(effort) || "Not set" }))}
+                    busy={applyingSetting === "effort"}
+                    locked={switching || !!applyingSetting || stagedRuntime}
+                    hint={stagedRuntime ? "Switch first, then change effort" : undefined}
+                    {...slider("effort")}
+                    onSelect={(effort) => void applySetting({ effort }, "effort")}
+                  />
+                )}
+                {currentModel?.fast && (
+                  // The catalog says this model can go fast, but only the live
+                  // session knows whether it really offers the speed tier — a
+                  // launch that asked for it and did not get it is a case the
+                  // feature deliberately allows (FS-09.R55). Showing an ordinary
+                  // enabled off toggle there would let the person flip a control
+                  // that silently springs back, so the unavailable case names its
+                  // reason and disables the control instead (FS-03.R46, INV §8).
+                  agent.fast_available ? (
+                    <label className="chat-fast-toggle" title="Fast mode — higher provider usage">
+                      <input type="checkbox" aria-label="Fast mode — higher provider usage" checked={liveFast} disabled={switching || !!applyingSetting || stagedRuntime} onChange={(event) => void applySetting({ fast: event.target.checked }, "fast")} /> <span className="chat-fast-name">{applyingSetting === "fast" ? "Applying…" : "Fast"}</span>
+                    </label>
                   ) : (
-                    <><input type="checkbox" checked={false} disabled /> Fast mode — this model does not offer it</>
-                  )}
-                </label>
-              )}
-            </fieldset>
-          )}
-          <PermissionModeToggle agentId={agent.agent_id} agentState={agent.state} />
-          {runtimeChanged ? (
-            <div className="chat-runtime-pending">
-              <span>Unapplied changes</span>
-              <button className="chat-runtime-switch ad-button-primary" type="button" disabled={!runtimeListed || switching} onClick={() => void submitRuntimeSwitch()}>{switching ? "Switching…" : "Switch"}</button>
-              <button className="ad-button-secondary" type="button" disabled={switching} onClick={() => setRuntime(currentRuntime)}>Discard</button>
-            </div>
-          ) : sessionSettings && (
-            <span className="chat-runtime-hint">Effort and speed apply to the next turn</span>
-          )}
-          {switchError && <p className="form-error" role="alert">{switchError}</p>}
+                    <label className="chat-fast-toggle">
+                      <input type="checkbox" checked={false} disabled /> Fast mode — this model does not offer it
+                    </label>
+                  )
+                )}
+              </div>
+            )}
+            <PermissionModeToggle agentId={agent.agent_id} agentState={agent.state} {...slider("permissions")} />
+            {runtimeChanged ? (
+              <div className="chat-runtime-pending">
+                <span>Unapplied changes</span>
+                <button className="chat-runtime-switch ad-button-primary" type="button" disabled={!runtimeListed || switching} onClick={() => void submitRuntimeSwitch()}>{switching ? "Switching…" : "Switch"}</button>
+                <button className="ad-button-secondary" type="button" disabled={switching} onClick={() => setRuntime(currentRuntime)}>Discard</button>
+              </div>
+            ) : sessionSettings && !openSlider && (
+              <span className="chat-runtime-hint">Effort and speed apply to the next turn</span>
+            )}
+            {switchError && <p className="form-error" role="alert">{switchError}</p>}
+          </div>
         </div>
       )}
       <RoomCue agentId={id} />

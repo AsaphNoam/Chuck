@@ -43,7 +43,7 @@ queue. Owed checks remain in [ACCEPTANCE-GATES.md](../../features/ACCEPTANCE-GAT
 
 - **Chat runtime band (2026-12-24)** — Withdrawn from v0.31.0 at the operator's request. The
   header has its earlier controls again, and the restyle is a
-  [paused change](../../ready-changes/chat-runtime-band.md). The
+  paused change (later built as FS-03.R140). The
   [review findings](../../features/HANDOFF.md#chat-runtime-review) are closed, so this unit no longer holds v0.31.0.
 
 - **Factory passes (2026-12-23–24)** — All units and findings are closed. Physical Finder drag and

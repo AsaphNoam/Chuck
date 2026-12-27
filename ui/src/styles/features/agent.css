@@ -919,72 +919,199 @@ a.agent-mini-card:focus-visible {
 }
 
 /* Runtime band: backend/model stage behind Switch, effort and speed apply now
-   (FS-03.R47). Borderless selects keep the band low. */
+   (FS-03.R47). The band is the container its own sliders measure. */
 .chat-runtime-picker {
-  align-items: center;
   background: color-mix(in srgb, var(--ad-surface-panel) 60%, var(--ad-surface-raised));
   border-top: var(--ad-border-thin) solid color-mix(in srgb, var(--ad-border-default) 50%, var(--ad-surface-raised));
-  display: flex;
-  flex-wrap: wrap;
+  container: chat-runtime / inline-size;
+  flex-shrink: 0;
   font-size: var(--ad-size-compact);
-  gap: var(--ad-space-3) var(--ad-space-4);
-  padding: var(--ad-space-3) var(--ad-space-8);
+  padding: var(--ad-space-2) var(--ad-space-8);
 }
 
-.chat-runtime-staged,
-.chat-session-settings {
+.chat-runtime-row {
   align-items: center;
-  border: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: var(--ad-space-4);
-  margin: 0;
-  min-width: 0;
-  padding: 0;
+  gap: var(--ad-space-2) var(--ad-space-4);
+  min-height: 2rem;
 }
 
-/* A legend cannot share a flex row, so the visible "Runtime" label floats
-   into it; the session group's legend is visually hidden. */
-.chat-runtime-staged legend {
-  color: var(--ad-text-muted);
-  float: left;
-  opacity: 0.8;
-  padding: 0;
+.chat-runtime-group {
+  display: contents;
 }
 
-.chat-session-settings legend {
-  float: left;
-  padding: 0;
-}
-
-.chat-runtime-picker .form-field {
+/* One setting folded to its current choice; the others grow out sideways from
+   it (FS-03.R140). Folded choices keep zero width so both directions animate. */
+.runtime-slider {
   align-items: center;
-  display: flex;
+  cursor: pointer;
+  display: inline-flex;
+  font-family: var(--ad-font-text);
+  font-size: var(--ad-size-body);
   gap: var(--ad-space-2);
+  max-width: 100%;
   min-width: 0;
 }
 
-.chat-runtime-picker .form-field label {
-  color: var(--ad-text-muted);
-  font-size: var(--ad-size-body);
-  font-weight: 400;
-}
-
-.chat-runtime-picker select {
-  background-color: transparent;
+.runtime-slider-label {
+  background: none;
   border: 0;
-  border-bottom: var(--ad-border-thin) solid transparent;
-  border-radius: 0;
-  color: var(--ad-text-primary);
+  color: var(--ad-text-muted);
   cursor: pointer;
-  font-size: var(--ad-size-input);
-  max-width: 11rem;
-  min-height: 1.75rem;
-  padding: var(--ad-space-1) var(--ad-space-4) var(--ad-space-1) 0;
+  flex: none;
+  font: inherit;
+  max-width: 8rem;
+  overflow: hidden;
+  padding: 0;
+  transition: max-width 240ms cubic-bezier(0.22, 0.8, 0.3, 1), opacity 160ms ease;
+  white-space: nowrap;
 }
 
-.chat-runtime-picker select:hover:not(:disabled) {
-  border-bottom-color: var(--ad-border-default);
+.runtime-slider-label:hover,
+.runtime-slider-label[aria-expanded="true"] {
+  color: var(--ad-text-primary);
+}
+
+.runtime-slider-label:focus-visible {
+  outline: none;
+}
+
+.runtime-slider-track {
+  background: color-mix(in srgb, var(--ad-text-muted) 13%, var(--ad-surface-raised));
+  border-radius: var(--ad-radius-large);
+  display: flex;
+  flex-wrap: wrap;
+  isolation: isolate;
+  max-height: min(6.5rem, 20vh);
+  min-width: 0;
+  overflow: hidden auto;
+  padding: var(--ad-border-thick);
+  position: relative;
+}
+
+.runtime-slider:hover .runtime-slider-track[inert] {
+  background: color-mix(in srgb, var(--ad-text-muted) 20%, var(--ad-surface-raised));
+}
+
+.runtime-slider-label:focus-visible + .runtime-slider-track,
+.runtime-slider-choice:has(input:focus-visible) {
+  outline: var(--ad-border-thick) solid var(--ad-action-secondary);
+}
+
+.runtime-slider-choice {
+  border-radius: var(--ad-radius-large);
+  color: var(--ad-text-muted);
+  cursor: pointer;
+  display: grid;
+  grid-template-columns: 1fr;
+  max-width: 100%;
+  position: relative;
+  transition: grid-template-columns 240ms cubic-bezier(0.22, 0.8, 0.3, 1), opacity 160ms ease, color 200ms ease;
+}
+
+.runtime-slider-choice:hover,
+.runtime-slider-choice:has(input:checked) {
+  color: var(--ad-text-primary);
+}
+
+.runtime-slider-track[inert] .runtime-slider-choice:not(:has(input:checked)) {
+  grid-template-columns: 0fr;
+  opacity: 0;
+  transition: grid-template-columns 240ms cubic-bezier(0.22, 0.8, 0.3, 1), opacity 120ms ease, visibility 0s 240ms;
+  visibility: hidden;
+}
+
+.runtime-slider-choice input {
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  position: absolute;
+  width: 1px;
+}
+
+/* The inline spacers are clipped with the name, so a folded choice is truly empty. */
+.runtime-slider-name {
+  line-height: 1.4;
+  min-width: 0;
+  overflow: hidden;
+  padding-block: var(--ad-border-thick);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.runtime-slider-name::before,
+.runtime-slider-name::after {
+  content: "";
+  display: inline-block;
+  width: var(--ad-space-3);
+}
+
+.runtime-slider-pill {
+  background: var(--ad-surface-raised);
+  border-radius: var(--ad-radius-large);
+  box-shadow: var(--ad-shadow-keyline);
+  inset: 0;
+  position: absolute;
+  z-index: -1;
+}
+
+.runtime-slider-track[aria-busy="true"] .runtime-slider-choice {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.runtime-slider-track[aria-disabled="true"]:not([inert]) .runtime-slider-choice {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+/* Where the row is tight, an open slider or a pending switch takes the room of
+   the other labels; their values stay in place. Both at once need it sooner. */
+@container chat-runtime (max-width: 80rem) {
+  .chat-runtime-row:has([aria-expanded="true"]):has(.chat-runtime-pending) .runtime-slider-label[aria-expanded="false"] {
+    margin-right: calc(-1 * var(--ad-space-2));
+    max-width: 0;
+    opacity: 0;
+  }
+
+  .chat-runtime-row:has([aria-expanded="true"]):has(.chat-runtime-pending) {
+    column-gap: var(--ad-space-2);
+  }
+
+  .chat-runtime-row:has([aria-expanded="true"]):has(.chat-runtime-pending) .runtime-slider-name::before,
+  .chat-runtime-row:has([aria-expanded="true"]):has(.chat-runtime-pending) .runtime-slider-name::after {
+    width: var(--ad-space-2);
+  }
+}
+
+@container chat-runtime (max-width: 64rem) {
+  .chat-runtime-row:has([aria-expanded="true"], .chat-runtime-pending) .runtime-slider-label[aria-expanded="false"] {
+    margin-right: calc(-1 * var(--ad-space-2));
+    max-width: 0;
+    opacity: 0;
+  }
+
+  .chat-runtime-row:has([aria-expanded="true"], .chat-runtime-pending) {
+    column-gap: var(--ad-space-2);
+  }
+
+  .chat-runtime-row:has([aria-expanded="true"], .chat-runtime-pending) .runtime-slider-name::before,
+  .chat-runtime-row:has([aria-expanded="true"], .chat-runtime-pending) .runtime-slider-name::after {
+    width: var(--ad-space-2);
+  }
+
+  .chat-runtime-row:has([aria-expanded="true"]) .chat-fast-name {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .runtime-slider-label,
+  .runtime-slider-choice,
+  .runtime-slider-track[inert] .runtime-slider-choice:not(:has(input:checked)) {
+    transition: none;
+  }
 }
 
 /* Fast mode is a checkbox drawn as a switch: native semantics, applied on change. */
@@ -1037,80 +1164,6 @@ a.agent-mini-card:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   .chat-fast-toggle input,
   .chat-fast-toggle input::before {
-    transition: none;
-  }
-}
-
-/* Permission modes: native radios drawn as one segmented choice, applied on
-   selection (FS-03.R88). The legend floats into the row like "Runtime". */
-.chat-permission-modes {
-  align-items: center;
-  border: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ad-space-2) var(--ad-space-3);
-  margin: 0;
-  min-width: 0;
-  padding: 0;
-}
-
-.chat-permission-modes legend {
-  color: var(--ad-text-muted);
-  float: left;
-  opacity: 0.8;
-  padding: 0;
-}
-
-.chat-permission-mode-options {
-  background: color-mix(in srgb, var(--ad-text-muted) 12%, var(--ad-surface-raised));
-  border-radius: var(--ad-radius-round);
-  display: inline-flex;
-  flex-wrap: wrap;
-  gap: var(--ad-border-thick);
-  padding: var(--ad-border-thick);
-}
-
-.chat-permission-mode {
-  border-radius: var(--ad-radius-round);
-  color: var(--ad-text-muted);
-  cursor: pointer;
-  font-size: var(--ad-size-compact);
-  padding: var(--ad-space-1) var(--ad-space-3);
-  position: relative;
-  transition: background-color 150ms ease-out, color 150ms ease-out;
-  white-space: nowrap;
-}
-
-.chat-permission-mode input {
-  height: 1px;
-  margin: 0;
-  opacity: 0;
-  position: absolute;
-  width: 1px;
-}
-
-.chat-permission-mode:hover {
-  color: var(--ad-text-primary);
-}
-
-.chat-permission-mode:has(input:checked) {
-  background: var(--ad-surface-raised);
-  box-shadow: var(--ad-shadow-keyline);
-  color: var(--ad-text-primary);
-}
-
-.chat-permission-mode:has(input:focus-visible) {
-  outline: var(--ad-border-thick) solid var(--ad-action-secondary);
-  outline-offset: var(--ad-border-thin);
-}
-
-.chat-permission-modes[aria-busy="true"] .chat-permission-mode {
-  cursor: progress;
-  opacity: 0.7;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chat-permission-mode {
     transition: none;
   }
 }
@@ -3682,10 +3735,6 @@ a.agent-mini-card:focus-visible {
 
   .chat-header {
     padding-block: var(--ad-space-4) var(--ad-space-3);
-  }
-
-  .chat-runtime-picker {
-    padding-block: var(--ad-space-2);
   }
 
   .chat-composer {

@@ -302,6 +302,16 @@ it("keeps the existing percentage-only label when raw counts are unavailable", (
   expect(screen.queryByText(/tokens/)).toBeNull();
 });
 
+// The header sliders (FS-03.R140): open one by its label, then pick by catalog id.
+const settingRadios = (label: string) => within(screen.getByRole("radiogroup", { name: label })).getAllByRole("radio") as HTMLInputElement[];
+const chosenSetting = (label: string) => settingRadios(label).find((radio) => radio.checked)?.value;
+async function pickSetting(label: string, id: string) {
+  await screen.findByRole("radiogroup", { name: label });
+  const toggle = screen.getByRole("button", { name: new RegExp(`^${label}: `) });
+  if (toggle.getAttribute("aria-expanded") === "false") fireEvent.click(toggle);
+  fireEvent.click(settingRadios(label).find((radio) => radio.value === id)!);
+}
+
 // FS-12.A28: unsupported live controls leave no empty settings band, while a
 // staged target with effort controls still exposes its existing settings.
 it("omits empty session settings and shows them for a capable staged model", async () => {
@@ -312,9 +322,9 @@ it("omits empty session settings and shows them for a capable staged model", asy
 
   expect(screen.getByRole("group", { name: "Runtime" })).toBeInTheDocument();
   expect(screen.queryByRole("group", { name: "Session settings" })).not.toBeInTheDocument();
-  fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "codex" } });
+  await pickSetting("Backend", "codex");
   expect(await screen.findByRole("group", { name: "Session settings" })).toBeInTheDocument();
-  expect(screen.getByLabelText("Effort")).toBeInTheDocument();
+  expect(screen.getByRole("radiogroup", { name: "Effort" })).toBeInTheDocument();
 });
 
 // FS-13.R16/A8: the missing-source recovery is destructive, so it may only claim
@@ -573,12 +583,12 @@ describe("ChatPanel sibling agents", () => {
     mocks.useBackends.mockReturnValue({ data: backends });
     seed({ a: sibling("a", "Ada"), b: sibling("b", "Bo") });
     renderPanel("a");
-    fireEvent.change(await screen.findByLabelText("Backend"), { target: { value: "codex" } });
+    await pickSetting("Backend", "codex");
     expect(screen.getByRole("button", { name: "Switch" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("link", { name: "Bo" }));
     await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Bo"));
-    expect((screen.getByLabelText("Backend") as HTMLSelectElement).value).toBe("claude");
+    expect(chosenSetting("Backend")).toBe("claude");
     expect(screen.queryByRole("button", { name: "Switch" })).not.toBeInTheDocument();
   });
 });
@@ -704,13 +714,13 @@ describe("ChatPanel runtime picker", () => {
 
     renderPanel("a_live");
 
-    const backend = await screen.findByLabelText("Backend");
-    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("sonnet");
-    expect(screen.queryByLabelText("Effort")).not.toBeInTheDocument();
-    fireEvent.change(backend, { target: { value: "codex" } });
+    await screen.findByRole("radiogroup", { name: "Backend" });
+    expect(chosenSetting("Model")).toBe("sonnet");
+    expect(screen.queryByRole("radiogroup", { name: "Effort" })).not.toBeInTheDocument();
+    await pickSetting("Backend", "codex");
 
-    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("gpt-5");
-    expect((screen.getByLabelText("Effort") as HTMLSelectElement).value).toBe("high");
+    expect(chosenSetting("Model")).toBe("gpt-5");
+    expect(chosenSetting("Effort")).toBe("high");
     fireEvent.click(screen.getByRole("button", { name: "Switch" }));
 
     await waitFor(() => expect(mocks.switchRuntime).toHaveBeenCalledWith("a_live", { backend: "codex", model: "gpt-5" }));
@@ -727,21 +737,45 @@ describe("ChatPanel runtime picker", () => {
     useAgentStore.setState({ agents: { a_live: running }, order: ["a_live"], hydrated: true, hydrating: false });
 
     renderPanel("a_live");
-    const model = await screen.findByLabelText("Model");
-    const effort = screen.getByLabelText("Effort") as HTMLSelectElement;
-    fireEvent.change(model, { target: { value: "mini" } });
-    expect(effort.value).toBe("high");
-    expect(effort).toBeDisabled();
-    fireEvent.change(model, { target: { value: "gpt-5" } });
-    expect(effort.value).toBe("low");
-    expect(effort).toBeEnabled();
+    const effort = await screen.findByRole("radiogroup", { name: "Effort" });
+    await pickSetting("Model", "mini");
+    expect(chosenSetting("Effort")).toBe("high");
+    expect(effort).toHaveAttribute("aria-disabled", "true");
+    await pickSetting("Effort", "low");
+    expect(mocks.setSessionConfig).not.toHaveBeenCalled();
+    await pickSetting("Model", "gpt-5");
+    expect(chosenSetting("Effort")).toBe("low");
+    expect(effort).not.toHaveAttribute("aria-disabled");
     expect(screen.queryByRole("button", { name: "Switch" })).toBeNull();
 
-    fireEvent.change(model, { target: { value: "mini" } });
+    await pickSetting("Model", "mini");
     act(() => useAgentStore.setState({ agents: { a_live: { ...running, effort: "high" } } }));
     fireEvent.click(screen.getByRole("button", { name: "Switch" }));
     await waitFor(() => expect(mocks.switchRuntime).toHaveBeenCalledWith("a_live", { backend: "codex", model: "mini" }));
     expect(mocks.setSessionConfig).not.toHaveBeenCalled();
+  });
+
+  // FS-03.A108: only a slider's own label or another slider folds it.
+  it("keeps a header slider open after a choice until its label or another slider is used", async () => {
+    mocks.useBackends.mockReturnValue({ data: backends });
+    useAgentStore.setState({ agents: { a_live: liveAgent("a_live") }, order: ["a_live"], hydrated: true, hydrating: false });
+
+    renderPanel("a_live");
+    const expanded = () => screen.getAllByRole("button", { expanded: true }).map((button) => button.textContent).filter((text) => ["Backend", "Model", "Effort"].includes(text!));
+    const label = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name}: `) });
+    await pickSetting("Backend", "codex");
+    expect(expanded()).toEqual(["Backend"]);
+    expect(screen.getByRole("button", { name: "Switch" })).toBeInTheDocument();
+    fireEvent.click(document.body);
+    expect(expanded()).toEqual(["Backend"]);
+    // The value beside the label opens it too, whichever side the open one is on.
+    fireEvent.click(screen.getByRole("radiogroup", { name: "Effort" }));
+    expect(expanded()).toEqual(["Effort"]);
+    fireEvent.click(screen.getByRole("radiogroup", { name: "Model" }));
+    expect(expanded()).toEqual(["Model"]);
+    fireEvent.click(label("Model"));
+    expect(label("Model")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("radiogroup", { name: "Model" })).toHaveAttribute("inert");
   });
 
   it("restores the current runtime and explains a rejected switch", async () => {
@@ -751,11 +785,11 @@ describe("ChatPanel runtime picker", () => {
 
     renderPanel("a_live");
 
-    fireEvent.change(await screen.findByLabelText("Backend"), { target: { value: "codex" } });
+    await pickSetting("Backend", "codex");
     fireEvent.click(screen.getByRole("button", { name: "Switch" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("no runtime change requested");
-    expect((screen.getByLabelText("Backend") as HTMLSelectElement).value).toBe("claude");
+    expect(chosenSetting("Backend")).toBe("claude");
     expect(screen.queryByRole("button", { name: "Switch" })).not.toBeInTheDocument();
   });
 
@@ -770,11 +804,11 @@ describe("ChatPanel runtime picker", () => {
 
     renderPanel("a_live");
 
-    fireEvent.change(await screen.findByLabelText("Model"), { target: { value: "opus" } });
+    await pickSetting("Model", "opus");
     fireEvent.click(screen.getByRole("button", { name: "Switch" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Opus is reserved for release work");
-    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("sonnet");
+    expect(chosenSetting("Model")).toBe("sonnet");
     expect(useAgentStore.getState().agents.a_live.model).toBe("sonnet");
     expect(mocks.switchRuntime).toHaveBeenCalledTimes(1);
   });
@@ -787,23 +821,23 @@ describe("ChatPanel runtime picker", () => {
 
     expect(document.querySelector(".agent-heading-details")).toHaveTextContent("claude · sonnet");
     expect(screen.getByText("Stopped")).toBeInTheDocument();
-    expect(screen.queryByLabelText("Backend")).not.toBeInTheDocument();
+    expect(screen.queryByRole("radiogroup", { name: "Backend" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Switch" })).not.toBeInTheDocument();
   });
 
   // FS-12.R61 — Discard returns a staged backend/model to the current runtime
   // locally, without a switch request.
-  it("discards a staged runtime change without a request", () => {
+  it("discards a staged runtime change without a request", async () => {
     mocks.useBackends.mockReturnValue({ data: backends });
     useAgentStore.setState({ agents: { a_live: liveAgent("a_live") }, order: ["a_live"], hydrated: true, hydrating: false });
 
     renderPanel("a_live");
-    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "codex" } });
+    await pickSetting("Backend", "codex");
     expect(screen.getByText("Unapplied changes")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Discard" }));
 
-    expect((screen.getByLabelText("Backend") as HTMLSelectElement).value).toBe("claude");
-    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("sonnet");
+    expect(chosenSetting("Backend")).toBe("claude");
+    expect(chosenSetting("Model")).toBe("sonnet");
     expect(screen.queryByRole("button", { name: "Switch" })).toBeNull();
     expect(mocks.switchRuntime).not.toHaveBeenCalled();
   });
@@ -814,10 +848,10 @@ describe("ChatPanel runtime picker", () => {
 
     renderPanel("a_live");
 
-    expect((await screen.findByLabelText("Backend") as HTMLSelectElement).value).toBe("claude");
-    expect((screen.getByLabelText("Model") as HTMLSelectElement).value).toBe("sonnet");
+    expect(chosenSetting("Backend")).toBe("claude");
+    expect(chosenSetting("Model")).toBe("sonnet");
     expect(screen.queryByRole("button", { name: "Switch" })).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Backend"), { target: { value: "codex" } });
+    await pickSetting("Backend", "codex");
     expect(screen.getByRole("button", { name: "Switch" })).toBeEnabled();
   });
 
@@ -827,11 +861,11 @@ describe("ChatPanel runtime picker", () => {
     useAgentStore.setState({ agents: { a_live: { ...liveAgent("a_live"), backend: "codex", model: "gpt-5", effort: "high" } }, order: ["a_live"], hydrated: true, hydrating: false });
 
     renderPanel("a_live");
-    fireEvent.change(await screen.findByLabelText("Effort"), { target: { value: "low" } });
+    await pickSetting("Effort", "low");
 
     await waitFor(() => expect(mocks.setSessionConfig).toHaveBeenCalledWith("a_live", { effort: "low" }));
     expect(mocks.switchRuntime).not.toHaveBeenCalled();
-    expect((screen.getByLabelText("Effort") as HTMLSelectElement).value).toBe("low");
+    expect(chosenSetting("Effort")).toBe("low");
   });
 
   // FS-03.A30, INV §1 — a reply that lands after a newer record must not replace it.
@@ -848,15 +882,15 @@ describe("ChatPanel runtime picker", () => {
     useAgentStore.setState({ agents: { a_live: running }, order: ["a_live"], hydrated: true, hydrating: false });
 
     renderPanel("a_live");
-    const effort = await screen.findByLabelText("Effort") as HTMLSelectElement;
-    fireEvent.change(effort, { target: { value: "high" } });
-    await waitFor(() => expect(effort).toBeDisabled());
+    const effort = await screen.findByRole("radiogroup", { name: "Effort" });
+    await pickSetting("Effort", "high");
+    await waitFor(() => expect(effort).toHaveAttribute("aria-busy", "true"));
     act(() => useAgentStore.setState({ agents: { a_live: { ...running, model: outcome === "accepted" ? "mini" : "gpt-5", effort: "medium", fast: true } } }));
-    expect(effort.value).toBe("medium");
+    expect(chosenSetting("Effort")).toBe("medium");
     await act(async () => settle());
 
-    await waitFor(() => expect(effort).toBeEnabled());
-    expect(effort.value).toBe("medium");
+    await waitFor(() => expect(effort).toHaveAttribute("aria-busy", "false"));
+    expect(chosenSetting("Effort")).toBe("medium");
     if (outcome === "refused") {
       expect(screen.getByRole("alert")).toHaveTextContent("refused");
       expect(screen.getByRole("checkbox", { name: /Fast mode/ })).toBeChecked();
@@ -871,13 +905,13 @@ describe("ChatPanel runtime picker", () => {
     useAgentStore.setState({ agents: { a_live: running }, order: ["a_live"], hydrated: true, hydrating: false });
 
     renderPanel("a_live");
-    fireEvent.change(await screen.findByLabelText("Backend"), { target: { value: "codex" } });
+    await pickSetting("Backend", "codex");
     fireEvent.click(screen.getByRole("button", { name: "Switch" }));
     act(() => useAgentStore.setState({ agents: { a_live: { ...running, backend: "codex", model: "gpt-5" } } }));
     await act(async () => refuse());
 
     expect(await screen.findByRole("alert")).toHaveTextContent("switch refused");
-    expect((screen.getByLabelText("Backend") as HTMLSelectElement).value).toBe("codex");
+    expect(chosenSetting("Backend")).toBe("codex");
     expect(screen.queryByRole("button", { name: "Switch" })).toBeNull();
   });
 
