@@ -1242,11 +1242,16 @@ a.agent-mini-card:focus-visible {
    panel of model rows whose chosen row carries that model's own controls. */
 .launch-track,
 .launch-backends {
-  display: flex;
-  flex-wrap: wrap;
+  isolation: isolate;
+  position: relative;
 }
 
+/* Each choice keeps its own width, so one wrapped alone is not a full-width bar. */
 .launch-track {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
+  width: fit-content;
   background: var(--ad-surface-subtle);
   border: var(--ad-border-thin) solid var(--ad-border-default);
   border-radius: var(--ad-radius-medium);
@@ -1264,8 +1269,14 @@ a.agent-mini-card:focus-visible {
 }
 
 .form-field :is(.launch-track, .launch-backends) > label {
-  flex: 1 1 auto;
   font-size: var(--ad-size-menu);
+}
+
+/* The highlight glides above every choice's fill and below its text. */
+:is(.launch-track, .launch-backends) > label > .choice-pill {
+  background: var(--ad-surface-raised);
+  inset: 0;
+  position: absolute;
 }
 
 :is(.launch-track, .launch-backends, .launch-model) > label > input[type="radio"] {
@@ -1276,7 +1287,7 @@ a.agent-mini-card:focus-visible {
   width: 1px;
 }
 
-:is(.launch-track, .launch-backends) > label > span {
+:is(.launch-track, .launch-backends) > label > input + span {
   align-items: center;
   display: flex;
   height: 100%;
@@ -1284,11 +1295,11 @@ a.agent-mini-card:focus-visible {
   min-height: var(--ad-space-8);
   overflow-wrap: anywhere;
   padding: var(--ad-space-1) var(--ad-space-2);
+  position: relative;
   text-align: center;
 }
 
-.launch-track > label > span {
-  border: var(--ad-border-thin) solid transparent;
+.launch-track > label > input + span {
   border-radius: var(--ad-radius-small);
 }
 
@@ -1301,9 +1312,9 @@ a.agent-mini-card:focus-visible {
   font-weight: 600;
 }
 
-.launch-track > label > input:checked + span {
-  background: var(--ad-surface-raised);
-  border-color: var(--ad-border-strong);
+.launch-track > label > .choice-pill {
+  border: var(--ad-border-thin) solid var(--ad-border-strong);
+  border-radius: var(--ad-radius-small);
 }
 
 :is(.launch-track, .launch-backends, .launch-model) > label > input:focus-visible + span {
@@ -1318,20 +1329,21 @@ a.agent-mini-card:focus-visible {
   overflow: hidden;
 }
 
-/* Separators are drawn by the gaps, so wrapped backends keep them too. */
+/* Equal columns fill one row; wrapped backends keep the same column width. */
 .launch-backends {
-  background: var(--ad-border-default);
-  border-bottom: var(--ad-border-thin) solid var(--ad-border-default);
-  gap: var(--ad-border-thin);
-}
-
-.launch-backends > label > span {
   background: var(--ad-surface-subtle);
-  min-height: calc(var(--ad-space-8) + var(--ad-space-2));
+  border-bottom: var(--ad-border-thin) solid var(--ad-border-default);
+  display: grid;
+  gap: var(--ad-border-thin);
+  grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
 }
 
-.launch-backends > label > input:checked + span {
-  background: var(--ad-surface-raised);
+.launch-backends > label {
+  outline: var(--ad-border-thin) solid var(--ad-border-default);
+}
+
+.launch-backends > label > input + span {
+  min-height: calc(var(--ad-space-8) + var(--ad-space-2));
 }
 
 .launch-model {
@@ -1383,14 +1395,13 @@ a.agent-mini-card:focus-visible {
 
 .launch-model > .launch-track {
   border-radius: var(--ad-radius-medium);
-  max-width: 100%;
 }
 
 .form-field .launch-model > .launch-track > label {
   font-size: var(--ad-size-compact);
 }
 
-.launch-model > .launch-track > label > span {
+.launch-model > .launch-track > label > input + span {
   min-height: var(--ad-space-6);
 }
 

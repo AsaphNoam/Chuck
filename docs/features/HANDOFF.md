@@ -697,7 +697,8 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   TS-08.R55, INV §§8/13/17). The desktop chat header's Backend, Model, Effort and Permissions
   slide open sideways in place and stay open after a choice, as the operator chose on 2026-12-27.
   No open decisions. Passed npm test (2,041), make embed, spec and whitespace checks. A Chromium
-  pass with fixture agents covered every slider pair in both directions, four appearances, 1440
+  pass on an isolated real server with the fake provider applied effort and a permission mode,
+  switched model and reloaded (`live.mjs`, `live-header.png`). A mocked-API pass covered every slider pair in both directions, four appearances, 1440
   and 1024 px, 32 models at 1024×500, keyboard and reduced motion. No live provider was used.
   Script and screenshots are in shared resources `chat-runtime-band/` (`sliders.mjs`, `sliders.png`).
 
@@ -1870,7 +1871,8 @@ change was pending. The group now stays focusable and ignores input until it set
 **BAND-EFFORT** repaired (FS-03.R47/A30, TS-08.R55). It predated the restyle. Live effort has
 its own state, the control is disabled while a model is staged, and Switch omits effort.
 
-**BAND-MENU** no longer applies. The custom menu is gone; Backend, Model and Effort are native selects.
+**BAND-MENU** no longer applied after the withdrawal. The sliders that replaced the native selects
+(FS-03.R140) wrap and scroll within a bounded height; A108 covers 32 models at 1024×500.
 
 The independent Codex `gpt-6.3-astra` Medium check (`tk_3d24c6a04cce1e3d`) passed the withdrawal,
 focus, menu and request bodies. It found that a delayed settings reply could replace a newer

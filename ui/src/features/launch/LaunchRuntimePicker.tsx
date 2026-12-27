@@ -1,4 +1,5 @@
-import { useId, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
+import { useGlide } from "../../components/ui/useGlide";
 
 /** `[value, label]`, in display order. */
 export type Choice = readonly [value: string, label: string];
@@ -16,13 +17,16 @@ interface ChoiceTrackProps {
   className?: string;
 }
 
-/** Native radios drawn as one segmented toggle (FS-01.R65). */
+/** Native radios drawn as one segmented toggle whose highlight glides (FS-01.R65). */
 export function ChoiceTrack({ label, choices, value, onChange, className = "launch-track" }: ChoiceTrackProps) {
   const name = useId();
+  const track = useRef<HTMLDivElement>(null);
+  useGlide(track, value);
   return (
-    <div className={className} role="radiogroup" aria-label={label}>
+    <div ref={track} className={className} role="radiogroup" aria-label={label}>
       {choices.map(([id, text]) => (
-        <label key={id}>
+        <label key={id} data-choice={id}>
+          {id === value && <span className="choice-pill" />}
           <input type="radio" name={name} value={id} checked={id === value} onChange={() => onChange(id)} />
           <span>{text}</span>
         </label>

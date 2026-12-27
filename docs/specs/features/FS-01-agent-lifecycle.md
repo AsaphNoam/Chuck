@@ -119,8 +119,9 @@ orphaned processes.
   **No effort setting**. One that declares efforts without a default offers **Model default** first.
   Turning on Fast mode states its higher provider usage. **Persona** is a toggle of every available
   persona, labelled as in R47. Any choice takes one activation, and arrow keys move within each
-  group. Labels are the configured display names under R37. Long names and lists wrap inside the
-  modal. A selected backend, model, effort or persona that is no longer offered stays visible and
+  group. In the backend, effort and persona toggles the highlight glides to the new choice; reduced
+  motion places it directly. Labels are the configured display names under R37. Long names and lists
+  wrap inside the modal, and a choice that wraps onto its own row is not stretched across it. A selected backend, model, effort or persona that is no longer offered stays visible and
   selected as **unavailable** until the person picks another, even when the model no longer
   declares any effort; a Fast mode turned on earlier behaves the same until it is turned off. An
   unavailable choice blocks launching or applying and says why. Reopening a saved draft for
@@ -858,7 +859,9 @@ transitions:
   Fast mode controls. Cover a model without efforts, one with efforts and no default, connected
   Antigravity configuration, a persona and a model (including the default) removed while selected,
   a changed catalog default, every effort level and Fast mode removed while selected in launch and
-  edit flows, a failed backend load and a failed refresh after a successful load, and Terminal named on the closed Advanced heading. *Verify:* `NewAgentModal.test.tsx` and a
+  edit flows, a failed backend load and a failed refresh after a successful load, and Terminal named on the closed Advanced heading.
+  With eight personas on two rows, the last keeps its own width and the highlight glides to it.
+  *Verify:* `NewAgentModal.test.tsx`, `useGlide.test.tsx` and a
   rendered pass at the desktop floor in every appearance, with keyboard selection and long names.
 
 - **A31 (implemented 2026-10-17; pinned-formatter parser and runtime/server contract coverage; live receipt owed)** (R48) — Replay supported pinned Claude/Codex terminal failures with structured

@@ -1,6 +1,5 @@
-import { useId, useLayoutEffect, useRef, type KeyboardEvent } from "react";
-
-const GLIDE_MS = 240;
+import { useId, useRef, type KeyboardEvent } from "react";
+import { useGlide } from "../ui/useGlide";
 
 export interface RuntimeSliderProps {
   label: string;
@@ -23,27 +22,10 @@ export function RuntimeSlider({ label, value, options, open, onOpenChange, onSel
   const group = useId();
   const toggle = useRef<HTMLButtonElement>(null);
   const track = useRef<HTMLDivElement>(null);
-  const previous = useRef(value);
   const current = options.find((option) => option.id === value);
   const blocked = busy || locked;
 
-  // The highlight glides from the previous choice while the choices are open.
-  useLayoutEffect(() => {
-    const before = previous.current;
-    previous.current = value;
-    if (!open || before === value || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
-    const choices = [...track.current!.querySelectorAll<HTMLElement>(".runtime-slider-choice")];
-    const from = choices.find((choice) => choice.dataset.choice === before);
-    const to = choices.find((choice) => choice.dataset.choice === value);
-    const pill = to?.querySelector<HTMLElement>(".runtime-slider-pill");
-    if (!from || !to || !pill?.animate) return;
-    const dx = from.offsetLeft - to.offsetLeft;
-    const dy = from.offsetTop - to.offsetTop;
-    pill.animate(
-      [{ left: `${dx}px`, right: `${to.offsetWidth - from.offsetWidth - dx}px`, top: `${dy}px`, bottom: `${-dy}px` }, { left: "0px", right: "0px", top: "0px", bottom: "0px" }],
-      { duration: GLIDE_MS, easing: "cubic-bezier(0.3, 0.7, 0.2, 1)" },
-    );
-  }, [value, open]);
+  useGlide(track, value, open);
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape" && open) {
@@ -71,7 +53,7 @@ export function RuntimeSlider({ label, value, options, open, onOpenChange, onSel
           const chosen = option.id === value;
           return (
             <label key={option.id} className="runtime-slider-choice" data-choice={option.id} title={option.description || undefined}>
-              {chosen && <span className="runtime-slider-pill" />}
+              {chosen && <span className="choice-pill runtime-slider-pill" />}
               <input type="radio" name={group} value={option.id} checked={chosen} aria-disabled={blocked || undefined} onChange={() => { if (!blocked) onSelect(option.id); }} />
               <span className="runtime-slider-name">{option.name}</span>
             </label>
