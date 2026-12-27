@@ -12,7 +12,8 @@ TS-05.R12/R23, TS-03.R26/R94, FS-04.R42, FS-07.R20, INV §§2, 4–6, 8–10, 12
 ## Outcome
 
 One documented install command selects the right archive. Users can start a local dashboard,
-configure Installed or Bundled Claude and Codex, run agents, update explicitly and roll back.
+configure installed Claude and Codex, run agents, update explicitly and roll back.
+FS-10.R41 and TS-06.R51 replace bundle-specific release checks on both CPUs.
 A headless host prints connection guidance without opening a public listener.
 
 ## Included work

@@ -52,6 +52,9 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
+- [Use installed provider CLIs only](installed-provider-clis-only.md) — remove bundled
+  executables and source choices, verify compatibility and the first smaller release upgrade.
+
 - [Complete the server package extraction](complete-server-package-extraction.md) — move
   agent lifecycle, Think Tanks, tasks and quota into separate Go packages. Assess
   Follow-ups and submission independently. Preserve existing behavior.
@@ -95,9 +98,6 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 - [Connect native Antigravity configuration](antigravity-federation.md) —
   AGY-FEDERATION-1–6 closed in `e06294c6`. Signed-in Launch and Resume evidence remains owed.
-
-- [Offer an explicit bundled Antigravity runtime](antigravity-distribution.md) — fixture review
-  closed. Redistribution, updater, write protection and signed-in qualification are owed.
 
 - [Generate follow-ups in isolated Antigravity sessions](antigravity-follow-ups.md) — fixture-backed
   repairs verified. Separate fresh and native activation receipts are owed.

@@ -3217,6 +3217,57 @@ release clicks a replacement button at the same coordinates. Include async in Ne
 and existing privacy-filtered push, without forced pane opening or waiting status.
 Test FS-03.A111–A112 with race barriers, pinned adapter fixtures and real clients.
 
+### Installed provider execution
+
+**R148 (planned) — One executable selection per start.** For FS-09.R102–R104, retain
+providerexec's installed resolver, path precedence and existing profile rules. Remove bundle
+branches including Antigravity marker projection, digest plumbing specific to bundled execution,
+and bundled auth, error and fallback paths. Preserve installed Antigravity identity checks.
+Accept omitted or installed mode in existing catalogs. Remove the selector from writes and
+responses, reject bundled input through ordinary validation before mutation. Keep runtime
+origin, effective desktop path, version and check time. Remove bundle_available, bundled source,
+bundle_unavailable and bundled_provider_unavailable across Go, schemas and recovery links.
+Retain remote redaction and typed missing, invalid and incompatible errors under R76.
+
+Resolve before spawning, including auth, probe, quota, follow-up, terminal, fork and resume
+where applicable. Pass the selected absolute launcher via CLAUDE_CODE_EXECUTABLE or CODEX_PATH
+to the pinned adapter after composing environment layers. Never fall through to SDK discovery
+or an adapter's private CLI. Keep installed-only agy lookup separate. An invalid override
+fails at its own layer. Preserve the running child's selection until replacement. This
+supersedes bundle paths in R72–R77, R119–R122 and R137–R138. No new driver or durable state.
+
+**R149 (planned) — Check provider-dependent operations at their existing boundaries.**
+Apply R77 and FS-09.R105 across the current pinned stack. Use live configuration options and
+readback for model, effort and Fast. Enforce required permission, protocol and session checks
+before work. Preserve typed incompatibility through launch, resume, wake and automatic work
+before any fresh-session fallback. Keep existing input ownership and settlement on refusal.
+Do not retry ambiguous submissions. Unknown diagnostics stay bounded and unclassified.
+
+For each optional operation use the session's negotiated evidence or a verified feature-specific
+guard under R77. Do not equate static ACP metadata with downstream support. Where the operation
+itself is the first reliable check, expose only a truthful attempt when safe, handle a definitive
+unsupported reply at that boundary and suppress further attempts for that live session.
+Without safe evidence or a safe attempt, withhold the action. Use existing capability projections
+and enforce the same refusal server-side. Separate permission denial, busy, timeout and quota
+from unsupported operations. Scope negative evidence to the live owner, discard on replacement
+and ignore stale callbacks. Re-evaluate on next start. No global version registry or poller.
+
+Audit anchors in the v0.32.0 packaged adapters for FS-09.A72:
+
+- Claude ACP 0.115.1 with SDK 0.3.337 uses claude-cli.js for explicit executable selection
+  and initialize delivery. MCP over stdin requires 2.1.326 and settings over stdin 2.1.328.
+  Preserve runtime/chat.go's recognized old-CLI rejection and model-specific minimum handling.
+  Strip upstream advice to unset the path for a bundled copy. Do not impose that startup
+  requirement on terminal or login. Verify v1 steering delivery and SDK fork separately.
+- Codex ACP 2.13.0 starts app-server using CODEX_PATH. Its CLI helper can resolve
+  @openai/codex when unset. Exercise with that package absent. Cover turn/steer, thread/fork,
+  item/tool/requestUserInput, account/rateLimits/read and native resume independently.
+  An adapter dependency version supplies no CLI minimum. Verify required approval and question
+  routes before claiming them. Preserve existing cancellation and refusal behavior.
+- Exercise both adapters' static steering claims against refusing providers. Check background
+  control replies, native child evidence and file reports independently. Missing observations
+  stay unavailable. Recheck these anchors against the actual lock and applied patches on change.
+
 ## 3. Interfaces & data shapes
 
 R97's internal check operation accepts a sanitized frozen provider selection (backend type,

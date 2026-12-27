@@ -631,6 +631,37 @@ agent preserves unrelated private work.
   choice and catalog available for retry. If a save's result is uncertain, reload the persisted
   catalog before retrying.
 
+### Installed CLIs only
+
+- **R102 (planned)** — For Claude Code, Codex and Antigravity, use only the operator's
+  executable. Remove the source selector, bundle availability, update copy and bundle actions
+  from Settings → Backends, first chat, onboarding, New Agent and error recovery. Keep the
+  resolved next-start path, its origin, last checked version or unknown, existing path controls
+  where supported and Refresh provider. Keep existing override precedence and profile isolation.
+  Apply the same selection to checks, sign-in, quota, chat, supported terminals, sidecars and
+  automated starts. This replaces R75–R77 and R99/R101 source choices and qualifies FS-04.R63.
+- **R103 (planned)** — Existing installed and omitted selections continue unchanged. Remove
+  source choice and bundle availability from the API. Reject requests for a bundle. Former
+  bundle configurations are unsupported. No migration, repair screen or compatibility mode.
+  Leave backends.json untouched on startup. Preserve running agents, credentials, history,
+  native IDs and valid catalog customizations.
+- **R104 (planned)** — In setup, Settings, launch and action errors distinguish missing CLI
+  (official install link), unusable override (fix or clear), sign-in needed, unknown status,
+  evidenced CLI incompatibility (update that CLI) and adapter failure (check Chuck). Include
+  the affected provider, operation and required version only when established. Allow recheck
+  and explicit retry without losing form input, draft or session. Preserve setup with another
+  provider. CLI auth gives the corresponding repair and nonzero failure. Phone guidance directs
+  repairs to desktop without disclosing paths. Automated callers get actionable failures.
+  Never install, update, re-send work or start a replacement session as compatibility recovery.
+- **R105 (planned)** — Apply R78 to installed providers alone. A version string, model cache
+  or adapter advertisement alone cannot certify support. Unknown version alone permits ordinary
+  chat. Block the affected start or continuation if required protocol, permissions or requested
+  settings cannot be honored. Withhold an unsupported or unverified provider-dependent optional
+  action with a reason where the operator would use it. If incompatibility first appears on use,
+  report it and stop offering that action for the affected session while unsupported. Preserve
+  unrelated chat. Never turn Steer into Send, drop a setting or claim a refused action succeeded.
+  Reassess on a new process after CLI changes. Refresh must not relabel a running session.
+
 ## 3. States & transitions
 
 - **R20** — Saving Settings transitions the submitted catalog through validation → deterministic
@@ -1281,6 +1312,20 @@ implementation but cannot activate a production route.
   and a different backend. Check the downgrade disclosure, effective Installed, restored Bundled intent, and
   the complete catalog including edits and defaults. Exercise removal and recreation at the same
   ID, explicit return to Installed, stale writes and save failures at the persistence boundary.
+
+- **A70 (planned)** (R102–R104) — Browser and API journeys cover first chat with neither CLI,
+  one ready provider, bad override, sign-in, recheck, New Agent and successful launch. Check
+  Settings, phone errors and CLI help/auth for stale bundle advice and path leakage. Replace
+  bundle branches of A45–A47, A67/A69 and FS-04.A42 on delivery.
+- **A71 (planned)** (R103) — Upgrade a customized installed catalog with omitted and explicit
+  installed defaults. Check path precedence on launch, login, refresh and wake, unchanged files
+  on startup, round-trip edits and native resume. API tests reject bundle writes without mutation.
+- **A72 (planned)** (R104–R105) — With current adapters test old, unknown and updated CLI
+  fixtures. Exercise unsupported flags, protocol, model/effort/Fast, permissions, native resume,
+  Steer, clone, questions, background controls, child/file reports and quota where applicable.
+  Include static advertisement contradicted by the CLI. Check UI and direct calls, retained
+  input, no duplicate work, unchanged native identity, truthful availability and recovery on
+  next start. Record real current installed-provider smoke results separately from fixtures.
 
 ## 6. Deviations & open decisions
 

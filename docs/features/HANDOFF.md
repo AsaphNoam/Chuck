@@ -610,7 +610,6 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 |---|---|
 | [Ubuntu LTS](../ready-changes/ubuntu-support.md) | Release owner: [desktop, SSH, signed-in providers](ACCEPTANCE-GATES.md#ubuntu-lts-releases) |
 | [Ubuntu on WSL 2](../ready-changes/wsl-support.md) | Release owner: [Windows 11 walkthroughs](ACCEPTANCE-GATES.md#wsl-2) |
-| [Bundled Antigravity runtime](../ready-changes/antigravity-distribution.md) | Redistribution grant (**Blocked on human**); [updater, write protection, sign-in](ACCEPTANCE-GATES.md#antigravity-distribution-activation) |
 | [Antigravity setup](../ready-changes/antigravity-setup.md), [quota](../ready-changes/antigravity-quota.md), [history](../ready-changes/antigravity-history.md), [Follow-ups](../ready-changes/antigravity-follow-ups.md), [chat coordination](../ready-changes/antigravity-chat-coordination.md), [terminal](../ready-changes/antigravity-terminal.md), [configuration](../ready-changes/antigravity-federation.md) | Provider qualification operator: signed-in [receipts](ACCEPTANCE-GATES.md); live routes stay unavailable until then |
 | [Native rewind](../ready-changes/native-rewind-edit-and-cursor-fork.md) | Packaged Claude/Codex receipts and the desktop Edit journey, then slice 4 |
 | [ACP adapter refresh](../ready-changes/refresh-acp-adapters-and-upstream-delivery.md) | Credentialed FS-09.A57–A59 |
@@ -1485,141 +1484,9 @@ the applicable [signed-in FS-09.A66 receipt](ACCEPTANCE-GATES.md#antigravity-con
 
 ## Antigravity bundled runtime design verification
 
-Independent design verification on 2026-12-20 compared `ef9b8b6a` with the residual finding
-in `56cbb7c8` and traced the tagged `v0.29.0` code at `79bd249a`.
-**AGY-DISTRIBUTION-DESIGN-2 is closed at design level.** This satisfies the pending review in
-the [ready change](../ready-changes/antigravity-distribution.md). The requirements stay planned.
-
-**Per-target evidence.** `darwin-arm64` is the sole Chuck release target under FS-10.R1,
-TS-06.R13 and `internal/release/layout.go`. Google publishes CLI `1.6.1`, build
-`5833254750781440`, at storage generation `1797617392446287`. The official installer text
-maps Darwin and arm64 to the updater manifest. The pinned archive returned HTTP 200 and
-106,988,835 bytes. Offline streaming inspection matched the manifest's SHA-512
-`d520f3b82986213f36b05220ce6fd4b249b4d41a5ac6b18de3db81631d79bbb6cf996550ebe74e7c46c638e11e9e01a3af05a9d95c375df4be956aac4c961e78`.
-Its sole member was the regular executable `antigravity` (0755, 300,404,064 bytes), with a
-64-bit Mach-O ARM64 header and SHA-256
-`dac8e7543ff4327494157505beac2f0ceb9f4f36c8a2040a7508da451c3c202f`.
-The temporary download was removed. Version provenance comes from the Google manifest and
-changelog. Runtime behavior and sign-in for this build remain unqualified. The repository's
-installed `agy` 1.5.20 discovery receipt covers a different binary.
-[Installer text](https://antigravity.google/cli/install.sh) ·
-[Updater manifest](https://antigravity-cli-auto-updater-974169037036.us-central1.run.app/manifests/darwin_arm64.json) ·
-[Pinned archive](https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.1-5833254750781440/darwin-arm/cli_mac_arm64.tar.gz?generation=1797617392446287) ·
-[CLI changelog](https://antigravity.google/docs/changelog/?tab=cli&version=1.6.1) ·
-[Installed discovery receipt](../ready-changes/antigravity-quota.md).
-
-**Inclusion blocked for `darwin-arm64`.** The Google Antigravity terms incorporate Google's
-universal terms, whose downloadable software clause gives personal, non-assignable use rights
-and prohibits distribution, subject to applicable overrides. The FAQ permits an unmodified
-runtime through supported interfaces such as ACP. The reviewed terms and Chuck records supply
-no redistribution grant for the CLI binary. The release owner needs an applicable grant for
-the exact target and artifact before real assembly. Other macOS architectures, Linux and Windows
-are outside the Chuck release scope. [Antigravity terms](https://antigravity.google/terms/) ·
-[Google software terms](https://policies.google.com/terms?hl=en#toc-software) ·
-[Supported third-party use](https://antigravity.google/docs/faq/).
-
-**AGY-DISTRIBUTION-DESIGN-1 verified at design level.** The `v0.29.0` reader and validator
-accept schema 2, an absent or Installed `provider_mode`, and the backend `env` map. Its Settings
-schema retains string env entries, and `BackendsEditor.tsx` carries them through both same-row
-edits and whole-catalog saves. `handlePutBackends` checks the full-catalog ETag before atomically
-writing the document. Removing a row removes its env. The revised TS-04.R138 projects only a
-matching Antigravity row marker on return, strips it from supporting API env and child env,
-retains the choice on omitted mode, and clears it on explicit Installed or row removal. Invalid
-markers get row-specific repair guidance. Supporting writes reconcile an uncertain publication
-before acknowledging or starting a probe. Legacy Settings shows the marker and legacy children
-can inherit it. FS-09.R101/A69 cover disclosure and the real predecessor read/save/return journey,
-including delete/recreate, stale writes and persistence faults. The fixture journey remains owed.
-
-**Predecessor command and first activation.** The tagged shim execs `current/bin/chuck` and
-the wrapper resolves the physical release root before execing `libexec/chuck`. The legacy
-`update --rollback` holds `install.lock`, checks that the old `previous` directory exists and
-writes `current` before `previous`. For an update, `InstallWithLock` reaches `StageArchive`
-before pointer or shim publication. `StageArchive` requires the extracted internal
-`manifest.json` before it checks the same-version destination. With only `runtime-manifest.json`
-in the supporting archive, the legacy updater refuses before either pointer changes, including
-when a same-name directory already exists. The external manifest and `libexec/chuck` entrypoint
-let the supporting bootstrap reuse the checksum and locked `release install` handoff. The
-incoming verified Chuck binary owns initial activation and seals the separate effective pair
-before publishing the shim. [Tagged shim](https://github.com/AsaphNoam/Chuck/blob/79bd249a/internal/release/wrapper.go#L20-L55) ·
-[Tagged rollback](https://github.com/AsaphNoam/Chuck/blob/79bd249a/internal/release/pointers.go#L64-L91) ·
-[Tagged stage ordering](https://github.com/AsaphNoam/Chuck/blob/79bd249a/internal/release/stage.go#L19-L64) ·
-[Tagged layout check](https://github.com/AsaphNoam/Chuck/blob/79bd249a/internal/release/manifest.go#L13-L31) ·
-[Tagged bootstrap](https://github.com/AsaphNoam/Chuck/blob/79bd249a/scripts/release/install.sh#L207-L232)
-
-**Downgrade and return.** With the fixture Bundled release current and the predecessor previous,
-the retained writer verifies the predecessor baseline and records both pairs before publication.
-If interrupted after `current` changes, both raw effective pointers temporarily select the
-predecessor. Ordinary commands then run the predecessor while `update` still reaches the
-verified writer outside either version root. The writer or supporting installer observes the
-committed predecessor identity under lock, sets `previous` to the Bundled release, and reports
-recovery without applying the requested move. A later explicit rollback can return to an intact
-Bundled release. Changed retained bytes or conflicting same-version archive or directory bytes
-refuse before either pointer or writer selection changes. Legacy pointer edits cannot change the
-sealed effective pair. The installer restores the shim from the sealed record if needed.
-[FS-10.R28/R29](../specs/features/FS-10-macos-installation.md) ·
-[TS-06.R38/R39](../specs/tech/TS-06-build-test.md#2-design--constraints)
-
-**Dummy acceptance.** FS-10.A16 and the ready-change plan specify the actual tagged stable
-command before cutover and writer dispatch after downgrade, with dummy release components and
-local archives. The checks cover intact return, altered retained bytes, both forms of
-same-version conflict and idempotent verified reuse. They read the raw partial pair, then
-independently check the settled pair and writer identity from disk through stable-command and
-outer-installer recovery. Recovery faults, a lock contender and a stale writer exercise ownership.
-The installer reports recovery only and does not start the dashboard. Expected identities come
-from the prepared fixtures. The fixture runs are implementation acceptance and remain owed.
-[FS-10.A16](../specs/features/FS-10-macos-installation.md#5-acceptance-criteria) ·
-[Fixture scenarios](../ready-changes/antigravity-distribution.md#how-we-will-know-it-works)
-
-**Provider qualification.** Supporting writers have a defined verifier
-from assembly through staging, reuse, rollback and process admission. The physical release root,
-archive-verified identity, protected directory entries and exec handoff address path replacement.
-Qualification requires a real background update opportunity, explicit update attempts on every
-reachable native route, effective suppression after every child env layer, and a real macOS
-write boundary through driver handoff and updater helpers. Installed keeps its own updater.
-Unavailable saved Bundled refuses before exec even with Installed present. Switch preflights
-target and source restoration before generation teardown and uses the frozen source on late
-failure. If exact restoration cannot be proved, the archive survives with an explicit recovery
-failure. These are design checks under FS-09.R99/A67, TS-04.R137, TS-06.R38 and INV §6.
-[Provider updater documentation](https://antigravity.google/docs/cli/troubleshooting/) ·
-[Explicit CLI update](https://antigravity.google/docs/cli/reference/).
-
-**Fixture qualification.** Reuse `providerexec`, Settings' provider section and the existing
-`PackageRelease`/`StageArchive` admission flow. The direct Antigravity resolver currently ignores
-mode, `providerLaunchLayer` has its own Installed-only branch, and `providerRuntimeFor` gates
-bundle availability on an override key. Route these through one verified per-release selection
-and compare markers in Settings checks, `chuck auth`, model import and qualified usage, ACP and
-terminal starts (including Resume and Switch rollback). The source changes only on an explicit
-save and applies to subsequent starts. Existing lifecycle and operation-specific receipts still
-govern sessions, composition, fan-out, messaging, turns, reconciliation, hooks and teardown
-(INV §6). An unavailable saved Bundled choice remains visible and repairable. Its request
-refuses before starting a process even when a working `agy` is discoverable. Keep omitted mode
-Installed and keep readiness observations tied to the selected executable. Exercise sparse PATH
-and existing user PATH layers. The physical wrapper root already pins a running dashboard to its
-release across pointer changes.
-
-Extend manifest and layout admission together. Legacy manifests and installed-only packages
-without the component remain valid. A declared component must match the recorded target, version
-and verified executable bytes. Reject undeclared, absent, wrong-architecture or altered managed
-payloads before publishing bundle availability or changing `current`. Check both assembly and
-shared package/install/update paths, including reuse of an existing directory, an interrupted or
-competing update, and rollback to both an old manifest and a known bundled release. Verify the
-operator's executable, settings and fake sign-in sentinels survive every transition. Actual
-Keychain access, auth/home compatibility and preservation of native sign-in in both switch
-directions remain owed in separately authorized pinned-provider qualification. Keep credentials
-provider-owned and outside archives. [Google CLI authentication](https://antigravity.google/docs/install/?tab=cli).
-
-**Next owner.** Engineering can start fixture implementation. Its acceptance scope is the real
-predecessor catalog and stable command journey, package and pointer checks, Settings and resolver
-admission, and lifecycle checks with Chuck-owned dummy binaries and archives, fake ACP and
-disposable homes.
-The release owner still owns exact-artifact `darwin-arm64` redistribution authorization before
-real assembly. The provider qualification operator still owns separately authorized exact-build
-updater and write-protection evidence, plus packaged signed-in home/session compatibility and
-operation-specific receipts before real routes are enabled.
-
-**Independent review checks.** Static comparison of `ef9b8b6a` with `56cbb7c8` and tagged source
-at `79bd249a`. `git diff --check` passed. `make check-specs` still reports the two existing
-`STOPPED-RECENCY-VERIFY-1` formatting errors (finding prefix and fix-model mapping).
+Cancelled by operator decision. No redistribution authorization or production qualification
+is outstanding. The stable release writer and installed Antigravity work remain in scope
+under their own requirements.
 
 ## Agent execution and lifecycle design review
 
@@ -2230,7 +2097,7 @@ final updater environment, and source selection on the tested routes. Both Go va
 `make build`, focused race checks and 1,703 UI tests passed in the supplied logs. The initial
 FTS5 compile overlapped an embed rebuild, and the retry passed. Evidence is in shared project
 resources under `antigravity-distribution/verification.md`. The
-[production gates](ACCEPTANCE-GATES.md#antigravity-distribution-activation) stay open.
+[production gates](ACCEPTANCE-GATES.md#antigravity-distribution-activation) were later cancelled.
 
 **Closed by operator decision (2026-12-21): AGY-DISTRIBUTION-STATE-1** (INV §§9/24). Independent
 review of `b3d0026f` verified the ready change, operator CLI guidance, FS-09.R101/A69 and
@@ -2257,7 +2124,7 @@ SOURCE-1, and its reproductions passed after `5fdf5ad9`. Both Go variants, `make
 `make check-specs` and `git diff --check` pass at `5580ccbb`. Evidence is in shared project
 resources under `antigravity-distribution-fix/verification.md`. Limits: the protection profile
 is the dummy overlay. Sidecar, quota and follow-up children keep their own selection checks without
-the Installed recheck. The production gates stay open.
+the Installed recheck. Distribution was subsequently cancelled.
 
 <a id="desktop-stopped-agent-recency-review"></a>
 
@@ -2383,9 +2250,6 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
 
 ## Blocked on human
 
-Antigravity inclusion for `darwin-arm64` needs an applicable redistribution grant from Google
-or a repository record of such a grant. The release owner owns that decision and evidence before
-real assembly. [Artifact and permission review](#antigravity-bundled-runtime-design).
 
 The published `v0.11.0` release body remains empty; its notes are in
 [`RELEASE-v0.11.0-notes.md`](../archive/state/RELEASE-v0.11.0-notes.md).

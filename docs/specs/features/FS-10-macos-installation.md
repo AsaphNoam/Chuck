@@ -215,6 +215,18 @@ person's provider credentials or Chuck configuration.
   signal an unrelated process or send commands to another dashboard. When ownership
   is uncertain, report the problem and how to verify the host before retrying.
 
+### Installed provider packaging
+
+- **R41 (planned)** — All release targets retain private Node, adapters and required SDK
+  libraries. Ship no Claude Code, Codex or Antigravity CLI or provider-only helpers, including
+  transitive copies. Install, open the dashboard, update and roll back Chuck independently of
+  provider installation. Never download a provider on demand or delete past releases as part of
+  this change. Document the one-time upgrade via the new installer because older updaters
+  require provider files. Resume normal update and rollback through the stable command afterward.
+  Explain independent CLI installation, updates and potential native session incompatibility.
+  FS-09.R102–R105 replace bundle choices and source-specific rollback guidance throughout
+  R23–R24 and R27–R37.
+
 ## 3. States & transitions
 
 - **R10** — A release runtime is either absent, staged, current, previous, or retained.
@@ -344,6 +356,16 @@ person's provider credentials or Chuck configuration.
   unexpected Windows provider change. Exercise a reused dashboard PID and a second
   distribution using a different port. *Verify by* lifecycle fixtures, a Windows browser
   walkthrough and separately authorized provider sign-in and chat checks.
+
+- **A25 (planned)** (R41) — Inspect every published target's candidate archive and record
+  download and expanded sizes. Verify required adapters load with no provider installed,
+  dashboard opens and setup gives install guidance. Test installing an external CLI and
+  rechecking, application update and rollback without modifying the CLI or requiring global
+  Node. Verify refusal by the preceding updater leaves its selection intact, then installer
+  upgrade, rollback and forward update. Interrupt a predecessor transaction and confirm a
+  recovery-only exit with the effective pair, then successful explicit retry.
+  Replace bundle-specific installer acceptance with
+  these checks and FS-09.A70–A72.
 
 ## 6. Deviations & open decisions
 

@@ -774,6 +774,49 @@ cleanup, concurrent callers, private executable mutation, build failure and suit
 independent process, wire, store and rollback observations. No speedup threshold replaces
 isolation or existing integration coverage.
 
+### Provider-free release archives
+
+**R49 (planned) — Package the adapter stack alone.** For FS-10.R41 supersede provider
+payload and matrix requirements in R13–R17, R31–R32, R37–R41 and R44. Keep private Node,
+both pinned ACP entry points, patches, SDK JavaScript and required libraries. Remove the direct
+Codex CLI pin and regenerate the release lock. Inspect transitive dependencies after npm ci.
+Exclude provider wrappers, platform packages, native executables, helpers, resources and their
+bin links from the stage before archiving, including Claude SDK platform packages. Preserve
+required optional libraries. Remove provider payload inputs from assembly, package flags,
+manifest generation, requiredLayout, npm launcher generation and component checks. Remove
+Antigravity distribution fixtures, assembly and activation gates. Preserve installed agy tests.
+Check the extracted tree and component inventory on each target, including nested dependencies.
+Exercise both patched entry points with external fake providers, no global Node, and missing CLI
+paths. Record archive and expanded bytes against the previous target. Keep the existing public
+manifest, checksum, platform, extraction, permissions and private runtime checks.
+
+**R50 (planned) — Keep release ownership across the layout change.** A preceding writer's
+VerifyLayout and internal manifest checks require both CLI files and versions. Use the new
+verified installer's candidate binary under the existing lock for the first upgrade. No dummy
+files or placeholder versions. Keep R39's stable writer, admission, recovery and pointer protocol.
+Use the common required stack for all layouts and enforce the complete previous layout when
+checking previous releases, distinguishing formats by an explicit new internal manifest layout
+identifier. Reject unknown formats, mixed inventories and missing required components. Bind
+the layout check to verified archive contents and reuse existing admission integrity checks.
+Preserve legacy admission identities. Never change the selected writer to a predecessor on
+rollback. In internal/cli/release.go, exempt only a verified first transition from an older
+selected writer to the newer provider-free layout from normal converted-install delegation.
+Under the same lock verify candidate archive, internal layout, incoming executable identity and
+selected writer before the exception. Use InstallWithLock's existing recovery path for prior
+intent. Return recovery-only exit 4 before staging a new transition when recovery acts. Preserve
+exact writer repair and normal delegation otherwise. Test predecessor refusal and entry using actual
+packaged commands in isolated roots, then rollback, restart and forward update under the new
+writer. Inject interrupted staging and pointer publication under the existing recovery harness.
+
+**R51 (planned) — Qualify installed providers.** Replace every bundled CLI row with the
+corresponding installed run, deduplicating identical rows. Preserve R31's bounded journeys,
+R37's patch evidence and R44's host coverage. Record one current installed Claude Code and
+Codex per required target with exact versions and adapter identities. Exercise missing →
+external installation → refresh → retry and update → refresh → new process. Use deterministic
+old/unknown CLI fixtures for TS-04.R149, including recognized rejection, conflicting advertised
+support, late replies and failed resume. No historical live matrix. Keep outstanding signed-in
+checks visible until evidenced.
+
 ## 3. Interfaces & data shapes
 
 The canonical commands are below; select the applicable ones through R5 and [completion checks](../../features/CHECKS.md) rather

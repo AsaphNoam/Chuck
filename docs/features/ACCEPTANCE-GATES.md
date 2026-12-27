@@ -119,8 +119,8 @@ Keep each route unavailable until its own receipt qualifies it.
   route. Record cache usage only when the provider supplies it.
 
 - **ACP adapter refresh (FS-09.A57–A59, TS-06.R37, TS-04.R119–R122):** credentialed runs on the
-  packaged Claude ACP 0.115.1 / Codex ACP 2.13.0 stack (Claude Code 2.1.337, Codex 0.172.0)
-  with each Bundle and one current Installed CLI, recording versions, platform, auth mode and
+  packaged Claude ACP 0.115.1 / Codex ACP 2.13.0 stack
+  with each current installed CLI under TS-06.R51, recording versions, platform, auth mode and
   patch artifacts. Combine persona/workspace, launch/resume, required settings (initial
   `configOptions` readback, refused model, Fast fallback), Codex fresh-session `systemPrompt`
   append, permission, question (Codex async form refused outside eligible interactive chat), scoped
@@ -156,7 +156,7 @@ Keep each route unavailable until its own receipt qualifies it.
 
 - **First chat (FS-04.A41–A42, FS-10.A15):** on a clean home with the packaged runtime,
   start one first chat with each provider's existing native sign-in, and recover a missing
-  installed CLI through the explicit Chuck bundle choice. Deterministic provider and fake-ACP
+  CLI through external installation and recheck (FS-09.A70). Deterministic provider and fake-ACP
   evidence cannot establish native authentication, packaged executable resolution or model access.
 
 - **Inline task assignments (FS-16.A44, FS-18.A19 sample):** pinned Claude and Codex smokes:
@@ -350,18 +350,7 @@ Keep each route unavailable until its own receipt qualifies it.
 
 <a id="antigravity-distribution-activation"></a>
 
-- **Antigravity redistribution (FS-09.A67, TS-06.R38).** The release owner needs a
-  redistribution grant and exact official version, build, provenance and artifact
-  digest for `darwin-arm64` before assembly can accept real bytes.
-- **Bundled Antigravity updater and write protection (TS-04.R137, TS-06.R38).**
-  The provider qualification operator needs a proven update opportunity, updater
-  suppression and write-protection receipts for the exact artifact and process routes.
-  Exercise explicit and background attempts, the protected release tree and writer,
-  and the verification-to-exec boundary on each supported driver.
-- **Bundled Antigravity signed-in operations (FS-09.A67, TS-04.R137).** The provider
-  qualification operator owns the separate packaged Installed and Bundled receipts
-  for account and native-session compatibility and supported operations. Fixture
-  identities and receipts are ineligible for production.
+Antigravity distribution cancelled. Installed Antigravity qualification remains independent.
 
 - **FS-16.A33 — task reporting under real provider policy:** run a credentialed sequential
   workflow (Claude `/work` → Codex `$review` → Claude `/fix` as tasks); each assignee must read
@@ -516,15 +505,13 @@ Keep each route unavailable until its own receipt qualifies it.
   - **Signed-in providers (A18, TS-06.R31).** One receipt per row, with both providers used on
     each CPU: sign-in and R31's whole smoke journey (fresh chat, native resume, model and effort,
     one approval and denial, cancellation, Steer where supported, a role or skill, an MCP action).
-    **Claude Installed:** owed. **Claude Bundled:** owed. **Codex Installed:** owed.
-    **Codex Bundled:** owed.
+    **Claude Installed:** owed. **Codex Installed:** owed. TS-06.R51 replaces bundle rows.
   - **Mac, after publication: passed 2026-12-25.** On an Apple-silicon Mac, published v0.31.0
     installed over v0.30.0, rolled back, then updated forward, in isolated roots.
     [Evidence](../archive/state/RELEASE-v0.31.0-notes.md#publication).
 
-- **TS-06.R31 / FS-09.A40/A42/A46/A47/R78 / FS-10.A10–A12:** finite four-combination provider
-  smoke (each provider with current Bundle and one current Installed CLI), plus Installed update →
-  Refresh → model and missing Installed → Bundle → retry → Installed-with-overrides journeys.
+- **TS-06.R31/R51 / FS-09.A40/A42/A70–A72 / FS-10.A25:** current installed provider
+  smoke, plus update → Refresh → model and missing → external install → retry → override journeys.
   Claude Installed fresh launch passed 2026-10-05; the broader credentialed matrix is owed.
 - **TS-06.R26/R32:** credentialed Codex 2.1.1 receipt for FS-03.A41/A42 and FS-01.A20.
 - **TS-06.R32:** two-point Claude/Codex smoke on ACP 0.85.1/2.1.1 and Codex 0.159.3, one notice,
