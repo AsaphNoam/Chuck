@@ -1,6 +1,6 @@
 # FS-00 — Product Overview
 
-**Status:** Current
+**Status:** Partial
 **Code:** `internal/server`, `internal/runtime`, `internal/state`, `internal/config`, `ui/src` · **Journeys:** J1, J3
 **Absorbed:** [`agent-dashboard-prd.md`](../../archive/agent-dashboard-prd.md) §§1–3, §7
 
@@ -180,6 +180,19 @@ row per live agent; live status (`state ∈ {busy, idle, waiting_input, done, er
   deferred mail owns none. The activation remains a control record, while its source inbox owns
   message content and retention. Neither task graphs nor unrelated artifacts become eager prompt
   content through this exception. Verify through FS-06.A20–A25.
+
+## 3.2 Compatibility across service changes
+
+- **A1 (planned)** — Verify R1–R4, R11–R15 and R18 as each service moves. Compare
+  the same supported requests through the affected desktop, phone, CLI, API and agent
+  entry points before and after the move. Check authorization and refusal, returned
+  identities, visible events and retained results. Exercise a task wake, room completion,
+  quota continuation, Follow-up retry and repeated Send as applicable. Race Stop with
+  replacement and interrupt work across restart. Verify that pending work keeps its
+  recovery options, the move introduces no duplicate effects and late callbacks cannot act on a
+  replacement. Use existing local data without migration or changes to retention.
+  Check expectations against the relevant feature requirements independently of the
+  comparison. Report any existing discrepancy separately.
 
 ## 4. Glossary
 

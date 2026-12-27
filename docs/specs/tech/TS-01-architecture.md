@@ -1592,6 +1592,95 @@ as removed only on proven absence. Otherwise return it to ready for fresh valida
 consent. Lifecycle owns exclusion and process proof. Workspace operations cannot release
 a live start's hold or authorize deletion from an empty registry.
 
+### Complete the server package extraction
+
+**R85 (planned) — Make four existing owners separate Go packages.** Move the decisions
+and private state in R86–R89 to `internal/agentlife`, `internal/rooms`, `internal/tasks`
+and `internal/quota` respectively. The compiler must prevent server and peer packages from
+accessing their internals. This extends R3, R56 and R75–R84 and supersedes their permission
+to finish with these four owners inside server. R90 governs final placement for R82–R83.
+Moving a type or wrapping decisions still
+made by Server does not complete an extraction. If a move requires a behavior change or
+broader redesign, leave that slice open and return the specific conflict for a scope decision.
+
+Keep the existing single process, stores, transactions, locks and their ordering, worker
+lifetimes and admission rules. Keep R76–R77 orchestration, construction and transport adapters
+in server. Pass existing typed inputs, authenticated caller scope and operation-specific
+effects across boundaries. Use concrete types where possible and small functions or
+consumer interfaces for host effects. No service imports server, takes its equivalent as
+a dependency, exports mutable coordination state or hands callers a raw mutex. Keep
+cross-feature policy with its current owner, wired through the existing composition root.
+Do not introduce a new scheduler, protocol, shared service framework or persistence layer.
+
+**R86 (planned) — Extract execution control under the existing claims.** Move the R56
+lifecycle owner, archive and lifecycle gates, registration, claimed start, resume, stop,
+replacement, Edit candidate and recovery operations together with their private controls.
+Keep one instance by reference. Replace direct gate access with specific operations for
+Edit and Fork exclusion, peer Stop handoff, checkout entry and removal, shutdown drain,
+Follow-up sidecar admission and result publication. Preserve the same critical sections through handoff or
+commit. A separate availability read cannot authorize a later mutation. Keep the claim
+through final release even when its holder changes. Preserve R59–R64 nonblocking paths,
+generation checks, deferred registration and the distinction between ordinary Stop and
+discard. Keep launch input composition and its single builder with the current composer,
+runtime process and turn machinery in runtime, and workspace consent and Git under R84.
+
+**R87 (planned) — Extract room turns and progression.** Move R79 capture, redaction,
+settlement and failure retry, opening slots, opportunity and attempt decisions, setup,
+judge progression and room-owned teardown. Keep per-room serialization, the concurrency
+limit and missed-work tracking together in the package. Use the existing reserved launch, activation,
+exact-turn cancellation and owned-stop effects. Pass the judge identity inputs needed
+for reservation without importing a server request type. Keep ordinary and quota admission
+on the same room operation. Preserve synchronous sealing, hidden opening order, generation
+and turn matching and late-launch cleanup. Pipeline reconciliation and the server's event
+and room loops retain their existing order and authority.
+
+**R88 (planned) — Extract task decisions and their synchronization.** Move R81 controls,
+reservation planning, ready admission, start decisions, assignment preparation and confirmation,
+progression, waits, failed-start settlement, recovery and release together with their shared
+task-start exclusion, cursors and capacity accounting. Preserve caller authorization under
+the current guard, request versus server lifetime, and the locked ordering against settings
+changes and shutdown. Keep the dispatch tick in server. Supply execution, publication and
+pipeline effects at their existing points. A failed settlement retries only the exact attempt.
+Preserve the distinction between borrowed and owned executions and between a deferral and
+a spent attempt.
+
+**R89 (planned) — Extract quota policy and episode handling.** Move R80 due selection,
+action-key exclusion, manual snapshot and cancellation decisions, eligibility, check and
+continuation orchestration, settlement, cleanup and notice repair. Keep HTTP capture,
+buffering and response projection in server. Pass scoped owner identities and execution
+effects, retaining the current policy and configuration lock lifetimes through admission
+and commit. Preserve R63's different running and stopped paths, including early unlock
+before invalidated-resume discard. Keep provider evidence interpretation in TS-04 and
+room and task decisions with their owners. No check or rejected retry can authorize a
+second prompt or settle a replacement episode.
+
+**R90 (planned) — Decide Follow-ups and submission separately.** Extract R82 into
+`internal/followups` and R83 into `internal/submission` unless a concrete dependency
+prevents that move within R85. First try the existing guarded effects and test the
+operation without Server. In either placement, guard Follow-up sidecar admission separately
+from result publication. Acquire the lifecycle guard before the generation guard and
+recheck busy state, origin and, for native forks, the provider head at write admission.
+Preserve publication exclusion through the origin commit,
+bounded interrupted-attempt recovery and Revisit identity. Keep HTTP parsing, temporary
+uploads until transfer and response writing in server. Preserve replay, file ownership,
+the runtime's locked admission and exact queue and receipt outcomes. For each exception
+record the operation, dependency and evidence, why a narrower input or effect fails,
+what remains local and the condition for revisiting it. A reference to a server helper
+alone is insufficient. Exceptions cannot waive R86–R89.
+
+**R91 (planned) — Verify boundaries with each move.** Each extracted package must
+run its own Go tests without constructing Server or importing it through test fixtures.
+Exercise decisions with controlled effects and real temporary SQLite where persistence
+matters. Keep real transport, fake-provider and restart integration coverage at the
+appropriate callers. Extend the application import guard and the single-builder,
+execution-control, bounded-pass and invocation-order inventories to cover all moved
+owners in the same slice. Resolve package and receiver identities where names collide.
+Prove that a forbidden dependency, duplicate control path and omitted recovery pass
+are detected. Keep the state writer inventory and independent remote route checks.
+Verify FS-00.A1 and the corresponding domain checks before retiring displaced code.
+No duplicate execution or writes for comparison. Record the final package, exported
+operations, tests and remaining server responsibilities for each domain.
+
 ## 3. Interfaces & data shapes
 
 **Runtime interface** (`internal/runtime/runtime.go`, minimum surface):

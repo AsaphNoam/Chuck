@@ -52,7 +52,9 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-None.
+- [Complete the server package extraction](complete-server-package-extraction.md) — move
+  agent lifecycle, Think Tanks, tasks and quota into separate Go packages. Assess
+  Follow-ups and submission independently. Preserve existing behavior.
 
 ## Changes in progress
 

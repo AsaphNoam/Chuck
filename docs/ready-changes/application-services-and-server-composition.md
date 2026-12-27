@@ -33,8 +33,10 @@ and transaction boundaries. No new product behavior or change to outstanding acc
 
 Use one reviewable step at a time. Characterize the old call sites first. Compare durable
 rows, observable replies, ordered calls and absent effects, then retire the old path. Move
-private state before package boundaries. Keep a named local operation when its package trial
-fails R75 and record why. No dependency on rewriting turn arbitration. Recheck the landed
+private state before package boundaries. The separate
+[package extraction](../specs/tech/TS-01-architecture.md#complete-the-server-package-extraction)
+owns final placement and the evidence required for exceptions to extraction.
+No dependency on rewriting turn arbitration. Recheck the landed
 execution, provider and UI contracts before their respective integrations.
 
 1. **Composition and order (R75–R78).** First extend the existing bounded-pass and writer

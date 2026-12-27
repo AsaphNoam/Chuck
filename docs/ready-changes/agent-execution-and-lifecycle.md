@@ -35,7 +35,9 @@ Land independently verifiable slices. Retire each displaced path as its last cal
 4. Trial R62–R64 with the callers and barriers below. Keep caller orchestration over shared
    claimed operations if a common wake needs origin switches, leaks locks or moves a decision.
 5. Migrate guarded Stop, resume/wake, launch, Switch, then Edit and rewind separately.
-   Check recovery with each slice. Apply R56's dependency test before moving packages.
+   Check recovery with each slice. The separate
+   [package extraction](../specs/tech/TS-01-architecture.md#complete-the-server-package-extraction)
+   owns the lifecycle package move under R56 and R85–R86.
 
 ## State and ownership
 
