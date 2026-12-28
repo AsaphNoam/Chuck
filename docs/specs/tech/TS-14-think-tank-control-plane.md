@@ -384,7 +384,139 @@ host activations, and REST/SSE for the UI. Shipped 2026-10-06; §5 lists the dev
   affected state/server/messaging suites. Exercise FS-21.A43–A45 in the built desktop UI and fake
   provider journey as applicable, with narrow/wide rendering in all shipped appearances.
 
+### Agent supervision
+
+- **R34 (planned) — One room service, two callers.** For FS-21.R67–R73 extend
+  the registered MCP gateway (TS-04.R84) with the operations in §3. Apply TS-05.R32
+  in place of R11's exclusive operator controls. Derive a tagged human or agent actor
+  at the transport, with the latter from the current MCP session only. Inject a narrow
+  room service into messaging alongside the existing peer controls. Extract the application
+  operations behind the HTTP room, template, activity and annotation handlers. Share
+  validation, projections, state transactions, quota interlocks, update publication
+  and engine wakeups. Do not proxy loopback requests or introduce a second scheduler.
+  Keep TS-01.R79/R87 ownership across package moves. No new runtime or provider protocol.
+  Authenticate each page. Serialize mutation admission against token revocation and
+  replacement using the live caller generation through the durable claim. Release the
+  guard before callbacks, dispatch or provider work. A lost claim has no effect.
+
+- **R35 (planned) — Discovery and setup.** Project the ordinary launch catalog as
+  stable IDs, display names, eligibility, available effort and fast choices. Include
+  eligible busy chats. Omit environment, prompt and credential data. Resolve a template
+  by immutable ID via R30–R33 into a fresh roster in the selected origin. Support the
+  template alone or a complete edited draft produced from that projection, using
+  ordinary create validation. Keep presence distinct from explicit false, empty and
+  removed values. Recheck active projects, sessions and explicit launch choices at
+  admission and normal launch. Apply R2/R17/R29/R32, including existing attachment
+  counts and byte limits. Accept ordered named goal files as caller-supplied base64
+  bytes, separate from the 256 KiB setup budget. Bound encoded input before decoding
+  and enforce FS-21.R54 limits on decoded bytes. Use the existing attachment store
+  and fingerprint ordered names and server-computed content digests. Refuse paths.
+  Remove only this attempt's unclaimed copies on failure or replay. Reuse startup
+  recovery for provisional copies. Retain committed copies through normal cleanup.
+  Use the same portable setup normalization and transaction for template saves from
+  drafts and rooms. Keep actor metadata separate from portable launch fields.
+
+- **R36 (planned) — Command ownership.** Scope agent request IDs to durable caller ID
+  and operation, disjoint from human and pipeline keys. Use a collision-safe internal
+  command key. Fingerprint normalized caller intent, including explicit selection,
+  instructions, ordered files and digests, before resolving mutable sources or generating
+  IDs. Check replay before consulting current source availability and again atomically
+  with the effect. Reuse existing room input, template, limit and retry receipts where
+  sufficient. Add missing receipts in the same SQLite transaction as the mutation.
+  A matching replay returns the committed identity and acknowledgement with separately
+  labelled current state. Changed input conflicts. Refusals consume no key. A lost
+  response never authorizes fresh work. On room deletion retain only an opaque digest
+  of the agent creation key in a unique spent-key set for the database lifetime, in
+  the deletion transaction across all paths. Refuse reuse as gone without preserving
+  room content or restoring any row. Other room commands require the exact non-reused
+  room ID. Deleted targets stay gone. Template saves retain R31 replay after source loss.
+  Do not unlink retained attachments before deletion commits. Persist exact blob cleanup
+  work in that transaction, then remove only those IDs. Drain unfinished cleanup on
+  restart, retry idempotently and surface unresolved errors. A failed SQL commit leaves
+  the room readable. Never prune another request's copies under a reused store key.
+
+- **R37 (planned) — Authorship.** Add a backward-compatible SQLite migration for
+  receipts and attribution. Store actor kind, stable ID and display snapshot with new
+  rooms, templates, controls and pending input through publication. Record instruction
+  provenance separately from the actor performing a save or launch. Preserve source
+  provenance for unchanged briefs on template use, room capture and desktop edits.
+  Carry optional source template ID and original row index or judge reference through
+  draft save and launch on both surfaces. Move that reference with its row on reorder,
+  drop it on removal and compare retained text at admission. Resolve authors only from
+  the stored source. Attribute new or changed text to the submitter. Keep pipeline sources distinct.
+  Legacy human input and existing pipeline records retain their meanings. Actor metadata
+  never grants authority or resolves to a replacement. Project it through room detail,
+  controls, template detail, history, mentions, annotations, private delivery, turn
+  guidance and desktop reload. Never label an agent as the user, including a reused
+  judge brief. Keep control attribution room-owned and outside discussion sequencing.
+  Redact internal tool payloads and echoed instructions in capture, transcript events,
+  SSE and logs under R10/R32, without removing explicit inspection from its caller.
+
+- **R38 (planned) — Read without joining.** Separate supervision queries from
+  `read_think_tank`. Use published entries for discussion and final synthesis, R23's
+  opening barrier and the retained activity/source projectors. Return revision, current
+  ceilings, actionable failed slot and public attempt IDs needed for retry. Exclude
+  turn tokens, read receipts, staged bodies, hidden activity and raw runtime events. Use an allowlist for
+  setup and instruction fields, never raw launch configuration. Use stable ordered
+  pagination with opaque cursors bound to caller, operation, selectors and high-water
+  mark. Cap pages at 200 items and 32 KiB of content, splitting long text on UTF-8
+  boundaries with continuation. Bind multipart detail reads to revision and identify
+  stale continuations. Preserve source limits, truncation notices, file type and identity
+  checks. Resolve file references from room sources and recorded paths without reading
+  host file contents. Fetching information has no scheduling, checkpoint or floor effect.
+
+- **R39 (planned) — Apply controls at the room boundary.** Check membership in the
+  target room in the write transaction, independent of the caller's current activation.
+  Reject shared input from recorded participants (including leavers) and judges, and
+  any increase directed at self. Guard all three annotation targets before any launch
+  or mail and again at publication since even private delivery records an immediate entry.
+  Permit selected and new agent targets for members only after End has settled with no
+  judge or a finalized synthesis. Only R6 permits their contributions.
+  Preserve normal nonmember intervention ordering, held input and mention offsets.
+  Resolve anchors and recipients server-side. Reuse atomic annotated history and mail
+  delivery. Before a new-agent launch, persist a room-owned command claim with its
+  reserved agent ID and generation. Serialize competing claims. Refuse deletion during
+  active launch or delivery. Record the launched target before delivery and settle its
+  receipt with mail. On interruption reconcile the exact reservation against durable
+  launch evidence. Never automatically repeat an uncertain launch. Surface an unresolved
+  or failed target with its ID for inspection. Exact retry may finish undelivered mail
+  to the confirmed original target once. A missing target cannot silently be replaced.
+  Release abandoned claims on recovery so eligible deletion can discard residual work.
+  Check expected revision for controls, plus existing target, attempt, limit, pipeline
+  pin, setup, quota and judge guards. Deletion requires an explicit matching room ID
+  acknowledgement at the inspected revision. Detail names pending work and synthesis
+  that would be discarded. Apply R12 cleanup to the room alone. No agent control grants
+  provider consent, changes a pipeline cursor or acts as another member.
+
+- **R40 (planned) — Delivery and checks.** Use FS-17.R23, register all new tools in
+  the derived catalog, update approval identity, capture and refusal inventories, and
+  cover FS-18.R24 in the packaged skill and overlays. Keep R11 turn tools unchanged
+  except for accurate attribution and guidance. Test stale generation at commit,
+  concurrent replays, failed attachment staging, lost responses, source deletion,
+  retained controls and restart against real SQLite and registered tools. Include lost
+  annotation launch acknowledgement, blocked deletion, all member destinations, failed
+  deletion commit, post-commit cleanup interruption, two failed openings retried by ID,
+  template row removal/reordering and an edited judge brief. Verify parity
+  with the desktop, operator API and pipeline paths under FS-21.A49–A52. Retain phone
+  denial, opening isolation, legacy template decoding and current credentialed gates.
+
 ## 3. Interfaces & data shapes
+
+R34–R40 add the following typed MCP operations. Each write takes a caller request ID.
+Reject unknown combinations. A setup uses the existing create fields, with exactly
+one existing ID or fresh launch per participant. Inspection returns bounded pages
+with completion and continuation. Mutations identify the affected object and applied,
+queued or held state, including the recovery target when one exists.
+
+| Tool | Inputs and effect |
+|---|---|
+| `list_think_tank_options` | Projects, eligible chats, personas or model choices, optional project and cursor |
+| `create_think_tank` | Origin, title, goal, optional files and template ID, explicit setup unless using template defaults |
+| `list_think_tank_templates`, `get_think_tank_template` | Summaries or one portable setup by ID, cursor |
+| `save_think_tank_template` | Name and exactly one draft or retained room ID |
+| `list_think_tanks`, `inspect_think_tank` | Optional project filter for list. Detail by ID, entries, activity, source-qualified file references, commands or synthesis. Cursor as needed |
+| `send_think_tank_message`, `annotate_think_tank` | Room, body and optional mentions, or anchored batch with overall instruction and delivery target |
+| `control_think_tank` | Room, expected revision, pause/resume/end/retry/increase/delete. Retry target and applicable attempt or judge settings, participant and expected/new limit for increase, confirmed room ID for deletion |
 
 R22–R28 extend the initial interface inventory additively; the existing v1 fields and actions remain.
 

@@ -442,6 +442,78 @@ each participant keeps its own ordinary provider session. TS-14 owns the archite
   unchanged. R64–R66 use existing data and add no persisted preferences, protocol, scheduling,
   delivery or retention changes.
 
+### Agent-created Think Tanks
+
+- **R67 (planned) — Start a standalone room.** Agents with Chuck coordination
+  tools can perform the same Think Tank operations as the operator, regardless of who
+  created the room or template. R67–R73 supersede the corresponding exclusions in
+  R38, R40, A28 and FS-18.R19. No operator CLI, separate sharing grant or extra launch
+  approval is required. Discover eligible projects, chats, personas, providers, models,
+  effort and fast choices. Accept a title, goal and R54 attachments, ordered new and
+  existing participants across projects, individual limits and leave choices, row
+  instructions, independent openings and an optional fresh judge with settings and
+  instructions. Keep ordinary eligibility, permissions, bounds and scheduling, including
+  when a participant is already busy. A room turn may commission another room. Each
+  room has its own budget and lifecycle. Creating one never blocks the current turn
+  waiting for it or claims pipeline ownership.
+
+- **R68 (planned) — Reuse a setup.** Agents can page through every saved Think Tank
+  template and inspect the portable choices and instructions in R60 by stable ID.
+  Supply a new title, goal and optional attachments. Allow the same per-run setup edits
+  as R61–R62 without mutating the template. Preserve unchanged choices. Refuse ambiguous
+  selection or unavailable choices with the affected row and a valid next step. Never
+  silently substitute a model, effort or persona.
+
+- **R69 (planned) — One template library.** Humans and agents can save a draft or
+  capture any retained room's setup, including current configured ceilings. Saving starts
+  no work. All templates, including existing ones, are immediately visible and reusable
+  both ways across projects. Apply R60's exclusions and retention. A template survives
+  room and creator deletion. Saving a variant creates a separate entry. No new sharing
+  controls or template management operations are introduced.
+
+- **R70 (planned) — Inspect any room.** Agents can discover and inspect active and
+  retained rooms across projects. Include setup and instructions, membership, confirmed
+  launch settings where known, phase, blocked slot or reason, recovery choices, remaining
+  limits, published discussion, retained activity, files and commands, judge status and
+  the exact published synthesis. Return source-qualified file references for use with
+  ordinary permitted file tools. Keep existing room retention. Page long results.
+  No supervision read reveals unpublished openings or
+  staged replies or advances another agent's contribution checkpoint. Keep the existing
+  turn read and submission operations bound to membership, role and turn. Inspection
+  alone never issues a turn credential.
+
+- **R71 (planned) — Recover without duplicate work.** Reject invalid setups before
+  launch. Give room creation and template saving separate stable request identities.
+  Identical retries by the same creator recover the original outcome across a lost response
+  or restart. Changed requests under the same identity conflict. Deletion never causes a
+  retry to recreate a room. Return the room ID, requested roster, ceilings and actual setup
+  state. Acceptance does not imply launch success. Setup follows R19 and R37 even if
+  the creator stops. Preserve successful slots on partial failure and identify the existing
+  room and failed slot for retry. Publish operations, limits, attribution and recovery
+  guidance in tool help and the bundled operating skill. Use FS-17.R1–R8 for tool outcomes.
+
+- **R72 (planned) — Participate in supervision.** Agents can send shared messages
+  with mentions, annotate, pause, resume, retry setup, turns and synthesis, repair judge
+  settings, increase a participant's turn limit, end discussion and delete eligible rooms.
+  Apply the operator's ordering, pending-input feedback, stale-state checks, retry and
+  pipeline restrictions. Deletion requires explicit acknowledgement of the exact room
+  and consequences, including pending synthesis, under R40. It removes room data only.
+  No additional human approval applies to these room actions. Controls in the room that
+  belong to other capabilities, including provider permission decisions and pipeline
+  approvals, keep their own authorization rules.
+
+- **R73 (planned) — Preserve authorship and turn limits.** Identify the acting agent
+  on agent-created rooms, templates, interventions and control actions. Preserve attribution
+  in retained records. Attribute directions accurately, including reused instructions.
+  Agent input cannot impersonate the operator, confer human consent or replace a judge's
+  synthesis. R55 and R63 still deliver instructions only to their intended recipient
+  automatically. Explicit inspection under R68 and R70 can reveal those instructions.
+  In a room where the caller is a participant or judge, require its own discussion input
+  to use the turn mechanism. Every annotation destination adds to room history, so
+  this applies to all of them until discussion and any synthesis are finished. Ordinary
+  post-completion annotations to agents then remain available. No agent can increase
+  its own allowance. These restrictions do not follow it into unrelated rooms.
+
 ## 3. States & transitions
 
 The workspace/control upgrade in R43–R51 extends the existing room lifecycle;
@@ -780,7 +852,40 @@ completion; R37 defines partial opening publication and pending input on End.
   names, narrow wrapping and keyboard links. Verify private Send/Steer is unchanged.
   *Verify:* agent tab tests and rendered chat journey in each appearance.
 
+- **A49 (planned)** (R67, R70, R73) — From chat, discover choices and start five
+  participants using two providers, mixed efforts, two personas, distinct briefs, eight
+  turns each, independent openings and a judge. Verify receipt, actual launches, desktop
+  attribution, opening isolation, judge timing and exact synthesis after reload. Repeat
+  with mixed projects, a busy existing chat, attachments and no judge. Commission another
+  room during a turn without waiting for it. *Verify:* registered tool tests, fake-provider
+  integration and a desktop walkthrough initiated through chat.
+
+- **A50 (planned)** (R68–R70) — Load a pre-existing desktop template through agent
+  tools. Save a draft without launching, capture a human-created ended room after a limit
+  increase, delete its source and reuse the setup on desktop in another project. Change
+  one row for that run and check the original, row order, briefs and judge remain intact.
+  Check duplicate names, pagination and unavailable models. *Verify:* tool, persistence
+  and desktop tests.
+
+- **A51 (planned)** (R67–R71) — Reject stale callers and ineligible rosters. Race
+  duplicate creates and saves, lose the response, stop the creator, restart, replay changed
+  input and replay after room deletion. Force one launch to fail and recover it from a
+  different agent. Verify one room, one launch per successful slot and one template per
+  save. *Verify:* recovery, tool contract and installed guidance tests.
+
+- **A52 (planned)** (R70–R73) — Compare agent and desktop actions on a human-created
+  room. Inspect published material as a nonmember, including files and commands, without
+  obtaining a turn or hidden openings. Send a mention and annotation during openings and
+  verify delayed publication and agent attribution after reload. Exercise pause, resume,
+  retry, judge repair, stale and valid increases, End and deletion with and without
+  acknowledgement. Check pipeline pins and surviving chats. Reject member attempts to
+  bypass their turns or raise their own limits. *Verify:* authorization, concurrency,
+  retained history and rendered room tests.
+
 ## 6. Deviations & open decisions
+
+- **Agent operations confirmed 2026-12-28.** R67–R73 extend supervision to agents.
+  Until shipped, R38, R40 and A28 describe the available room tools.
 
 - **Think Tank templates (implemented 2026-11-11):** R60–R63/A43–A45 cover desktop room setup and
   the room view. Project-independent templates store launch choices for fresh chats and optional

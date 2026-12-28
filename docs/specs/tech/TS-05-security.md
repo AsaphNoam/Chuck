@@ -371,6 +371,19 @@ before handoff. Finder consumes a pathname and may observe a subsequent rename b
 same-user process. The action neither reads nor executes the file at that point. Verify command
 arguments and refusal paths with an injected runner, and actual selection with a local Mac check.
 
+**R32 (planned) — Think Tank supervision (FS-21.R67–R73).** Narrow R25's
+membership requirement to the existing turn tools. Authenticated coordination agents
+may inspect and supervise any room and inspect all portable templates, including
+instructions, across projects under TS-14.R34–R40. Keep automatic delivery scoped.
+Never return staged replies, hidden openings, turn credentials or provider secrets
+through structured launch data. Enforce actor generation and same-room input and
+allowance rules at admission. Preserve human-only approval semantics and the local/remote
+boundary. R24 allows the desktop reader to open arbitrary readable files including
+secrets. R20's exempt tools must not inherit that authority. Return recorded file
+references for ordinary provider-gated access and accept caller-supplied attachment
+bytes, never a path for the host to open. No new file-write, browser-launch or permission
+grant follows from room authority.
+
 ## 3. Interfaces & data shapes
 
 Security-relevant interfaces are the single listener, Host/Origin middleware, launch token

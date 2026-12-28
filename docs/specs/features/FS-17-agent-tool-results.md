@@ -183,6 +183,14 @@ remain supported.
   No polling guidance, retry timer or automatic approval is added. The paused direct-action
   migration remains separate and, if it later ships, must preserve these domain contracts.
 
+- **R23 (planned) — Think Tank supervision.** Extend R21 to the setup, template,
+  inspection and control tools in TS-14.R34–R40. Reuse R1–R8 and R21. A mismatched
+  request replay uses `room_command_conflict` (never), a deleted target uses
+  `room_not_found` (never), same-room turn bypass uses `room_forbidden` (never),
+  and stale expectations or invalid launch choices use `validation_failed` (after_change)
+  with the affected field and recovery action. A committed request reports its identity
+  and state, including held or queued work. An ambiguous response directs exact replay.
+
 ## 3. States & transitions
 
 None. `retry` is derived per call from the refusal reason and is never persisted, replayed, or
@@ -286,6 +294,10 @@ Each names the verification that demonstrates it.
   using real registered MCP tools. Assert matching text/structured results, stable class, safe repair
   fields and the authoritative approval catalog; repeat foreign/stale/conflicting submissions and
   verify no mutation. *Verified by:* messaging contract and room authorization integration tests.
+
+- **A14 (planned)** (R23) — Exercise FS-21.A49–A52 through registered tools. Verify
+  structured and text parity, identity, retry class, actionable repair and no duplicate
+  effects on replay. *Verify:* catalog, classifier and tool integration tests.
 
 ## 6. Deviations & open decisions
 

@@ -267,6 +267,13 @@ activity. No persona/parent-child access tier, extra skill, new setting or eager
 references is added. Routine workers need not read lifecycle, scheduling, pipeline or room detail.
 Existing pipeline decision and Think Tank contribution contracts are outside the prose cleanup.
 
+**R24 (planned) — Operate and participate in Think Tanks.** Supersede R19's
+creation, inspection and control exclusions for FS-21.R67–R73. Route both jobs to
+the existing Think Tank reference. Teach discovery, shared templates, setup acceptance
+versus progress, recovery, bounded inspection and explicit deletion acknowledgement.
+Distinguish attributed supervision from contributing on the floor. Keep the fixed turn
+prompt focused on reading and submitting. Exact fields remain in the tool definitions.
+
 ## 3. States & transitions
 
 - **Package:** absent or older cache → dashboard startup attempts to install the current complete
@@ -434,6 +441,11 @@ delegate routes it to coordinating work without changing role. Pipeline/room/ope
 retain their own references. Content checks flag generic task boilerplate and duplicated cross-job
 procedure; a pinned-provider sample records actual reading and results rather than claiming that
 file layout alone ensures behavior. No fixed word-count oracle is required.
+
+**A20 (planned)** (R24) — Repeat A15 and FS-21.A49 from the installed guidance.
+Verify both jobs are discoverable, including on resume, without suggesting the operator
+CLI or claiming that only humans can create rooms. *Verify:* embedded skill, overlay,
+activation and registered tool contract tests.
 
 ## 6. Deviations & open decisions
 
