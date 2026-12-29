@@ -843,12 +843,6 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-- **Installed provider CLIs, TS-04.R149 adapter qualification** — review
-  `eba472c7..bd51ecc7` for FS-09.R104–R105/A72 and TS-04.R77/R149.
-  Cover definitive background Stop refusal at the native, API and desktop
-  boundaries, the next-session offer and the pinned fixture evidence.
-  Combined verification is recorded at `e6cf009b`.
-
 - **Complete the server package extraction, R86 execution checkpoint** — review the commit
   titled “Extract the execution lifecycle into agentlife” for TS-01.R85–R86/R91.
   The active change records the package boundary, verification and next slices.
@@ -1790,6 +1784,26 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### INSTALLED-STOP-1 — Installed provider CLIs, TS-04.R149 adapter qualification `eba472c7..bd51ecc7` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** (FS-09.R78/R104–R105/A72, TS-04.R77/R149, INV §§1, 8, 11, 20, 22).
+  After Codex rejects native background Stop with -32601, `internal/runtime/tasks.go`
+  withdraws Stop but collapses the reason into generic lack of control.
+  `internal/server/sessions.go` returns “this agent cannot stop background tasks”
+  without provider or repair guidance. `RunningTasks.tsx` puts the only explanation
+  on the clicked row in local state. Finish that command with another still running,
+  or reopen the chat, and Stop disappears without explanation for the live session.
+  Preserve the bounded reason through the existing capability and 422 projections,
+  distinguish a confirmed installed CLI refusal from absent negotiation, and give
+  provider-specific update and next-start guidance in the API and running popover.
+  Log the typed refusal at the decision with agent and generation. Clear it on
+  replacement and keep ordinary refusals retryable.
+  The pinned Node 22.22.0 adapter journey passed independently. In an isolated
+  `bd51ecc7` BackgroundTaskList test, remounting with one running stoppable task
+  and `background_task_stop=false` after the refusal hid Stop and rendered no reason.
+  Extend the API test beyond status/code and check this remount, a second command
+  after the first ends, and renewed Stop without stale guidance on resume.
 
 ### THINK-TANK-CONTROLS — Agent Think Tank operations after 8d15fb28 through 83dcaea9 — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
