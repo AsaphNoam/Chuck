@@ -110,7 +110,7 @@ func TestThinkTankSlowSetupEndDeletion(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := make(chan struct{})
-	go func() { defer close(done); srv.rooms.ProgressRoom(context.Background(), d.Room.RoomID) }()
+	go func() { defer close(done); srv.progressThinkTanks(context.Background()) }()
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		if _, err := os.Stat(newDump); err == nil {
@@ -120,6 +120,11 @@ func TestThinkTankSlowSetupEndDeletion(t *testing.T) {
 			t.Fatal("setup never reached provider")
 		}
 		time.Sleep(5 * time.Millisecond)
+	}
+	// The invocation inventory sees the release call even if it loses its defer.
+	// This is the only room, and its launch is still blocked inside dispatch.
+	if !srv.rooms.DispatchInFlight() {
+		t.Error("dispatch released the room before setup returned")
 	}
 	if _, err := srv.stateStore.EndThinkTank(d.Room.RoomID); err != nil {
 		t.Fatal(err)
@@ -134,6 +139,9 @@ func TestThinkTankSlowSetupEndDeletion(t *testing.T) {
 	case <-done:
 	case <-time.After(10 * time.Second):
 		t.Fatal("setup launch stuck")
+	}
+	if srv.rooms.DispatchInFlight() {
+		t.Error("dispatch retained the room after setup returned")
 	}
 	if _, err := srv.stateStore.ReadAgent("a_setup2"); !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("later provider launched: %v", err)

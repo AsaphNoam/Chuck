@@ -11,6 +11,11 @@ func TestDispatchClaimsStayBoundedAndKickMissedRooms(t *testing.T) {
 	if !owner.claimThinkTankRoom("first") || owner.claimThinkTankRoom("first") {
 		t.Fatal("duplicate worker acquired the room")
 	}
+	owner.releaseThinkTankRoom("first")
+	if kicks != 1 || !owner.claimThinkTankRoom("first") {
+		t.Fatalf("missed busy room did not wake on release, kicks=%d", kicks)
+	}
+	kicks = 0
 	for i := 1; i < 4; i++ {
 		if !owner.claimThinkTankRoom(fmt.Sprint(i)) {
 			t.Fatalf("slot %d refused", i)

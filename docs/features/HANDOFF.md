@@ -184,7 +184,13 @@ Follow the selected skill. Archives are not live queues.
   Server import, duplicate runtime control and omitted failure retry. Evidence is under
   `server-package-extraction/r87/` in project resources. Combined Go suites and build
   remain for the integration pin.
-  R88 tasks follows R87, R89 quota follows the execution, room and task boundaries,
+  R87 review of `c55039b2` closed with ROOM-DISPATCH-1 (TS-01.R87/R91,
+  TS-06.R35, INV §§5/16/17). The slow setup test now checks the dispatch claim
+  during and after launch. Busy-room and full-pool retries are checked separately.
+  The original tests passed with early release or a missing full-pool retry.
+  Both defects failed the revised tests in isolated copies. Both revised tests
+  passed three times with FTS5 and the race detector. No production changes.
+  R88 tasks is next, R89 quota follows the execution, room and task boundaries,
   and R90 assesses both Follow-ups and submission separately.
 
 - [Agent Think Tank operations](../ready-changes/agent-think-tank-operations.md) —
@@ -869,9 +875,7 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-- **Complete the server package extraction, R87 room checkpoint** — review the commit
-  titled “Extract Think Tank room progression and settlement” for TS-01.R85/R87/R91.
-  The active change records the package boundary, verification and next slices.
+No units awaiting review.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
