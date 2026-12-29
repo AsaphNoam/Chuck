@@ -1846,7 +1846,7 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### FOLDER-TABS — desktop file-viewer folder tabs `823efd99` — closed
+### FOLDER-TABS — desktop file-viewer folder tabs `823efd99` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 FOLDER-TABS-1 and FOLDER-TABS-2 are repaired (FS-03.R146/A115, TS-08.R198, INV §§13, 17).
 Pointer and keyboard moves focus and reveal the moved tab by ID with the selection and
