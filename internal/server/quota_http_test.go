@@ -22,6 +22,11 @@ func quotaHTTP(t *testing.T, s *Server, method, path, body string) *httptest.Res
 
 func seedQuotaHTTP(t *testing.T, s *Server, id string) state.QuotaIntent {
 	t.Helper()
+	return seedOwnedQuotaHTTP(t, s, id, state.QuotaOwner{Kind: "ordinary"})
+}
+
+func seedOwnedQuotaHTTP(t *testing.T, s *Server, id string, owner state.QuotaOwner) state.QuotaIntent {
+	t.Helper()
 	if err := s.stateStore.WriteAgent(state.Agent{AgentID: id, Name: id, Role: "default", Project: "my-app", Backend: "claude", Model: "sonnet", Interface: "chat", CreatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +34,7 @@ func seedQuotaHTTP(t *testing.T, s *Server, id string) state.QuotaIntent {
 	observed := now.Add(-2 * time.Minute)
 	reset := now.Add(-time.Minute)
 	due := now
-	q, err := s.stateStore.ObserveQuota(state.QuotaObservation{AgentID: id, EpisodeID: "episode", SourceGeneration: "generation", ExecutingTurn: "turn", Owner: state.QuotaOwner{Kind: "ordinary"}, ObservedAt: observed, ResetAt: &reset, DueAt: &due, State: state.QuotaScheduled})
+	q, err := s.stateStore.ObserveQuota(state.QuotaObservation{AgentID: id, EpisodeID: "episode", SourceGeneration: "generation", ExecutingTurn: "turn", Owner: owner, ObservedAt: observed, ResetAt: &reset, DueAt: &due, State: state.QuotaScheduled})
 	if err != nil {
 		t.Fatal(err)
 	}

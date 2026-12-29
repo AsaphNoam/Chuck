@@ -55,7 +55,7 @@ VALUES('task_quota_control','my-app','task','instruction','role','running','user
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshots, err := st.SnapshotOwnerQuotas(QuotaOwner{Kind: "task", TaskID: "task_quota_control"})
+	snapshots, err := st.SnapshotQuotaOwnerID("task", "task_quota_control")
 	if err != nil || len(snapshots) != 1 {
 		t.Fatalf("owner snapshots=%+v err=%v", snapshots, err)
 	}
@@ -145,7 +145,7 @@ VALUES('pipeline-room-attempt',?,?,'discussion','pipeline-room-token','rg','rt',
 	if err != nil {
 		t.Fatal(err)
 	}
-	snapshots, err := st.SnapshotQuotaOwnerID("pipeline", "run_id", "run-owner")
+	snapshots, err := st.SnapshotQuotaOwnerID("pipeline", "run-owner")
 	if err != nil || len(snapshots) != 2 {
 		t.Fatalf("pipeline run owner snapshots=%+v err=%v", snapshots, err)
 	}

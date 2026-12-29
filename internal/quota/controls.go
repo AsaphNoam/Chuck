@@ -3,6 +3,7 @@ package quota
 import (
 	"errors"
 	"fmt"
+
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -59,8 +60,32 @@ func quotaOwnerKeys(owner state.QuotaOwner) []string {
 	return keys
 }
 
-func (o *Owner) BeginManualControl(scope, id string, capture func() ([]state.QuotaControlSnapshot, error)) ([]state.QuotaControlSnapshot, func(), *runtime.APIError) {
-	key := scope + ":" + id
+type ControlScope string
+
+const (
+	ControlAgent    ControlScope = "agent"
+	ControlProject  ControlScope = "project"
+	ControlTask     ControlScope = "task"
+	ControlPipeline ControlScope = "pipeline"
+	ControlRoom     ControlScope = "room"
+)
+
+func (o *Owner) BeginManualControl(scope ControlScope, id string) ([]state.QuotaControlSnapshot, func(), *runtime.APIError) {
+	return o.beginManualControl(string(scope)+":"+id, func() ([]state.QuotaControlSnapshot, error) {
+		switch scope {
+		case ControlAgent:
+			return o.CaptureAgent(id)
+		case ControlProject:
+			return o.captureProject(id)
+		case ControlTask, ControlPipeline, ControlRoom:
+			return o.stateStore.SnapshotQuotaOwnerID(string(scope), id)
+		default:
+			return nil, state.ErrQuotaOwner
+		}
+	})
+}
+
+func (o *Owner) beginManualControl(key string, capture func() ([]state.QuotaControlSnapshot, error)) ([]state.QuotaControlSnapshot, func(), *runtime.APIError) {
 	release, ok := o.claimActions([]string{key})
 	if !ok {
 		return nil, nil, runtime.NewAPIError(runtime.CodeConflict, "an action on this agent or owner is already in progress")
@@ -120,7 +145,7 @@ func (o *Owner) CaptureAgent(id string) ([]state.QuotaControlSnapshot, error) {
 	return []state.QuotaControlSnapshot{*snapshot}, nil
 }
 
-func (o *Owner) CaptureProject(project string) ([]state.QuotaControlSnapshot, error) {
+func (o *Owner) captureProject(project string) ([]state.QuotaControlSnapshot, error) {
 	agents, err := o.stateStore.ListAgents()
 	if err != nil {
 		return nil, err
@@ -132,10 +157,6 @@ func (o *Owner) CaptureProject(project string) ([]state.QuotaControlSnapshot, er
 		}
 	}
 	return o.CaptureAgents(ids)
-}
-
-func (o *Owner) CaptureOwner(owner state.QuotaOwner) ([]state.QuotaControlSnapshot, error) {
-	return o.stateStore.SnapshotOwnerQuotas(owner)
 }
 
 func (o *Owner) CaptureAgents(agentIDs []string) ([]state.QuotaControlSnapshot, error) {

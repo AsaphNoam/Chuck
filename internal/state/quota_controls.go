@@ -36,37 +36,25 @@ func (s *Store) SnapshotAgentQuota(agentID string) (*QuotaControlSnapshot, error
 	return &snap, nil
 }
 
-// SnapshotOwnerQuotas captures active episodes that reference the owner before
-// a task, pipeline run, or room is changed.
-func (s *Store) SnapshotOwnerQuotas(owner QuotaOwner) ([]QuotaControlSnapshot, error) {
-	if _, err := validateQuotaOwner(owner); err != nil || owner.Kind == "ordinary" {
-		return nil, ErrQuotaOwner
-	}
-	column, value := "", ""
-	switch owner.Kind {
+// SnapshotQuotaOwnerID captures active episodes by task, pipeline run, or room.
+// The control identity does not require the provenance of a particular episode.
+func (s *Store) SnapshotQuotaOwnerID(kind, id string) ([]QuotaControlSnapshot, error) {
+	var column string
+	switch kind {
 	case "task":
-		column, value = "task_id", owner.TaskID
+		if _, err := validateQuotaOwner(QuotaOwner{Kind: kind, TaskID: id}); err != nil {
+			return nil, err
+		}
+		column = "task_id"
 	case "pipeline":
-		column, value = "run_id", owner.RunID
+		column = "run_id"
 	case "room":
-		column, value = "room_id", owner.RoomID
-	}
-	return s.snapshotQuotaOwnerID(owner.Kind, column, value)
-}
-
-func (s *Store) SnapshotQuotaOwnerID(kind, field, value string) ([]QuotaControlSnapshot, error) {
-	if kind != "task" && kind != "pipeline" && kind != "room" {
+		column = "room_id"
+	default:
 		return nil, ErrQuotaOwner
 	}
-	if field != "task_id" && field != "run_id" && field != "room_id" {
-		return nil, ErrQuotaOwner
-	}
-	return s.snapshotQuotaOwnerID(kind, field, value)
-}
-
-func (s *Store) snapshotQuotaOwnerID(kind, column, value string) ([]QuotaControlSnapshot, error) {
 	query := ` WHERE json_extract(owner_json, '$.kind')=? AND json_extract(owner_json, '$.` + column + `')=?`
-	args := []any{kind, value}
+	args := []any{kind, id}
 	if kind == "pipeline" && column == "run_id" {
 		query = ` WHERE (json_extract(owner_json,'$.kind')='pipeline' AND json_extract(owner_json,'$.run_id')=?)
 OR (json_extract(owner_json,'$.task_id') IN (
@@ -74,7 +62,7 @@ OR (json_extract(owner_json,'$.task_id') IN (
   UNION SELECT task_id FROM pipeline_stage_tasks WHERE run_id=?))
 OR (json_extract(owner_json,'$.kind')='room' AND json_extract(owner_json,'$.room_id') IN
   (SELECT room_id FROM think_tanks WHERE pipeline_run_id=? AND pipeline_run_id!=''))`
-		args = []any{value, value, value, value}
+		args = []any{id, id, id, id}
 	}
 	rows, err := s.db.Query(quotaSelect+query, args...)
 	if err != nil {

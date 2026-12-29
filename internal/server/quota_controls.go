@@ -7,8 +7,8 @@ import (
 	"io"
 	"net/http"
 
+	"github.com/AsaphNoam/Chuck/internal/quota"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
-	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 const (
@@ -63,20 +63,9 @@ func (w *quotaControlResponse) flush(dst http.ResponseWriter) {
 	_, _ = dst.Write(w.body.Bytes())
 }
 
-type quotaControlCapture func(*http.Request) ([]state.QuotaControlSnapshot, error)
-
-func (s *Server) quotaControlHandler(capture quotaControlCapture, next http.Handler, ownerScope ...string) http.Handler {
+func (s *Server) quotaControlHandler(scope quota.ControlScope, pathField string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		scope, id := "agent", r.PathValue("id")
-		if len(ownerScope) > 0 {
-			scope = ownerScope[0]
-			if scope == "project" {
-				id = r.PathValue("project")
-			}
-		}
-		snapshots, release, ae := s.quota.BeginManualControl(scope, id, func() ([]state.QuotaControlSnapshot, error) {
-			return capture(r)
-		})
+		snapshots, release, ae := s.quota.BeginManualControl(scope, r.PathValue(pathField))
 		if ae != nil {
 			writeAPIError(w, ae)
 			return
@@ -101,29 +90,13 @@ func (s *Server) quotaControlHandler(capture quotaControlCapture, next http.Hand
 	})
 }
 
-func (s *Server) quotaAgentCapture(r *http.Request) ([]state.QuotaControlSnapshot, error) {
-	return s.quota.CaptureAgent(r.PathValue("id"))
-}
-
-func (s *Server) quotaProjectCapture(r *http.Request) ([]state.QuotaControlSnapshot, error) {
-	return s.quota.CaptureProject(r.PathValue("project"))
-}
-
-func (s *Server) quotaOwnerCapture(owner func(*http.Request) state.QuotaOwner) quotaControlCapture {
-	return func(r *http.Request) ([]state.QuotaControlSnapshot, error) {
-		return s.quota.CaptureOwner(owner(r))
-	}
-}
-
 func (s *Server) wrapQuotaControl(pattern string, next http.Handler) http.Handler {
-	var capture quotaControlCapture
-	var scope []string
 	switch pattern {
 	case "POST /api/sessions/{id}/prompt", "POST /api/sessions/{id}/steer",
 		"POST /api/sessions/{id}/resume", "POST /api/sessions/{id}/switch-runtime", "POST /api/sessions/{id}/archive":
-		capture = s.quotaAgentCapture
+		return s.quotaControlHandler(quota.ControlAgent, "id", next)
 	case "POST /api/sessions/{id}/cancel":
-		turnControl := s.quotaControlHandler(s.quotaAgentCapture, next)
+		turnControl := s.quotaControlHandler(quota.ControlAgent, "id", next)
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			body, err := io.ReadAll(io.LimitReader(r.Body, quotaControlRequestLimit+1))
 			if err != nil {
@@ -147,27 +120,16 @@ func (s *Server) wrapQuotaControl(pattern string, next http.Handler) http.Handle
 			next.ServeHTTP(w, r)
 		})
 	case "POST /api/projects/{project}/archive":
-		capture = s.quotaProjectCapture
-		scope = []string{"project"}
+		return s.quotaControlHandler(quota.ControlProject, "project", next)
 	case "DELETE /api/tasks/{id}", "POST /api/tasks/{id}/cancel", "POST /api/tasks/{id}/result", "POST /api/tasks/{id}/retry", "POST /api/tasks/{id}/rearm":
-		scope = []string{"task"}
-		capture = s.quotaOwnerCapture(func(r *http.Request) state.QuotaOwner {
-			return state.QuotaOwner{Kind: "task", TaskID: r.PathValue("id")}
-		})
+		return s.quotaControlHandler(quota.ControlTask, "id", next)
 	case "DELETE /api/pipeline-runs/{id}", "POST /api/pipeline-runs/{id}/stop", "POST /api/pipeline-runs/{id}/continue",
 		"POST /api/pipeline-runs/{id}/retry", "POST /api/pipeline-runs/{id}/replace":
-		scope = []string{"pipeline"}
-		capture = func(r *http.Request) ([]state.QuotaControlSnapshot, error) {
-			return s.stateStore.SnapshotQuotaOwnerID("pipeline", "run_id", r.PathValue("id"))
-		}
+		return s.quotaControlHandler(quota.ControlPipeline, "id", next)
 	case "DELETE /api/think-tanks/{id}", "POST /api/think-tanks/{id}/pause",
 		"POST /api/think-tanks/{id}/resume", "POST /api/think-tanks/{id}/end", "POST /api/think-tanks/{id}/retry":
-		scope = []string{"room"}
-		capture = func(r *http.Request) ([]state.QuotaControlSnapshot, error) {
-			return s.stateStore.SnapshotQuotaOwnerID("room", "room_id", r.PathValue("id"))
-		}
+		return s.quotaControlHandler(quota.ControlRoom, "id", next)
 	default:
 		return next
 	}
-	return s.quotaControlHandler(capture, next, scope...)
 }

@@ -1649,9 +1649,11 @@ a spent attempt.
 
 **R89 (implemented 2026-12-29) — Extract quota policy and episode handling.** Move R80 due selection,
 action-key exclusion, manual snapshot and cancellation decisions, eligibility, check and
-continuation orchestration, settlement, cleanup and notice repair. Keep HTTP capture,
-buffering and response projection in server. Pass scoped owner identities and execution
-effects, retaining the current policy and configuration lock lifetimes through admission
+continuation orchestration, settlement, cleanup and notice repair. Keep HTTP parsing,
+buffering and response projection in server. Pass one scoped identity per manual control.
+Quota derives the reservation and both snapshot reads from that identity. Verify contention
+and exact cancellation through the registered Pipeline Stop route (FS-01.A25–A26).
+Pass execution effects, retaining the current policy and configuration lock lifetimes through admission
 and commit. Preserve R63's different running and stopped paths, including early unlock
 before invalidated-resume discard. Keep provider evidence interpretation in TS-04 and
 room and task decisions with their owners. No check or rejected retry can authorize a

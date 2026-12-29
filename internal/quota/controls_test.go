@@ -18,11 +18,11 @@ func TestQuotaManualCaptureRejectsNewMemberAndReleasesClaims(t *testing.T) {
 		}
 		return []state.QuotaControlSnapshot{first, {AgentID: "new-member"}}, nil
 	}
-	snapshots, release, ae := owner.BeginManualControl("task", "owner", capture)
+	snapshots, release, ae := owner.beginManualControl("task:owner", capture)
 	if ae == nil || ae.Code != runtime.CodeConflict || snapshots != nil || release != nil {
 		t.Fatal("a newly captured member entered an action without a reservation")
 	}
-	_, release, ae = owner.BeginManualControl("task", "owner", capture)
+	_, release, ae = owner.beginManualControl("task:owner", capture)
 	if ae != nil {
 		t.Fatalf("the refused action retained its reservations: %v", ae)
 	}

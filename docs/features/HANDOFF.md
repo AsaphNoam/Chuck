@@ -264,8 +264,13 @@ Follow the selected skill. Archives are not live queues.
   runtime Stop through a typed alias, and a missing unstarted-claim retry.
   Evidence is under `server-package-extraction/r89/` in project resources. The
   combined Go and build pin includes R88 review tests `ee8a4931`.
-  R89 review of `75c66382` found QUOTA-CAPTURE-1. Manual snapshot selection
-  still spans Server and quota. See [Review findings](#review-findings) for the repair.
+  R89 review of `75c66382` closed QUOTA-CAPTURE-1. The repair passes one scoped
+  identity to quota for the reservation and both snapshot reads. The registered
+  Pipeline Stop check passed with plain SQLite and FTS5 under the race detector.
+  A wrong lookup returned 200 where the test requires 409. The independent fix
+  check covered Pipeline Stop and Think Tank Pause. Both Go variants in
+  `make test` and `make build` passed on the isolated repair snapshot. Evidence is under
+  `server-package-extraction/r89/quota-capture-1/` in project resources.
   R90 assesses Follow-ups and submission separately.
 
 - [Agent Think Tank operations](../ready-changes/agent-think-tank-operations.md) —
@@ -1910,27 +1915,6 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
-
-### QUOTA-CAPTURE-1 — [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md), R89 (`75c66382`) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-**Must fix** (TS-01.R80/R85/R89/R91, FS-01.A25–A26, TS-06.R35, INV §§5/10/17).
-`internal/server/quota_controls.go:157–168` selects the storage fields for
-pipeline and room controls and calls `SnapshotQuotaOwnerID` directly.
-`internal/quota/controls.go:62` reserves a scope and ID but takes an independent
-capture callback from Server for both reads. Pipeline Stop and room Pause therefore
-depend on Server matching the reserved owner to the snapshot query. The current
-fields are correct. A mismatch can leave affected agents unreserved and their
-episodes outside cancellation even when the owner action succeeds.
-
-Pass one scoped identity from HTTP. Derive both reads and the reservation from
-it inside quota, preserving pipeline descendants, the second read under claims,
-and release after the buffered action. Check contention and exact cancellation
-through the production pipeline route with an unrelated episode present.
-On an isolated Go overlay swapping `run_id` and `room_id` in the two calls,
-`TestQuotaOwnerActionScopesContentionAndDefersAdmission`,
-`TestQuotaControlWrapperPreservesRefusalAndReplacedEpisode` and the bounded-pass
-and invocation-order inventories still passed. The contention test supplies
-its own agent list. Verify the repaired check fails for a wrong pipeline lookup.
 
 ### MOBILE-QUESTION-ANSWER-1 — [Mobile answered question investigation](../archive/reviews/mobile-question-answer-investigation-2026-12-29.md) — closed — **Fix model:** trivial/easy — cheapest advertised capable model.
 
