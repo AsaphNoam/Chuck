@@ -78,6 +78,8 @@ Follow the selected skill. Archives are not live queues.
   Settings and first chat now offer installed-provider repair and recheck.
   Catalog writes reject bundle requests and omit the former source selector.
   Focused Go catalog, auth and provider checks and 107 UI tests passed.
+  Shared `make embed` passed on source pin `043e9b57`, including CHAT-SLIDERS
+  `cf99d232` and FILE-LIMITS `8cf264ba`.
   Next, remove dormant bundle branches from the runtime, auth and probe
   internals, then qualify adapter operations under TS-04.R149. Rendered setup
   and Settings recovery evidence is owed.
