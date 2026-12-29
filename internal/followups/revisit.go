@@ -1,4 +1,4 @@
-package server
+package followups
 
 import (
 	"context"
@@ -6,35 +6,43 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/AsaphNoam/Chuck/internal/submission"
 	"sync"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
-// followUpRevisitOperation admits commands and advances durable receipts.
-type followUpRevisitOperation struct {
-	readItem         func(string) (state.FollowUp, state.FollowUpCollection, error)
-	agentCollection  func(string) (state.FollowUpCollection, error)
-	activeCollection func(string) (state.FollowUpCollection, error)
-	canWake          func(string) bool
+// Revisit admits commands and advances durable receipts.
+type RevisitEffects struct {
+	ReadItem         func(string) (state.FollowUp, state.FollowUpCollection, error)
+	AgentCollection  func(string) (state.FollowUpCollection, error)
+	ActiveCollection func(string) (state.FollowUpCollection, error)
+	CanWake          func(string) bool
 
-	store         *state.Store
-	launch        func(context.Context, state.FollowUpRevisit) error
-	deliverPrompt func(context.Context, string, runtime.Message) (string, *runtime.APIError)
-	commitMail    func(state.FollowUpRevisit) (state.FollowUpRevisit, error)
-	notifyMail    func(string)
+	Launch        func(context.Context, state.FollowUpRevisit) error
+	DeliverPrompt func(context.Context, string, runtime.Message) (string, *runtime.APIError)
+	CommitMail    func(state.FollowUpRevisit) (state.FollowUpRevisit, error)
+	NotifyMail    func(string)
+}
 
+type Revisit struct {
+	RevisitEffects
+	store    *state.Store
 	mu       sync.Mutex
 	inFlight map[string]bool
 }
 
-func revisitPromptID(collectionID, requestID string) string {
+func NewRevisit(store *state.Store, effects RevisitEffects) *Revisit {
+	return &Revisit{store: store, RevisitEffects: effects, inFlight: make(map[string]bool)}
+}
+
+func RevisitPromptID(collectionID, requestID string) string {
 	sum := sha256.Sum256([]byte(collectionID + "\x00" + requestID))
 	return "followup-revisit-" + hex.EncodeToString(sum[:16])
 }
 
-func (op *followUpRevisitOperation) claim(key string) bool {
+func (op *Revisit) claim(key string) bool {
 	op.mu.Lock()
 	defer op.mu.Unlock()
 	if op.inFlight[key] {
@@ -44,13 +52,13 @@ func (op *followUpRevisitOperation) claim(key string) bool {
 	return true
 }
 
-func (op *followUpRevisitOperation) release(key string) {
+func (op *Revisit) release(key string) {
 	op.mu.Lock()
 	delete(op.inFlight, key)
 	op.mu.Unlock()
 }
 
-func (op *followUpRevisitOperation) run(ctx context.Context, r state.FollowUpRevisit) (state.FollowUpRevisit, error) {
+func (op *Revisit) run(ctx context.Context, r state.FollowUpRevisit) (state.FollowUpRevisit, error) {
 	key := r.CollectionID + "\x00" + r.RequestID
 	if !op.claim(key) {
 		return r, fmt.Errorf("%w: this revisit is already being sent", state.ErrFollowUpInvalid)
@@ -65,7 +73,7 @@ func (op *followUpRevisitOperation) run(ctx context.Context, r state.FollowUpRev
 
 // advance follows the durable receipt until delivery or a refusal.
 // Each intermediate step reloads the receipt for the next decision.
-func (op *followUpRevisitOperation) advance(ctx context.Context, r state.FollowUpRevisit) (state.FollowUpRevisit, error) {
+func (op *Revisit) advance(ctx context.Context, r state.FollowUpRevisit) (state.FollowUpRevisit, error) {
 	reload := func() (state.FollowUpRevisit, error) {
 		return op.store.FollowUpRevisit(r.CollectionID, r.RequestID)
 	}
@@ -83,20 +91,20 @@ func (op *followUpRevisitOperation) advance(ctx context.Context, r state.FollowU
 			if r.TargetKind == "source" {
 				return op.sendSourcePrompt(ctx, r)
 			}
-			if r.TargetKind == "new" && r.EffectID != revisitPromptID(r.CollectionID, r.RequestID) {
-				if err := op.confirmLaunch(r); err != nil {
+			if r.TargetKind == "new" && r.EffectID != RevisitPromptID(r.CollectionID, r.RequestID) {
+				if err := op.ConfirmLaunch(r); err != nil {
 					return r, err
 				}
 				break
 			}
-			committed, err := op.commitMail(r)
+			committed, err := op.CommitMail(r)
 			if err != nil {
 				return r, err
 			}
-			op.notifyMail(r.TargetAgentID)
+			op.NotifyMail(r.TargetAgentID)
 			return committed, nil
 		case state.RevisitLaunching:
-			if err := op.launch(ctx, r); err != nil {
+			if err := op.Launch(ctx, r); err != nil {
 				return r, err
 			}
 		case state.RevisitSending:
@@ -114,8 +122,8 @@ func (op *followUpRevisitOperation) advance(ctx context.Context, r state.FollowU
 	return r, nil
 }
 
-func (op *followUpRevisitOperation) confirmLaunch(r state.FollowUpRevisit) error {
-	generation := revisitPromptID(r.CollectionID, r.RequestID)
+func (op *Revisit) ConfirmLaunch(r state.FollowUpRevisit) error {
+	generation := RevisitPromptID(r.CollectionID, r.RequestID)
 	running, err := op.store.ReadRunning(r.TargetAgentID)
 	if err != nil && !errors.Is(err, state.ErrNotFound) {
 		return err
@@ -132,7 +140,7 @@ func (op *followUpRevisitOperation) confirmLaunch(r state.FollowUpRevisit) error
 // sendSourcePrompt delivers to the source chat through the annotation
 // self-prompt path. The receipt is marked sending before the prompt call, so
 // a crash after it is reconciled from the chat-input receipt, never replayed.
-func (op *followUpRevisitOperation) sendSourcePrompt(ctx context.Context, r state.FollowUpRevisit) (state.FollowUpRevisit, error) {
+func (op *Revisit) sendSourcePrompt(ctx context.Context, r state.FollowUpRevisit) (state.FollowUpRevisit, error) {
 	moved, err := op.store.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitSending, "", "", "", state.RevisitPrepared)
 	if err != nil {
 		return r, err
@@ -140,8 +148,8 @@ func (op *followUpRevisitOperation) sendSourcePrompt(ctx context.Context, r stat
 	if !moved {
 		return op.store.FollowUpRevisit(r.CollectionID, r.RequestID)
 	}
-	msg := runtime.Message{Text: r.Body, RequestID: revisitPromptID(r.CollectionID, r.RequestID)}
-	delivery, ae := op.deliverPrompt(ctx, r.TargetAgentID, msg)
+	msg := runtime.Message{Text: r.Body, RequestID: RevisitPromptID(r.CollectionID, r.RequestID)}
+	delivery, ae := op.DeliverPrompt(ctx, r.TargetAgentID, msg)
 	switch {
 	case ae == nil:
 		_, err = op.store.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitDelivered, delivery, msg.RequestID, "", state.RevisitSending)
@@ -169,9 +177,9 @@ func (op *followUpRevisitOperation) sendSourcePrompt(ctx context.Context, r stat
 // when the call took no effect. It is found by the identity of the chat that
 // accepted it, including after assignment handoff moved it to another agent,
 // and classified by the same rule as every other recovered chat input.
-// Explicit discard settles an unconfirmed outcome in the same transition.
-func (op *followUpRevisitOperation) reconcileSourcePrompt(r state.FollowUpRevisit, discard bool) error {
-	id := revisitPromptID(r.CollectionID, r.RequestID)
+// Explicit Discard settles an unconfirmed outcome in the same transition.
+func (op *Revisit) reconcileSourcePrompt(r state.FollowUpRevisit, Discard bool) error {
+	id := RevisitPromptID(r.CollectionID, r.RequestID)
 	in, err := op.store.AcceptedAttachmentReceipt(r.TargetAgentID, id)
 	next, delivery, effect := state.RevisitPrepared, "", ""
 	switch {
@@ -179,23 +187,23 @@ func (op *followUpRevisitOperation) reconcileSourcePrompt(r state.FollowUpRevisi
 	case err != nil:
 		return err
 	default:
-		switch outcome, accepted := acceptedInputOutcome(in); outcome {
-		case inputAccepted:
+		switch outcome, accepted := submission.AcceptedInputOutcome(in); outcome {
+		case submission.InputAccepted:
 			next, delivery, effect = state.RevisitDelivered, accepted, id
-		case inputUncertain:
+		case submission.InputUncertain:
 			next, effect = state.RevisitUncertain, id
 		}
 	}
-	if discard && next != state.RevisitDelivered {
+	if Discard && next != state.RevisitDelivered {
 		next, effect = state.RevisitDiscarded, ""
 	}
 	_, err = op.store.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, next, delivery, effect, "", state.RevisitSending)
 	return err
 }
 
-// discard settles an unsettled command deliberately. It never
+// Discard settles an unsettled command deliberately. It never
 // stops or removes an agent the command launched.
-func (op *followUpRevisitOperation) discard(collectionID, requestID string) (state.FollowUpRevisit, error) {
+func (op *Revisit) Discard(collectionID, requestID string) (state.FollowUpRevisit, error) {
 	key := collectionID + "\x00" + requestID
 	if !op.claim(key) {
 		return state.FollowUpRevisit{}, fmt.Errorf("%w: this revisit is being sent", state.ErrFollowUpInvalid)
@@ -219,7 +227,7 @@ func (op *followUpRevisitOperation) discard(collectionID, requestID string) (sta
 	}
 	r, err = op.store.FollowUpRevisit(collectionID, requestID)
 	if err == nil && r.State != state.RevisitDelivered && r.State != state.RevisitDiscarded {
-		err = fmt.Errorf("follow-ups: discard left revisit unsettled in state %q", r.State)
+		err = fmt.Errorf("follow-ups: Discard left revisit unsettled in state %q", r.State)
 	}
 	return r, err
 }

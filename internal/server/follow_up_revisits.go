@@ -7,12 +7,13 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/AsaphNoam/Chuck/internal/followups"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 func (s *Server) RevisitFollowUps(ctx context.Context, in followUpRevisitInput) (state.FollowUpRevisit, error) {
-	return s.followUps().revisit.execute(ctx, in)
+	return s.followUps().revisit.Execute(ctx, in.decision())
 }
 
 // launchRevisitAgent uses the reserved identity and checks the same generation
@@ -33,7 +34,7 @@ func (s *Server) launchRevisitAgent(ctx context.Context, r state.FollowUpRevisit
 			return err
 		}
 		if _, ae := s.launchAgent(ctx, req, launchOptions{
-			AgentID: id, Generation: revisitPromptID(r.CollectionID, r.RequestID), FollowUpCollection: &collection,
+			AgentID: id, Generation: followups.RevisitPromptID(r.CollectionID, r.RequestID), FollowUpCollection: &collection,
 		}); ae != nil {
 			_, _ = s.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitLaunching, "", "", ae.Message, state.RevisitLaunching)
 			return ae
@@ -41,7 +42,7 @@ func (s *Server) launchRevisitAgent(ctx context.Context, r state.FollowUpRevisit
 	} else if err != nil {
 		return err
 	}
-	return s.followUps().revisit.confirmLaunch(r)
+	return s.followUps().revisit.ConfirmLaunch(r)
 }
 
 func (s *Server) commitRevisitMail(r state.FollowUpRevisit) (state.FollowUpRevisit, error) {
@@ -57,11 +58,11 @@ func (s *Server) commitRevisitMail(r state.FollowUpRevisit) (state.FollowUpRevis
 		defer s.releaseProjectStart(c.ProjectSlug)
 		project, err := s.configStore.ReadProject(c.ProjectSlug)
 		if err != nil || project.FollowUpToken != c.Token || project.Archived {
-			return r, invalidFollowUp("This project definition was removed, replaced or archived. Discard this revisit and choose an eligible recipient.")
+			return r, followups.Invalid("This project definition was removed, replaced or archived. Discard this revisit and choose an eligible recipient.")
 		}
 		bound, err := s.stateStore.FollowUpOrigin(r.TargetAgentID)
 		if err != nil || bound != c.CollectionID {
-			return r, invalidFollowUp("The reserved agent does not belong to this follow-up collection.")
+			return r, followups.Invalid("The reserved agent does not belong to this follow-up collection.")
 		}
 	}
 	return s.stateStore.CommitFollowUpRevisitMail(r.CollectionID, r.RequestID, state.Message{
@@ -86,23 +87,23 @@ func (s *Server) deliverRevisitPrompt(ctx context.Context, agentID string, msg r
 }
 
 func (s *Server) DiscardFollowUpRevisit(collectionID, requestID string) (state.FollowUpRevisit, error) {
-	return s.followUps().revisit.discard(collectionID, requestID)
+	return s.followUps().revisit.Discard(collectionID, requestID)
 }
 
 // ---- HTTP (operator only; denied on the remote listener) ----
 
 func (s *Server) writeRevisitError(w http.ResponseWriter, err error) {
-	var pending errRevisitPending
-	var stale errRevisitStale
+	var pending followups.RevisitPending
+	var stale followups.RevisitStale
 	var ae *runtime.APIError
 	switch {
 	case errors.As(err, &pending):
 		e := apiError(runtime.CodeConflict, "An earlier revisit of these follow-ups has not finished. Retry it or discard it first.")
-		e.Details = map[string]any{"code": "revisit_pending", "revisit": pending.receipt}
+		e.Details = map[string]any{"code": "revisit_pending", "revisit": pending.Receipt}
 		writeAPIError(w, e)
 	case errors.As(err, &stale):
 		e := apiError(runtime.CodeConflict, "A selected follow-up changed since you opened Revisit. Review the current version and send again.")
-		e.Details = map[string]any{"code": "revision_conflict", "items": stale.current}
+		e.Details = map[string]any{"code": "revision_conflict", "items": stale.Current}
 		writeAPIError(w, e)
 	case errors.As(err, &ae):
 		writeAPIError(w, ae)
@@ -150,7 +151,7 @@ func (s *Server) handleListFollowUpRevisits(w http.ResponseWriter, r *http.Reque
 	var list []state.FollowUpRevisit
 	if id := q.Get("request_id"); id != "" {
 		if !validRequestID(id) {
-			s.writeRevisitError(w, invalidFollowUp("Invalid revisit request ID."))
+			s.writeRevisitError(w, followups.Invalid("Invalid revisit request ID."))
 			return
 		}
 		list = make([]state.FollowUpRevisit, 0, 1)

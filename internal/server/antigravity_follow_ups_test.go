@@ -286,6 +286,31 @@ func TestAntigravityFollowUpRechecksAtProviderWrite(t *testing.T) {
 			}
 		})
 	}
+	t.Run("replacement before allocation", func(t *testing.T) {
+		f := newAntigravityFollowUpFixture(t)
+		f.route.Store(fixtureFresh)
+		f.sidecarMode(t, "hold-initialize")
+		before := len(f.wire(t))
+		item := f.capture(t, "original")
+		f.srv.dispatchFollowUpGenerations(t.Context())
+		f.waitHeld(t, "initialize")
+		claimed, err := f.srv.stateStore.ReadFollowUp(item.ItemID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		code, raw := sendJSON(t, f.srv.routes(), http.MethodPatch, "/api/follow-ups/"+item.ItemID,
+			map[string]any{"request_id": "replace-before-write", "expected_revision": claimed.Revision, "title": "Replacement"})
+		if code != http.StatusOK {
+			t.Fatalf("replace = %d %s", code, raw)
+		}
+		f.sidecarMode(t, "")
+		waitFor(t, func() bool { return !f.srv.followUps().generation.IsRunning(claimed.Generation.Attempt) })
+		routes, prompts := sidecarFrameCounts(t, f.wire(t)[before:])
+		got, err := f.srv.stateStore.ReadFollowUp(item.ItemID)
+		if err != nil || len(routes) != 0 || prompts != 0 || got.Title != "Replacement" || got.Generation.State != "superseded" {
+			t.Fatalf("stale provider admission = %v/%d, item=%+v err=%v", routes, prompts, got, err)
+		}
+	})
 }
 
 func TestAntigravityFollowUpFrozenPrefixAndSupersession(t *testing.T) {
@@ -622,7 +647,7 @@ func TestAntigravityFollowUpNativePublicationSerializesOrdinaryTurn(t *testing.T
 	published := make(chan bool, 1)
 	go func() {
 		published <- f.srv.execution.PublishFollowUpResult(f.agent, func(busy bool) bool {
-			return !busy && f.srv.registry.Chat().WithIdleAntigravitySidecarOrigin(f.agent, origin.generation, origin.session, func() bool {
+			return !busy && f.srv.registry.Chat().WithIdleAntigravitySidecarOrigin(f.agent, origin.Generation, origin.Session, func() bool {
 				close(checked)
 				<-release
 				head, err := refs.TranscriptHead(f.agent)
@@ -693,7 +718,7 @@ func TestAntigravityFollowUpCrashDuringInitialize(t *testing.T) {
 			item = waitAntigravityFollowUp(t, f, item)
 			rt := f.srv.followUps()
 			for deadline := time.Now().Add(3 * time.Second); ; {
-				if !rt.generation.isRunning(item.Generation.Attempt) {
+				if !rt.generation.IsRunning(item.Generation.Attempt) {
 					break
 				}
 				if time.Now().After(deadline) {

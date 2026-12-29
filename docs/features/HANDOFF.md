@@ -271,7 +271,30 @@ Follow the selected skill. Archives are not live queues.
   check covered Pipeline Stop and Think Tank Pause. Both Go variants in
   `make test` and `make build` passed on the isolated repair snapshot. Evidence is under
   `server-package-extraction/r89/quota-capture-1/` in project resources.
-  R90 assesses Follow-ups and submission separately.
+  R90 extracts Follow-up capture and retry decisions, formulation and publication,
+  and Revisit into `internal/followups`. It also extracts Send, promotion, typed
+  Steer and Send now into `internal/submission`. The two moves use existing
+  scoped lookup, lifecycle, runtime and publication effects.
+
+  **Final R91 owner inventory**
+
+  | Package | Exported operations and decisions | Package and integration evidence | Server composition |
+  |---|---|---|---|
+  | `internal/agentlife` | `Owner` launch and resume execution, guarded Stop, Edit, Switch, archive and registration | Checkout alias exclusion, archive cancellation, late retirement, Edit to Stop, and Switch recovery | Launch specification, provider configuration, authorization, projections and hooks |
+  | `internal/rooms` | `Owner.Dispatch`, `ProgressRoom`, `BeginTurn`, capture settlement and pipeline teardown | Bounded room opening, retained failure, committed input, judge launch racing Stop and private successors | Room transport, committed effects and loop order |
+  | `internal/tasks` | `Owner` Cancel, Retry, Re-arm, ready admission, assignment, wait, recovery and release | Authorizations, crowded admission, refused starts, exact cleanup and waiter recovery | Settings, runtime and pipeline wiring, dispatcher tick and schedules |
+  | `internal/quota` | `Owner` manual control, `Dispatch`, `SettleTurn`, `ConfirmProgress`, `Recover` and `Repair` | Registered Pipeline Stop, both policy paths, exact cleanup and restart | Request parsing, provider selection, config writes and loop order |
+  | `internal/followups` | `Commands` capture and update, `Generation` admission and retry, `Worker.Run`, `Formulation.Publish`, `Revisit.Execute` and `Discard` | SQLite provider-write fencing and lost receipt recovery, fake-provider allocation and publication races, interrupted attempts and Revisit replay | HTTP and agent identity, collection binding and source qualification, provider selection and isolated transport, launch preparation and shared sidecar cleanup |
+  | `internal/submission` | `Send.Submit`, `Promotion.Submit`, `TypedSteer.Submit`, `SendNow.Submit` and receipt decisions | Independent SQLite replay and file disposition tests, real Go writers for the reviewed TS-08.R188 examples, and queue and runtime races | Bounded parsing, upload slots and cleanup, reply projection and existing atomic runtime admission |
+
+  Revisit launch encoding stays in Server alongside the ordinary launch request.
+  The Revisit owner accepts a frozen launch payload produced for its chosen project.
+  The shared sidecar cleanup loop composes provider disposal for multiple consumers.
+  Follow-ups retains its exact attempt and allocation decisions.
+  R91 guards all six packages for Server imports, runtime control and launch-spec
+  construction, and tests periodic recovery and composition order by typed receiver.
+  State writer and remote route inventories remain in their original suites.
+  Evidence is under `server-package-extraction/r90/` in project resources.
 
 - [Agent Think Tank operations](../ready-changes/agent-think-tank-operations.md) —
   TS-14.R34/R36/R37 checkpoint. Migration 111 keeps legacy human and pipeline
@@ -955,7 +978,10 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-No units awaiting review.
+- **Complete the server package extraction, R90 and R91** — review the commit
+  titled “Extract Follow-ups and submission owners” for TS-01.R85/R90/R91,
+  FS-23.A1–A4 and the reviewed TS-08.R188 examples. The active change records
+  the final package inventory.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

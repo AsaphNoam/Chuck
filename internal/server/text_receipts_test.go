@@ -10,6 +10,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/submission"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
@@ -139,7 +140,7 @@ func TestUnknownTextReceiptIsConflictAndRecoverable(t *testing.T) {
 	data, _ := json.Marshal(msg)
 	if err := srv.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{
 		AgentID: id, RequestID: msg.RequestID, Action: "steer", MessageJSON: string(data),
-		PayloadHash: messagePayloadHash("steer", msg),
+		PayloadHash: submission.MessagePayloadHash("steer", msg),
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +195,7 @@ func TestFailedTextReceiptReplayIsNotAccepted(t *testing.T) {
 	data, _ := json.Marshal(msg)
 	if err := srv.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{
 		AgentID: id, RequestID: msg.RequestID, Action: "prompt", MessageJSON: string(data),
-		PayloadHash: messagePayloadHash("prompt", msg),
+		PayloadHash: submission.MessagePayloadHash("prompt", msg),
 	}); err != nil {
 		t.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/followups"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/mattn/go-sqlite3"
@@ -340,7 +341,7 @@ func TestLostFormulationOutcomeBecomesRetryable(t *testing.T) {
 				t.Fatal(err)
 			}
 			prompts := *before
-			g := &s.followUps().generation
+			g := s.followUps().generation
 			restore := func() {}
 			if lost == "outcome" {
 				prompts++
@@ -350,7 +351,7 @@ func TestLostFormulationOutcomeBecomesRetryable(t *testing.T) {
 BEGIN UPDATE follow_ups SET gen_provenance_json='{' WHERE item_id=NEW.item_id; END`)
 			}
 			s.dispatchFollowUpGenerations(t.Context())
-			waitFor(t, func() bool { g.mu.Lock(); defer g.mu.Unlock(); return len(g.running) == 0 })
+			waitFor(t, func() bool { return g.RunningCount() == 0 })
 			restore()
 			execSQL(t, s, `UPDATE follow_ups SET gen_provenance_json=''`)
 			s.dispatchFollowUpGenerations(t.Context())
@@ -370,50 +371,20 @@ BEGIN UPDATE follow_ups SET gen_provenance_json='{' WHERE item_id=NEW.item_id; E
 	}
 }
 
-func TestAbandonedFormulationKeepsNewerWork(t *testing.T) {
-	s, _, origin, _ := followUpServer(t, nil)
-	item, _, err := s.CreateFollowUp(followUpCaller{}, followUpCreateInput{RequestID: "one", OriginAgentID: origin, Input: "saved"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	claimed, ok, err := s.stateStore.ClaimFollowUpGeneration(item.ItemID)
-	if err != nil || !ok {
-		t.Fatal(ok, err)
-	}
-	g := &s.followUps().generation
-	restore := refuseWrites(t, s, "follow_ups", "gen_state", "OLD.gen_state='running'")
-	g.abandon(item.ItemID, claimed.Generation.Attempt)
-	restore()
-	title := "Mine"
-	edited, _, err := s.UpdateFollowUp(followUpCaller{}, item.ItemID, followUpUpdateInput{
-		RequestID: "edit", ExpectedRevision: item.Revision, Title: &title})
-	if err != nil {
-		t.Fatal(err)
-	}
-	g.retryAbandoned()
-	row, err := s.stateStore.ReadFollowUp(item.ItemID)
-	if err != nil || row.Title != title || row.Revision != edited.Revision || row.Generation.State != edited.Generation.State {
-		t.Fatalf("abandoned attempt changed an edited item: %+v (%v)", row, err)
-	}
-	if len(g.abandoned) != 0 {
-		t.Errorf("settled attempt still retained: %v", g.abandoned)
-	}
-}
-
 // TS-01.R49/R76/R82: a full page of refused claims does not hide the next item,
 // and the pass returns to the page once claims work again.
 func TestRefusedFormulationClaimsDoNotPinQueue(t *testing.T) {
 	s, _, origin, _ := followUpServer(t, nil)
-	for i := range followUpDispatchBatch + 1 {
+	for i := range followups.DispatchBatch + 1 {
 		if _, _, err := s.CreateFollowUp(followUpCaller{}, followUpCreateInput{RequestID: fmt.Sprint(i), OriginAgentID: origin, Input: "saved"}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	ids, err := s.stateStore.PendingFollowUpGenerations(followUpDispatchBatch+1, state.PendingFollowUp{})
-	if err != nil || len(ids) != followUpDispatchBatch+1 {
+	ids, err := s.stateStore.PendingFollowUpGenerations(followups.DispatchBatch+1, state.PendingFollowUp{})
+	if err != nil || len(ids) != followups.DispatchBatch+1 {
 		t.Fatalf("pending = %d, %v", len(ids), err)
 	}
-	first, last := ids[0].ItemID, ids[followUpDispatchBatch].ItemID
+	first, last := ids[0].ItemID, ids[followups.DispatchBatch].ItemID
 	restore := refuseWrites(t, s, "follow_ups", "gen_state", "OLD.gen_state='pending' AND OLD.item_id<>'"+last+"'")
 	s.dispatchFollowUpGenerations(t.Context())
 	s.dispatchFollowUpGenerations(t.Context())
@@ -470,7 +441,7 @@ BEGIN UPDATE follow_ups SET gen_provenance_json='{' WHERE item_id=NEW.item_id; E
 		for range 4 {
 			s.dispatchFollowUpGenerations(t.Context())
 		}
-		if n := len(s.followUps().generation.abandoned); n != maxRefusedSettlements {
+		if n := s.followUps().generation.PendingInterrupted(); n != maxRefusedSettlements {
 			t.Errorf("retained %d attempts, want %d", n, maxRefusedSettlements)
 		}
 	})

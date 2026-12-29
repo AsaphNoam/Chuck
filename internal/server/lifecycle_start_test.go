@@ -25,7 +25,7 @@ import (
 func TestServerLaunchSpecHasOneBuilder(t *testing.T) {
 	_, path, _, _ := goruntime.Caller(0)
 	var files []string
-	for _, dir := range []string{".", "../agentlife", "../rooms", "../tasks", "../quota"} {
+	for _, dir := range []string{".", "../agentlife", "../rooms", "../tasks", "../quota", "../followups", "../submission"} {
 		matches, err := filepath.Glob(filepath.Join(filepath.Dir(path), dir, "*.go"))
 		if err != nil {
 			t.Fatal(err)
@@ -54,6 +54,24 @@ func TestServerLaunchSpecHasOneBuilder(t *testing.T) {
 	}
 	if len(builders) != 1 || builders[0] != "server/lifecycle_start.go" {
 		t.Fatalf("launch spec builders = %v", builders)
+	}
+	for name, pkg := range inventoryPackages(t) {
+		for _, file := range pkg.files {
+			path := pkg.fileSet.Position(file.Pos()).Filename
+			if name == "server" && filepath.Base(path) == "lifecycle_start.go" {
+				continue
+			}
+			ast.Inspect(file, func(n ast.Node) bool {
+				lit, ok := n.(*ast.CompositeLit)
+				if !ok || len(lit.Elts) == 0 {
+					return true
+				}
+				if typ := pkg.info.TypeOf(lit); typ != nil && inventoryReceiver(typ) == "runtime.LaunchSpec" {
+					t.Errorf("%s constructs a runtime.LaunchSpec outside server/lifecycle_start.go", path)
+				}
+				return true
+			})
+		}
 	}
 }
 

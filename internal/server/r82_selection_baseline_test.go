@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/followups"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -37,20 +38,20 @@ func r82SelectionFixture(t *testing.T) (*Server, state.FollowUpCollection) {
 	r82Agent(t, s, c, r82Recipient, "Recipient", "chat", true)
 	// Cross the real handler and admission path. A refusal or settled replay
 	// must leave every outward effect untouched.
-	op := &s.followUps().revisit
-	op.launch = func(context.Context, state.FollowUpRevisit) error {
+	op := s.followUps().revisit
+	op.Launch = func(context.Context, state.FollowUpRevisit) error {
 		t.Error("unexpected launch")
 		return errors.New("unexpected test launch")
 	}
-	op.deliverPrompt = func(context.Context, string, runtime.Message) (string, *runtime.APIError) {
+	op.DeliverPrompt = func(context.Context, string, runtime.Message) (string, *runtime.APIError) {
 		t.Error("unexpected prompt")
 		return "", runtime.NewAPIError(runtime.CodeInternal, "unexpected test prompt")
 	}
-	op.commitMail = func(state.FollowUpRevisit) (state.FollowUpRevisit, error) {
+	op.CommitMail = func(state.FollowUpRevisit) (state.FollowUpRevisit, error) {
 		t.Error("unexpected mail")
 		return state.FollowUpRevisit{}, errors.New("unexpected test mail")
 	}
-	op.notifyMail = func(string) { t.Error("unexpected notification") }
+	op.NotifyMail = func(string) { t.Error("unexpected notification") }
 	return s, c
 }
 
@@ -101,7 +102,7 @@ func r82Input(id, kind, target string, items ...state.FollowUp) followUpRevisitI
 	in := followUpRevisitInput{RequestID: id}
 	in.Target.Kind, in.Target.AgentID = kind, target
 	for _, item := range items {
-		in.Items = append(in.Items, followUpRevisitItem{ItemID: item.ItemID, ExpectedRevision: item.Revision})
+		in.Items = append(in.Items, followups.RevisitItem{ItemID: item.ItemID, ExpectedRevision: item.Revision})
 	}
 	return in
 }
@@ -154,7 +155,7 @@ func TestR82SelectionRequiresVisibleClipping(t *testing.T) {
 	r82ReceiptCount(t, s, 0)
 
 	in.Instructions = strings.Repeat("界", 1950)
-	got, err := s.followUps().revisit.acceptRevisit(in)
+	got, err := s.followUps().revisit.AcceptRevisit(in.decision())
 	r82Must(t, err)
 	body, instructions, found := strings.Cut(got.Body, "\nInstructions: ")
 	if !found || instructions != in.Instructions+"\n" || len(got.Body) > 8000 || !utf8.ValidString(got.Body) {
@@ -269,7 +270,7 @@ func TestR82SelectionFrozenReceiptAndStaleReply(t *testing.T) {
 	in := r82Input("mixed", "agent", r82Recipient, project, current, first)
 	instructions := "Check the saved sources. " + strings.Repeat("界", 1975)
 	in.Instructions = "  " + instructions + "  " // 2,000 characters after trimming, over 2,000 bytes
-	receipt, err := s.followUps().revisit.acceptRevisit(in)
+	receipt, err := s.followUps().revisit.AcceptRevisit(in.decision())
 	r82Must(t, err)
 	saved, err := s.stateStore.FollowUpRevisit(c.CollectionID, "mixed")
 	r82Must(t, err)
@@ -320,7 +321,7 @@ func TestR82SelectionFrozenReceiptAndStaleReply(t *testing.T) {
 	r82ReceiptCount(t, s, 1)
 	// Multiple items can go to Source when they share one eligible origin.
 	peer := r82Item(t, s, c, "peer", state.FollowUp{Title: "Same chat", OriginAgentID: r82Origin})
-	source, err := s.followUps().revisit.acceptRevisit(r82Input("disjoint", "source", "", extra, peer))
+	source, err := s.followUps().revisit.AcceptRevisit(r82Input("disjoint", "source", "", extra, peer).decision())
 	r82Must(t, err)
 	if source.TargetKind != "source" || source.TargetAgentID != r82Origin ||
 		!slices.Equal(source.ItemIDs, []string{extra.ItemID, peer.ItemID}) {
@@ -367,7 +368,7 @@ func TestR82SelectionNewRecipientAndReplayAcrossIncarnations(t *testing.T) {
 	item := r82Item(t, s, old, "retained", state.FollowUp{Title: "Retained", OriginAgentID: r82Origin})
 	in := r82Input("reserve", "new", "", item)
 	in.Launch = &launchRequest{Role: "reviewer", Name: "  Review chat  ", Project: "other", Interface: "terminal", Driver: "tmux", Model: "review-model"}
-	saved, err := s.followUps().revisit.acceptRevisit(in)
+	saved, err := s.followUps().revisit.AcceptRevisit(in.decision())
 	r82Must(t, err)
 	persisted, err := s.stateStore.FollowUpRevisit(old.CollectionID, "reserve")
 	r82Must(t, err)
@@ -399,13 +400,13 @@ func TestR82SelectionNewRecipientAndReplayAcrossIncarnations(t *testing.T) {
 	r82Refusal(t, s, fresh, 422, "", "removed or replaced")
 
 	replacementItem := r82Item(t, s, replacement, "replacement-item", state.FollowUp{Title: "Replacement item"})
-	sameKey, err := s.followUps().revisit.acceptRevisit(r82Input("reserve", "agent", replacementAgent, replacementItem))
+	sameKey, err := s.followUps().revisit.AcceptRevisit(r82Input("reserve", "agent", replacementAgent, replacementItem).decision())
 	if err != nil || sameKey.CollectionID != replacement.CollectionID || sameKey.TargetAgentID != replacementAgent {
 		t.Fatalf("same request ID in the replacement collection = %+v, %v", sameKey, err)
 	}
 
 	// Existing running recipient in the original collection remains eligible.
-	retained, err := s.followUps().revisit.acceptRevisit(r82Input("old-recipient", "agent", r82Recipient, item))
+	retained, err := s.followUps().revisit.AcceptRevisit(r82Input("old-recipient", "agent", r82Recipient, item).decision())
 	if err != nil || retained.CollectionID != old.CollectionID || retained.TargetAgentID != r82Recipient {
 		t.Fatalf("retained recipient = %+v, %v", retained, err)
 	}

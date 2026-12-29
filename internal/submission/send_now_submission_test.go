@@ -1,4 +1,4 @@
-package server
+package submission
 
 import (
 	"context"
@@ -38,9 +38,9 @@ func TestSendNowSubmissionReplaysOriginalReceipt(t *testing.T) {
 				}
 			}
 			var admissions, publications int
-			op := sendNowSubmission{
-				store: store,
-				admitHead: func(_ context.Context, agentID, requestID, heldID string, revision int64) error {
+			op := SendNow{
+				Store: store,
+				AdmitHead: func(_ context.Context, agentID, requestID, heldID string, revision int64) error {
 					admissions++
 					if agentID != id || requestID != commandID || heldID != head.QueueEntryID || revision != 1 {
 						t.Fatalf("unexpected runtime selectors: %q, %q, %q, %d", agentID, requestID, heldID, revision)
@@ -57,7 +57,7 @@ func TestSendNowSubmissionReplaysOriginalReceipt(t *testing.T) {
 					}
 					return nil
 				},
-				publishRecoveryChanged: func(agentID, requestID string) {
+				PublishRecoveryChanged: func(agentID, requestID string) {
 					publications++
 					if agentID != id || requestID != commandID {
 						t.Fatalf("unexpected recovery publication: %q, %q", agentID, requestID)
@@ -66,15 +66,15 @@ func TestSendNowSubmissionReplaysOriginalReceipt(t *testing.T) {
 			}
 			checkConflict := func(requestID, heldID string, revision int64) {
 				t.Helper()
-				if _, ae := op.submit(t.Context(), id, requestID, heldID, revision); ae == nil || ae.Code != runtime.CodeConflict {
+				if _, ae := op.Submit(t.Context(), id, requestID, heldID, revision); ae == nil || ae.Code != runtime.CodeConflict {
 					t.Fatalf("expected conflict for %q, %q, %d: %v", requestID, heldID, revision, ae)
 				}
 			}
 			checkReceipt := func(delivery string, replay bool) {
 				t.Helper()
-				result, ae := op.submit(t.Context(), id, commandID, head.QueueEntryID, 1)
-				rec := result.receipt
-				if ae != nil || result.replay != replay || rec.RequestID != originalID || rec.Delivery != delivery ||
+				result, ae := op.Submit(t.Context(), id, commandID, head.QueueEntryID, 1)
+				rec := result.Receipt
+				if ae != nil || result.Replay != replay || rec.RequestID != originalID || rec.Delivery != delivery ||
 					rec.QueueEntryID != head.QueueEntryID || rec.Revision != 1 || rec.AfterSeq != 7 {
 					t.Fatalf("want original receipt with delivery=%q replay=%v: %+v, %v", delivery, replay, result, ae)
 				}
@@ -119,17 +119,17 @@ func TestSendNowSubmissionStopsOnReceiptReadFailure(t *testing.T) {
 	if _, err := store.DB().Exec(`DROP TABLE attachment_receipts`); err != nil {
 		t.Fatal(err)
 	}
-	op := sendNowSubmission{
-		store: store,
-		admitHead: func(context.Context, string, string, string, int64) error {
+	op := SendNow{
+		Store: store,
+		AdmitHead: func(context.Context, string, string, string, int64) error {
 			t.Fatal("unreadable message identity reached runtime admission")
 			return nil
 		},
-		publishRecoveryChanged: func(string, string) {
+		PublishRecoveryChanged: func(string, string) {
 			t.Fatal("unreadable message identity published a recovery change")
 		},
 	}
-	if _, ae := op.submit(t.Context(), id, "now", "held", 1); ae == nil || ae.Code != runtime.CodeInternal {
+	if _, ae := op.Submit(t.Context(), id, "now", "held", 1); ae == nil || ae.Code != runtime.CodeInternal {
 		t.Fatalf("want internal read error, got %v", ae)
 	}
 }
@@ -150,9 +150,9 @@ func TestSendNowSubmissionRejectsReceiptCreatedAfterLookup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	op := sendNowSubmission{
-		store: store,
-		admitHead: func(_ context.Context, id, requestID, heldID string, revision int64) error {
+	op := SendNow{
+		Store: store,
+		AdmitHead: func(_ context.Context, id, requestID, heldID string, revision int64) error {
 			addReceipt(commandID)
 			_, claimed, err := store.ClaimChatQueueHead(id, state.ChatQueueClaim{
 				Generation: generation, TurnID: "turn",
@@ -163,11 +163,11 @@ func TestSendNowSubmissionRejectsReceiptCreatedAfterLookup(t *testing.T) {
 			}
 			return err
 		},
-		publishRecoveryChanged: func(string, string) {
+		PublishRecoveryChanged: func(string, string) {
 			t.Fatal("conflicting Send now published a recovery change")
 		},
 	}
-	if _, ae := op.submit(t.Context(), id, commandID, head.QueueEntryID, head.Revision); ae == nil || ae.Code != runtime.CodeConflict {
+	if _, ae := op.Submit(t.Context(), id, commandID, head.QueueEntryID, head.Revision); ae == nil || ae.Code != runtime.CodeConflict {
 		t.Fatalf("want request conflict, got %v", ae)
 	}
 	held, err := store.ChatQueueHead(id)

@@ -1521,7 +1521,7 @@ cleanup and formulation results in state, with lifecycle exclusion through the c
 supplies the captured origin check and idle native-turn guard. A head-only refusal returns the
 fresh continuation decision to the same worker, which retains the original deadline and input.
 
-The generation lifecycle stays private to server. It commits a scoped capture before signaling
+The generation owner commits a scoped capture before signaling
 dispatch, couples retry and supersession mutations to the live attempt registry, and fences
 interrupted claims on startup. It owns the bounded pending pass, claim recheck and slot release.
 The pass cursor moves past a page visited in full and wraps. When a worker ends, or a claim cannot
@@ -1659,7 +1659,7 @@ before invalidated-resume discard. Keep provider evidence interpretation in TS-0
 room and task decisions with their owners. No check or rejected retry can authorize a
 second prompt or settle a replacement episode.
 
-**R90 (planned) — Decide Follow-ups and submission separately.** Extract R82 into
+**R90 (implemented 2026-12-29) — Decide Follow-ups and submission separately.** Extract R82 into
 `internal/followups` and R83 into `internal/submission` unless a concrete dependency
 prevents that move within R85. First try the existing guarded effects and test the
 operation without Server. In either placement, guard Follow-up sidecar admission separately
@@ -1673,7 +1673,7 @@ record the operation, dependency and evidence, why a narrower input or effect fa
 what remains local and the condition for revisiting it. A reference to a server helper
 alone is insufficient. Exceptions cannot waive R86–R89.
 
-**R91 (planned) — Verify boundaries with each move.** Each extracted package must
+**R91 (implemented 2026-12-29) — Verify boundaries with each move.** Each extracted package must
 run its own Go tests without constructing Server or importing it through test fixtures.
 Exercise decisions with controlled effects and real temporary SQLite where persistence
 matters. Keep real transport, fake-provider and restart integration coverage at the

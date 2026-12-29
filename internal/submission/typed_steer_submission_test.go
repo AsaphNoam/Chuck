@@ -1,4 +1,4 @@
-package server
+package submission
 
 import (
 	"context"
@@ -36,9 +36,9 @@ func TestTypedSteerSubmissionFileDisposition(t *testing.T) {
 				retained = true
 			}
 			calls := 0
-			op := typedSteerSubmission{
-				receipts: steerReceiptOperation{store: store},
-				steerMessage: func(_ context.Context, agentID string, submitted runtime.Message) (runtime.SteerOutcome, error) {
+			op := TypedSteer{MapAdmissionError: SessionOpError,
+				Receipts: SteerReceipts{Store: store},
+				SteerMessage: func(_ context.Context, agentID string, submitted runtime.Message) (runtime.SteerOutcome, error) {
 					calls++
 					if !retained || agentID != id || submitted.RequestID != requestID || submitted.Text != "see notes" ||
 						len(submitted.Attachments) != 1 || submitted.Attachments[0].ID != "original-file" {
@@ -52,14 +52,14 @@ func TestTypedSteerSubmissionFileDisposition(t *testing.T) {
 					return "", tc.steerErr
 				},
 			}
-			result, ae := op.submit(t.Context(), id, msg, retain)
+			result, ae := op.Submit(t.Context(), id, msg, retain)
 			if tc.errorCode == "" && ae != nil || tc.errorCode != "" && (ae == nil || ae.Code != tc.errorCode) {
 				t.Fatalf("settlement error = %v, want code %q", ae, tc.errorCode)
 			}
-			if result.filesTransferred != (tc.delivery != "") || result.replay || calls != 1 {
+			if result.FilesTransferred != (tc.delivery != "") || result.Replay || calls != 1 {
 				t.Fatalf("initial disposition = %+v, runtime calls = %d", result, calls)
 			}
-			if tc.name == "lost acknowledgement" && result.receipt.Delivery != "unknown" {
+			if tc.name == "lost acknowledgement" && result.Receipt.Delivery != "unknown" {
 				t.Fatalf("settlement lost the uncertain receipt: %+v", result)
 			}
 			if tc.delivery == "" {
@@ -70,13 +70,13 @@ func TestTypedSteerSubmissionFileDisposition(t *testing.T) {
 			}
 			msg.Attachments[0].ID = "retry-file"
 			rejectRetention := func() { t.Fatal("retry retained new files") }
-			result, ae = op.submit(t.Context(), id, msg, rejectRetention)
-			if ae != nil || !result.replay || result.filesTransferred || result.receipt.Delivery != tc.delivery || calls != 1 {
+			result, ae = op.Submit(t.Context(), id, msg, rejectRetention)
+			if ae != nil || !result.Replay || result.FilesTransferred || result.Receipt.Delivery != tc.delivery || calls != 1 {
 				t.Fatalf("retry disposition = %+v, error = %v, runtime calls = %d", result, ae, calls)
 			}
 			msg.Text = "different content"
-			result, ae = op.submit(t.Context(), id, msg, rejectRetention)
-			if ae == nil || ae.Code != runtime.CodeConflict || result.filesTransferred || calls != 1 {
+			result, ae = op.Submit(t.Context(), id, msg, rejectRetention)
+			if ae == nil || ae.Code != runtime.CodeConflict || result.FilesTransferred || calls != 1 {
 				t.Fatalf("changed payload disposition = %+v, error = %v, runtime calls = %d", result, ae, calls)
 			}
 		})

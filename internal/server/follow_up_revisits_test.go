@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/followups"
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -24,19 +25,19 @@ import (
 // and leave the instructions whole; a fixed part over the budget is refused
 // before any effect.
 func TestRevisitBodyBoundsMaximumItems(t *testing.T) {
-	items := make([]state.FollowUp, revisitMaxItems)
+	items := make([]state.FollowUp, 20)
 	for i := range items {
 		sources := make([]state.FollowUpSource, followUpMaxSources)
 		for j := range sources {
 			sources[j] = state.FollowUpSource{Label: strings.Repeat("l", 500), Kind: "file", Path: "/p/x.go", LineFrom: 1, LineTo: 9, AgentID: "a_src"}
 		}
 		items[i] = state.FollowUp{ItemID: fmt.Sprintf("fu_%02d", i), Revision: 3, Status: "open", OriginAgentID: "a_origin",
-			OriginName: strings.Repeat("n", 256), Title: strings.Repeat("t", followUpMaxTitle),
-			Description: strings.Repeat("d", followUpMaxDescription), CaptureSelection: strings.Repeat("s", followUpMaxSelection),
-			CaptureInput: strings.Repeat("i", followUpMaxText), Sources: sources}
+			OriginName: strings.Repeat("n", 256), Title: strings.Repeat("t", followups.MaxTitle),
+			Description: strings.Repeat("d", followups.MaxDescription), CaptureSelection: strings.Repeat("s", followups.MaxSelection),
+			CaptureInput: strings.Repeat("i", 16000), Sources: sources}
 	}
-	instructions := strings.Repeat("x", revisitMaxInstructions)
-	body, err := revisitBody(items, instructions)
+	instructions := strings.Repeat("x", followups.RevisitMaxInstructions)
+	body, err := followups.RevisitBody(items, instructions)
 	if err != nil {
 		t.Fatalf("maximum valid selection refused: %v", err)
 	}
@@ -52,32 +53,32 @@ func TestRevisitBodyBoundsMaximumItems(t *testing.T) {
 		t.Fatal("instructions were cut or clipping was not marked")
 	}
 	// A single maximum item still fits and marks where it was clipped.
-	one, err := revisitBody(items[:1], "")
-	if err != nil || len(one) > maxAnnotationMailBytes || !strings.Contains(one, revisitClipMarker) {
+	one, err := followups.RevisitBody(items[:1], "")
+	if err != nil || len(one) > maxAnnotationMailBytes || !strings.Contains(one, " … [clipped; read the full follow-up]") {
 		t.Fatalf("single item = %d bytes, %v", len(one), err)
 	}
 	// Clipping multi-byte prose lands on a rune boundary at every share size.
 	for n := 1; n <= 12; n++ {
 		mixed := append([]state.FollowUp(nil), items[:n]...)
 		for i := range mixed {
-			mixed[i].Description = strings.Repeat("é界😀", followUpMaxDescription/9)
-			mixed[i].CaptureSelection = strings.Repeat("界", followUpMaxSelection/3)
+			mixed[i].Description = strings.Repeat("é界😀", followups.MaxDescription/9)
+			mixed[i].CaptureSelection = strings.Repeat("界", followups.MaxSelection/3)
 			mixed[i].Sources = nil
 		}
-		got, err := revisitBody(mixed, "")
+		got, err := followups.RevisitBody(mixed, "")
 		if err != nil || len(got) > maxAnnotationMailBytes || !utf8.ValidString(got) {
 			t.Fatalf("%d multi-byte items = %d bytes, valid %v, %v", n, len(got), utf8.ValidString(got), err)
 		}
 	}
 	// Wide multi-byte titles can push the fixed part over the budget.
-	wide := make([]state.FollowUp, revisitMaxItems)
+	wide := make([]state.FollowUp, 20)
 	for i := range wide {
 		wide[i] = state.FollowUp{ItemID: fmt.Sprintf("fu_%02d", i), Revision: 1, Status: "open",
 			Title: strings.Repeat("界", 200), OriginName: strings.Repeat("界", 100), OriginAgentID: "a_origin"}
 	}
-	if _, err := revisitBody(wide, strings.Repeat("界", revisitMaxInstructions)); err == nil {
+	if _, err := followups.RevisitBody(wide, strings.Repeat("界", followups.RevisitMaxInstructions)); err == nil {
 		t.Fatal("oversized fixed part admitted")
-	} else if _, ok := err.(followUpValidation); !ok {
+	} else if _, ok := err.(followups.Validation); !ok {
 		t.Fatalf("refusal is not an editable validation: %T %v", err, err)
 	}
 }
@@ -125,7 +126,7 @@ func projectAgents(t *testing.T, srv *Server) int {
 func TestFollowUpRevisitNewAgentRecoversAfterLostResponse(t *testing.T) {
 	srv, h, agentID, _ := followUpServer(t, nil)
 	f := agentItem(t, srv, agentID, "n1")
-	r, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-new", []state.FollowUp{f}, "new", "")))
+	r, err := srv.followUps().revisit.AcceptRevisit(decodeRevisitInput(t, revisitRequest("rv-new", []state.FollowUp{f}, "new", "")).decision())
 	if err != nil || r.TargetAgentID == "" || r.State != state.RevisitPrepared {
 		t.Fatalf("accept = %+v %v", r, err)
 	}
@@ -186,7 +187,7 @@ func TestFollowUpRevisitNewAgentRecoversAfterLostResponse(t *testing.T) {
 func TestFollowUpRevisitRejectsPreHandshakeIdentity(t *testing.T) {
 	srv, h, agentID, _ := followUpServer(t, nil)
 	f := agentItem(t, srv, agentID, "pre-handshake")
-	r, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-before-ready", []state.FollowUp{f}, "new", "")))
+	r, err := srv.followUps().revisit.AcceptRevisit(decodeRevisitInput(t, revisitRequest("rv-before-ready", []state.FollowUp{f}, "new", "")).decision())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +219,7 @@ func TestFollowUpRevisitRefusesReplacementProjectOnResume(t *testing.T) {
 		t.Run(fmt.Sprintf("launched=%t", launched), func(t *testing.T) {
 			srv, h, agentID, _ := followUpServer(t, nil)
 			f := agentItem(t, srv, agentID, "replacement")
-			r, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-replacement", []state.FollowUp{f}, "new", "")))
+			r, err := srv.followUps().revisit.AcceptRevisit(decodeRevisitInput(t, revisitRequest("rv-replacement", []state.FollowUp{f}, "new", "")).decision())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -376,18 +377,18 @@ func TestFollowUpRevisitSourceDeliversOnce(t *testing.T) {
 	// A crash after the prompt call leaves the receipt sending; the retained
 	// chat-input receipt settles it without another prompt.
 	g := agentItem(t, srv, agentID, "s2")
-	r, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-lost", []state.FollowUp{g}, "source", "")))
+	r, err := srv.followUps().revisit.AcceptRevisit(decodeRevisitInput(t, revisitRequest("rv-lost", []state.FollowUp{g}, "source", "")).decision())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := srv.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitSending, "", "", "", state.RevisitPrepared); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{AgentID: agentID, RequestID: revisitPromptID(r.CollectionID, r.RequestID),
+	if err := srv.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{AgentID: agentID, RequestID: followups.RevisitPromptID(r.CollectionID, r.RequestID),
 		PayloadHash: "h", MessageJSON: "{}", Action: "prompt"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.stateStore.SetAttachmentDelivery(agentID, revisitPromptID(r.CollectionID, r.RequestID), "unknown"); err != nil {
+	if err := srv.stateStore.SetAttachmentDelivery(agentID, followups.RevisitPromptID(r.CollectionID, r.RequestID), "unknown"); err != nil {
 		t.Fatal(err)
 	}
 	code, body = sendJSON(t, h, http.MethodPost, "/api/follow-ups/revisits", map[string]any{"request_id": "rv-lost", "collection_id": r.CollectionID, "resume": true})
@@ -418,14 +419,14 @@ func TestFollowUpRevisitDiscardSettlesStrandedSource(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			item := agentItem(t, srv, agentID, tc.name)
 			items := []state.FollowUp{item}
-			r, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest(tc.name, items, "source", "")))
+			r, err := srv.followUps().revisit.AcceptRevisit(decodeRevisitInput(t, revisitRequest(tc.name, items, "source", "")).decision())
 			if err != nil {
 				t.Fatal(err)
 			}
 			if moved, err := srv.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitSending, "", "", "", state.RevisitPrepared); err != nil || !moved {
 				t.Fatalf("stage stranded send = %v (%v)", moved, err)
 			}
-			promptID := revisitPromptID(r.CollectionID, r.RequestID)
+			promptID := followups.RevisitPromptID(r.CollectionID, r.RequestID)
 			if tc.inputDelivery != "" {
 				if err := srv.stateStore.CreateAttachmentReceipt(state.AttachmentReceipt{
 					AgentID: agentID, RequestID: promptID, MessageJSON: "{}", Action: "prompt",
@@ -460,7 +461,7 @@ func TestFollowUpRevisitDiscardSettlesStrandedSource(t *testing.T) {
 					t.Fatalf("discard = %d %s (%v)", code, body, err)
 				}
 			}
-			next, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest(tc.name+"-next", items, "source", "")))
+			next, err := srv.followUps().revisit.AcceptRevisit(decodeRevisitInput(t, revisitRequest(tc.name+"-next", items, "source", "")).decision())
 			if err != nil || next.RequestID != tc.name+"-next" {
 				t.Fatalf("admit fresh overlapping command = %+v (%v)", next, err)
 			}
@@ -679,7 +680,7 @@ func TestFollowUpRevisitReconcilesInputMovedByAssignmentHandoff(t *testing.T) {
 	srv, h, agentID, before := followUpServer(t, nil)
 	srv.recovering.Store(true)
 	f := agentItem(t, srv, agentID, "handoff")
-	r, err := srv.followUps().revisit.acceptRevisit(decodeRevisitInput(t, revisitRequest("rv-handoff", []state.FollowUp{f}, "source", "")))
+	r, err := srv.followUps().revisit.AcceptRevisit(decodeRevisitInput(t, revisitRequest("rv-handoff", []state.FollowUp{f}, "source", "")).decision())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -692,7 +693,7 @@ func TestFollowUpRevisitReconcilesInputMovedByAssignmentHandoff(t *testing.T) {
 	if _, err := srv.stateStore.AdvanceFollowUpRevisit(r.CollectionID, r.RequestID, state.RevisitSending, "", "", "", state.RevisitPrepared); err != nil {
 		t.Fatal(err)
 	}
-	promptID := revisitPromptID(r.CollectionID, r.RequestID)
+	promptID := followups.RevisitPromptID(r.CollectionID, r.RequestID)
 	delivery, _, ae := srv.deliverConversationPrompt(context.Background(), agentID, runtime.Message{Text: r.Body, RequestID: promptID}, false)
 	if ae != nil || delivery != "queued" {
 		t.Fatalf("admission = %q %v", delivery, ae)

@@ -16,6 +16,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/submission"
 )
 
 const inputSnapshot = `{"version":2,"title":"x","orchestrator_role":"impl","inputs":[],"stages":[{"id":"stage","title":"Stage","objective":"work","inputs":[],"outputs":[]}]}`
@@ -572,7 +573,7 @@ func TestMovedInputCannotReplayOverSuccessorsSendNow(t *testing.T) {
 	if resp, body := queueRequest(t, http.MethodPost, successorURL, command); resp.StatusCode != http.StatusConflict || queueErrorCode(body) != "conflict" {
 		t.Errorf("ordinary Send under the successor's Send now ID: %d %v", resp.StatusCode, body)
 	}
-	if _, ae := resolveDraftRefusal(srv.stateStore, successor, sharedID, "message_too_large"); ae == nil || ae.Code != runtime.CodeConflict {
+	if _, ae := submission.ResolveDraftRefusal(srv.stateStore, successor, sharedID, "message_too_large"); ae == nil || ae.Code != runtime.CodeConflict {
 		t.Errorf("draft refusal lookup under the successor's Send now ID: %v", ae)
 	}
 	assertSendNow()

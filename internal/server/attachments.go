@@ -1,8 +1,6 @@
 package server
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -19,6 +17,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/submission"
 )
 
 const attachmentRequestLimit = 26 << 20
@@ -254,35 +253,10 @@ type messageRequest struct {
 	TrackDraftAdmission bool `json:"track_draft_admission,omitempty"`
 }
 
-// originalRequest is the immutable replay evidence of an accepted Send: the
-// action, recovery source, text and ordered attachment selectors with their
-// fingerprinted descriptor metadata, never bytes (TS-02.R73).
-type originalRequest struct {
-	Action            string                  `json:"action"`
-	RecoveryRequestID string                  `json:"recovery_request_id,omitempty"`
-	Text              string                  `json:"text"`
-	Attachments       []attachment.Descriptor `json:"attachments,omitempty"`
-}
-
-func originalRequestJSON(action, recoverySource string, msg runtime.Message) string {
-	data, err := json.Marshal(originalRequest{Action: action, RecoveryRequestID: recoverySource, Text: msg.Text, Attachments: msg.Attachments})
-	if err != nil {
-		return ""
-	}
-	return string(data)
-}
-
 // errRequestContentConflict reports a request ID reused for other content.
 var errRequestContentConflict = state.ErrChatSubmissionConflict
 
 var errMessageReceiptRead = errors.New("cannot read message receipt")
-
-func chatSubmissionLookupError(err error) *runtime.APIError {
-	if errors.Is(err, errRequestContentConflict) {
-		return apiError(runtime.CodeConflict, errRequestContentConflict.Error())
-	}
-	return apiError(runtime.CodeInternal, errMessageReceiptRead.Error())
-}
 
 // replayAttachments resolves a JSON replay's attachment IDs from the accepted
 // receipt's original-request evidence, before any retained file is opened, so
@@ -309,7 +283,7 @@ func (s *Server) replayAttachments(agentID string, req *messageRequest) ([]attac
 	if rec.OriginalJSON == "" {
 		return nil, false, nil
 	}
-	var original originalRequest
+	var original submission.OriginalRequest
 	if err := json.Unmarshal([]byte(rec.OriginalJSON), &original); err != nil {
 		return nil, false, nil
 	}
@@ -342,18 +316,6 @@ func (s *Server) releaseAttachmentUpload(id string) {
 	s.attachmentMu.Lock()
 	delete(s.attachmentBusy, id)
 	s.attachmentMu.Unlock()
-}
-
-func validRequestID(id string) bool {
-	if len(id) == 0 || len(id) > 128 {
-		return false
-	}
-	for _, c := range id {
-		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '-' || c == '_') {
-			return false
-		}
-	}
-	return true
 }
 
 func decodeMessageJSON(r io.Reader, out *messageRequest) error {
@@ -389,7 +351,7 @@ func attachmentAdmissionError(err error) *runtime.APIError {
 	case errors.Is(err, errAttachmentBusy), errors.Is(err, errRequestContentConflict):
 		return apiError(runtime.CodeConflict, err.Error())
 	case errors.Is(err, errMessageReceiptRead):
-		return chatSubmissionLookupError(err)
+		return submission.ChatSubmissionLookupError(err)
 	case errors.As(err, &bodyLimit), errors.Is(err, attachment.ErrFileTooLarge), errors.Is(err, attachment.ErrTotalTooLarge), errors.Is(err, attachment.ErrTooManyFiles):
 		return apiError(runtime.CodeAttachmentLimit, "Choose up to 10 files, at most 10 MiB each and 25 MiB total")
 	case errors.Is(err, attachment.ErrInvalidImage):
@@ -594,25 +556,6 @@ func (s *Server) parseMessageMode(w http.ResponseWriter, r *http.Request, claime
 	return msg, created, nil
 }
 
-func messagePayloadHash(action string, msg runtime.Message) string {
-	// Opaque ids differ on a multipart retry; hashes and ordered metadata define
-	// the payload. The action prevents reusing Send's receipt for Steer.
-	type item struct {
-		Name, MIME, Hash, Kind string
-		Size                   int64
-	}
-	files := []item{}
-	for _, d := range msg.Attachments {
-		files = append(files, item{d.Name, d.MIMEType, d.SHA256, d.Kind, d.Size})
-	}
-	data, _ := json.Marshal(struct {
-		Action, Text string
-		Files        []item
-	}{action, msg.Text, files})
-	sum := sha256.Sum256(data)
-	return hex.EncodeToString(sum[:])
-}
-
 func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, action string) {
 	id := r.PathValue("id")
 	agent, err := s.stateStore.ReadAgent(id)
@@ -627,7 +570,7 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 	// An edit owns this conversation's input until its replacement is
 	// dispatched; refuse before anything is accepted (TS-01.R51).
 	if _, err := s.stateStore.OpenEdit(id); err == nil {
-		writeAPIError(w, sessionOpError(runtime.ErrEditInProgress))
+		writeAPIError(w, submission.SessionOpError(runtime.ErrEditInProgress))
 		return
 	} else if !errors.Is(err, state.ErrNotFound) {
 		writeAPIError(w, apiError(runtime.CodeInternal, "cannot read conversation"))
@@ -717,116 +660,57 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 		}
 	}
 	if action == "prompt" {
-		op := sendSubmission{
-			store: s.stateStore, log: s.log, attachmentStartupErr: s.attachmentStartupErr,
-			admitConversation: s.admitConversationInput, continueQueuedInput: s.continueQueuedInput,
-			expireHandoffs: s.publishExpiredChatHandoffs, notifyRecoveryChanged: s.publishInputRecoveryChanged,
-			sendMessage: s.registry.SendMessageOrHold, wake: s.wakeAgent,
+		op := submission.Send{MapAdmissionError: pipelineAPIError,
+			Store: s.stateStore, Log: s.log, AttachmentStartupErr: s.attachmentStartupErr,
+			AdmitConversation: s.admitConversationInput, ContinueQueuedInput: s.continueQueuedInput,
+			ExpireHandoffs: s.publishExpiredChatHandoffs, NotifyRecoveryChanged: s.publishInputRecoveryChanged,
+			SendMessage: s.registry.SendMessageOrHold, Wake: s.wakeAgent,
 		}
-		result, ae := op.submit(r.Context(), id, msg, req.RecoveryRequestID, req.TrackDraftAdmission, func() {
+		result, ae := op.Submit(r.Context(), id, msg, req.RecoveryRequestID, req.TrackDraftAdmission, func() {
 			owned = true
 			retainFiles()
 		})
-		owned = result.filesTransferred
+		owned = result.FilesTransferred
 		switch {
 		case ae != nil:
 			writeAPIError(w, ae)
-		case result.replay:
-			s.writeAttachmentReplay(w, result.receipt)
+		case result.Replay:
+			s.writeAttachmentReplay(w, result.Receipt)
 		default:
-			s.writeAttachmentAcceptance(w, result.receipt)
+			s.writeAttachmentAcceptance(w, result.Receipt)
 		}
 		return
 	}
-	op := steerReceiptOperation{store: s.stateStore, attachmentStartupErr: s.attachmentStartupErr}
+	op := submission.SteerReceipts{Store: s.stateStore, AttachmentStartupErr: s.attachmentStartupErr}
 	if promoting {
-		promotion := promotionSubmission{
-			receipts: op, heldMessage: s.registry.HeldMessage, steerMessage: s.registry.SteerMessage,
+		promotion := submission.Promotion{
+			Receipts: op, HeldMessage: s.registry.HeldMessage, SteerMessage: s.registry.SteerMessage,
 		}
-		result, ae := promotion.submit(r.Context(), id, msg, req.HeldID, req.ExpectedRevision)
+		result, ae := promotion.Submit(r.Context(), id, msg, req.HeldID, req.ExpectedRevision)
 		s.writeSteerSubmission(w, id, result, ae)
 		return
 	}
 
-	steer := typedSteerSubmission{receipts: op, steerMessage: s.registry.SteerMessage}
-	result, ae := steer.submit(r.Context(), id, msg, func() {
+	steer := submission.TypedSteer{MapAdmissionError: pipelineAPIError, Receipts: op, SteerMessage: s.registry.SteerMessage}
+	result, ae := steer.Submit(r.Context(), id, msg, func() {
 		owned = true
 		retainFiles()
 	})
-	owned = result.filesTransferred
+	owned = result.FilesTransferred
 	s.writeSteerSubmission(w, id, result, ae)
 }
 
-func (s *Server) writeSteerSubmission(w http.ResponseWriter, id string, result steerSubmissionResult, ae *runtime.APIError) {
+func (s *Server) writeSteerSubmission(w http.ResponseWriter, id string, result submission.SteerResult, ae *runtime.APIError) {
 	switch {
 	case ae != nil:
 		writeAPIError(w, ae)
-	case result.replay:
-		s.writeAttachmentReplay(w, result.receipt)
-	case result.receipt.RequestID != "":
-		s.writeAttachmentAcceptance(w, result.receipt)
+	case result.Replay:
+		s.writeAttachmentReplay(w, result.Receipt)
+	case result.Receipt.RequestID != "":
+		s.writeAttachmentAcceptance(w, result.Receipt)
 	default:
-		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "agent_id": id, "outcome": string(result.outcome)})
+		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "agent_id": id, "outcome": string(result.Outcome)})
 	}
-}
-
-// Outcomes of a chat-input receipt read after its sender lost the result.
-const (
-	inputAccepted  = "accepted"  // the conversation or its assignment owns it
-	inputUncertain = "uncertain" // it may have reached the provider; never replayed
-	inputRefused   = "refused"   // refused before any effect; a deliberate resend is safe
-)
-
-// acceptedInputOutcome is the one recovery rule for a durable chat-input
-// receipt found through AcceptedAttachmentReceipt, so input since moved to
-// its assignment's new owner still counts as accepted (TS-09.R69). Input
-// retained for or claimed by an assignment continuation reads as queued,
-// as writeAttachmentAcceptance reports it.
-func acceptedInputOutcome(in state.AttachmentReceipt) (outcome, delivery string) {
-	switch {
-	case in.Delivery == "failed":
-		return inputRefused, ""
-	case in.Delivery == "prepared" && (in.AssignmentTaskID != "" || in.ClaimedTaskID != ""):
-		return inputAccepted, "queued"
-	case in.Delivery == "unknown" || in.Delivery == "prepared":
-		return inputUncertain, ""
-	default:
-		return inputAccepted, receiptDelivery(in.Delivery)
-	}
-}
-
-// receiptDelivery reports only a submitted receipt as sent; an uncertain,
-// released or failed receipt keeps its own name so no caller reads it as sent.
-func receiptDelivery(delivery string) string {
-	switch delivery {
-	case "claimed", "writing", "submitted":
-		// Admitted to a provider turn; never a claim of consumption (TS-03.R99).
-		return "sent"
-	case "withdrawing":
-		return "released"
-	}
-	return delivery
-}
-
-// steerRefusalText keeps the adapter's own reason without the runtime's
-// retained-bytes marker joined to it.
-func steerRefusalText(err error) string {
-	reason := ""
-	if joined, ok := err.(interface{ Unwrap() []error }); ok {
-		for _, e := range joined.Unwrap() {
-			if !errors.Is(e, runtime.ErrMessageAccepted) {
-				reason = e.Error()
-			}
-		}
-	}
-	if reason == "" && err != nil && !errors.Is(err, runtime.ErrMessageAccepted) {
-		reason = err.Error()
-	}
-	text := "The agent refused this steered message; nothing was delivered."
-	if reason != "" {
-		text += " " + reason
-	}
-	return text
 }
 
 // writeAttachmentReplay answers a repeated request with the receipt an earlier
@@ -857,7 +741,7 @@ func (s *Server) writeAttachmentAcceptance(w http.ResponseWriter, rec state.Atta
 	}
 	if rec.Delivery == "failed" {
 		if rec.Action == "steer" {
-			writeAPIError(w, apiError(runtime.CodeInternal, steerRefusalText(nil)))
+			writeAPIError(w, apiError(runtime.CodeInternal, submission.SteerRefusalText(nil)))
 		} else {
 			writeAPIError(w, apiError(runtime.CodeConflict, "The message was refused and was not delivered; send it again deliberately."))
 		}
@@ -871,7 +755,7 @@ func (s *Server) writeAttachmentAcceptance(w http.ResponseWriter, rec state.Atta
 	if rec.Delivery == "held" {
 		after, heldID = rec.AfterSeq, rec.QueueEntryID
 	}
-	body := map[string]any{"accepted": true, "agent_id": rec.AgentID, "request_id": rec.RequestID, "attachments": attachments, "attachment_delivery": rec.Delivery, "delivery": receiptDelivery(rec.Delivery), "after_seq": after, "held_id": heldID}
+	body := map[string]any{"accepted": true, "agent_id": rec.AgentID, "request_id": rec.RequestID, "attachments": attachments, "attachment_delivery": rec.Delivery, "delivery": submission.ReceiptDelivery(rec.Delivery), "after_seq": after, "held_id": heldID}
 	if rec.QuotaPending {
 		body["delivery"] = "quota_pending"
 	}
@@ -883,3 +767,5 @@ func (s *Server) writeAttachmentAcceptance(w http.ResponseWriter, rec state.Atta
 	}
 	writeJSON(w, http.StatusAccepted, body)
 }
+
+func validRequestID(id string) bool { return submission.ValidRequestID(id) }

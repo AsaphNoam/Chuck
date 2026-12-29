@@ -24,6 +24,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/contextref"
+	"github.com/AsaphNoam/Chuck/internal/followups"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
@@ -200,7 +201,7 @@ func liveWarmSidecar(t *testing.T, provider string) {
 	if captured.Generation.State != "pending" {
 		t.Fatalf("capture did not return before provider work: %s", captured.Generation.State)
 	}
-	input, err := followUpInput(t.Context(), srv.sidecarRetrieval.refs, captured, headBefore)
+	input, err := followups.BuildInput(t.Context(), srv.sidecarRetrieval.refs, captured, headBefore)
 	if err != nil || strings.Contains(input, detail) || !strings.Contains(input, corrected) {
 		t.Fatalf("bounded formulation input must contain the correction and withhold the checksum: %v", err)
 	}

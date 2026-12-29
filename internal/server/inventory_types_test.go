@@ -23,8 +23,9 @@ import (
 const inventoryModule = "github.com/AsaphNoam/Chuck/internal/"
 
 type inventoryPackage struct {
-	files []*ast.File
-	info  *types.Info
+	files   []*ast.File
+	info    *types.Info
+	fileSet *token.FileSet
 }
 
 // Use the compiler's export data for dependencies and type-check the
@@ -34,7 +35,7 @@ var loadInventoryPackages = sync.OnceValues(func() (map[string]inventoryPackage,
 		ImportPath, Dir, Export string
 		GoFiles                 []string
 	}
-	cmd := exec.Command("go", "list", "-buildvcs=false", "-deps", "-export", "-json", ".", "../agentlife", "../pipeline", "../rooms", "../tasks", "../quota")
+	cmd := exec.Command("go", "list", "-buildvcs=false", "-deps", "-export", "-json", ".", "../agentlife", "../pipeline", "../rooms", "../tasks", "../quota", "../followups", "../submission")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -63,7 +64,7 @@ var loadInventoryPackages = sync.OnceValues(func() (map[string]inventoryPackage,
 		Sizes: types.SizesFor("gc", runtime.GOARCH),
 	}
 	packages := make(map[string]inventoryPackage)
-	for _, name := range []string{"server", "agentlife", "pipeline", "rooms", "tasks", "quota"} {
+	for _, name := range []string{"server", "agentlife", "pipeline", "rooms", "tasks", "quota", "followups", "submission"} {
 		path := inventoryModule + name
 		pkg, ok := listed[path]
 		if !ok || len(pkg.GoFiles) == 0 {
@@ -78,6 +79,7 @@ var loadInventoryPackages = sync.OnceValues(func() (map[string]inventoryPackage,
 			files = append(files, file)
 		}
 		info := &types.Info{
+			Types:      make(map[ast.Expr]types.TypeAndValue),
 			Defs:       make(map[*ast.Ident]types.Object),
 			Uses:       make(map[*ast.Ident]types.Object),
 			Selections: make(map[*ast.SelectorExpr]*types.Selection),
@@ -85,7 +87,7 @@ var loadInventoryPackages = sync.OnceValues(func() (map[string]inventoryPackage,
 		if _, err := config.Check(path, fset, files, info); err != nil {
 			return nil, fmt.Errorf("type-check %s: %w", path, err)
 		}
-		packages[name] = inventoryPackage{files: files, info: info}
+		packages[name] = inventoryPackage{files: files, info: info, fileSet: fset}
 	}
 	return packages, nil
 })

@@ -18,6 +18,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/submission"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
@@ -67,11 +68,11 @@ func (s *Server) handleGetPrompt(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		if !errors.Is(err, runtime.ErrNoHandle) {
-			writeAPIError(w, sessionOpError(err))
+			writeAPIError(w, submission.SessionOpError(err))
 			return
 		}
 		if _, e := s.stateStore.ReadAgent(id); e != nil {
-			writeAPIError(w, sessionOpError(err))
+			writeAPIError(w, submission.SessionOpError(err))
 			return
 		}
 	}
@@ -122,10 +123,6 @@ func (s *Server) handleGetPrompt(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, body)
 }
 
-func recoveryChangedError() *runtime.APIError {
-	return apiError(runtime.CodeRecoveryChanged, "This recovered message is no longer available for this action. Refresh its delivery status.")
-}
-
 func (s *Server) publishInputRecoveryChanged(agentID, requestID string) {
 	s.eventBus.Publish("input_recovery_changed", &agentID, map[string]any{"request_id": requestID})
 }
@@ -153,7 +150,7 @@ func (s *Server) handleWithdrawPrompt(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !dismissed {
-			writeAPIError(w, recoveryChangedError())
+			writeAPIError(w, submission.RecoveryChangedError())
 			return
 		}
 		s.publishInputRecoveryChanged(id, requestID)
@@ -166,7 +163,7 @@ func (s *Server) handleWithdrawPrompt(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, apiError(runtime.CodeHeldChanged, "More than one message is queued; withdraw a specific one."))
 			return
 		}
-		writeAPIError(w, sessionOpError(err))
+		writeAPIError(w, submission.SessionOpError(err))
 		return
 	}
 	body := map[string]any{"accepted": true, "agent_id": id, "delivery": "withdrawn", "withdrawn": withdrawn}
@@ -180,28 +177,6 @@ func (s *Server) handleWithdrawPrompt(w http.ResponseWriter, r *http.Request) {
 // An empty text steers the held follow-up, which is the only way to send one.
 func (s *Server) handleSteer(w http.ResponseWriter, r *http.Request) {
 	s.handleMessageAction(w, r, "steer")
-}
-
-// steerError maps a steer failure to an APIError. An adapter that does not
-// advertise steering and an empty steer with nothing held are both conflicts
-// against the live session's state; an adapter refusal carries its own reason
-// upstream rather than being downgraded to a queue (TS-03.R39, INV §8).
-func steerError(err error) *runtime.APIError {
-	switch {
-	case errors.Is(err, runtime.ErrNoHandle):
-		return apiError(runtime.CodeNotFound, "agent not started")
-	case errors.Is(err, runtime.ErrSteeringUnsupported):
-		return apiError(runtime.CodeConflict, "this agent's adapter does not support steering")
-	case errors.Is(err, runtime.ErrNothingHeld):
-		return apiError(runtime.CodeConflict, "no message is held for this agent")
-	case errors.Is(err, runtime.ErrHeldChanged):
-		return apiError(runtime.CodeHeldChanged, "held message changed; reload before steering")
-	case errors.Is(err, runtime.ErrHistoryUnavailable), errors.Is(err, runtime.ErrTurnInFlight), errors.Is(err, runtime.ErrEditInProgress):
-		// The same recoverable refusals Send reports: nothing reached the agent.
-		return sessionOpError(err)
-	default:
-		return apiError(runtime.CodeInternal, err.Error())
-	}
 }
 
 // handleValidateAnnotations checks a new-agent batch before the UI launches its
@@ -299,18 +274,18 @@ func (s *Server) handleAnnotations(w http.ResponseWriter, r *http.Request) {
 			if body.Target.Kind == "self" && !body.Target.Steer && receipt.State != "accepted" {
 				if input, inputErr := s.stateStore.AcceptedAttachmentReceipt(sourceID, "annotation-"+commandID); inputErr == nil {
 					expected := runtime.Message{Text: runtime.FormatAnnotationBlock(body), RequestID: input.RequestID}
-					if input.PayloadHash != messagePayloadHash("prompt", expected) {
+					if input.PayloadHash != submission.MessagePayloadHash("prompt", expected) {
 						writeAPIError(w, apiError(runtime.CodeConflict, "annotation input identity already belongs to different content"))
 						return
 					}
-					outcome, _ := acceptedInputOutcome(input)
-					if outcome == inputUncertain && !input.QuotaPending {
+					outcome, _ := submission.AcceptedInputOutcome(input)
+					if outcome == submission.InputUncertain && !input.QuotaPending {
 						ae := apiError(runtime.CodeDeliveryUncertain, "This message may already have reached the agent. Inspect history; recover it only with a deliberate new Send.")
 						ae.Details = map[string]any{"agent_id": sourceID, "request_id": input.RequestID, "recovery": "/api/sessions/" + sourceID + "/prompt"}
 						writeAPIError(w, ae)
 						return
 					}
-					if outcome == inputRefused {
+					if outcome == submission.InputRefused {
 						writeAPIError(w, apiError(runtime.CodeConflict, "The message was refused and was not delivered; send it again deliberately."))
 						return
 					}
@@ -548,14 +523,14 @@ func (s *Server) deliverConversationPrompt(ctx context.Context, agentID string, 
 		action = "steer"
 	}
 	raw, _ := json.Marshal(msg)
-	recorded := state.AttachmentReceipt{AgentID: agentID, RequestID: msg.RequestID, PayloadHash: messagePayloadHash(action, msg), MessageJSON: string(raw), Action: action}
+	recorded := state.AttachmentReceipt{AgentID: agentID, RequestID: msg.RequestID, PayloadHash: submission.MessagePayloadHash(action, msg), MessageJSON: string(raw), Action: action}
 	if !steer {
 		admitted, ok, err := s.admitConversationInput(ctx, recorded, msg)
 		if err != nil {
 			return "", !ok, pipelineAPIError(err)
 		}
 		if ok {
-			delivery = receiptDelivery(admitted.Delivery)
+			delivery = submission.ReceiptDelivery(admitted.Delivery)
 			if admitted.Delivery == "prepared" {
 				delivery = "queued"
 			}
@@ -585,14 +560,14 @@ func (s *Server) deliverConversationPrompt(ctx context.Context, agentID string, 
 		}
 		if steer {
 			if errors.Is(err, runtime.ErrSteerRefused) {
-				return apiError(runtime.CodeInternal, steerRefusalText(err))
+				return apiError(runtime.CodeInternal, submission.SteerRefusalText(err))
 			}
-			return steerError(err)
+			return submission.SteerError(err)
 		}
 		if ae, ok := err.(*runtime.APIError); ok {
 			return ae
 		}
-		return sessionOpError(err)
+		return submission.SessionOpError(err)
 	}
 	if steer {
 		outcome, err := s.registry.SteerMessage(ctx, agentID, msg)
@@ -1262,32 +1237,6 @@ func (s *Server) handleIdentity(w http.ResponseWriter, r *http.Request) {
 		"model":     agent.Model,
 		"interface": agent.Interface,
 	})
-}
-
-// sessionOpError maps a prompt/control error to an APIError (techspec §7.3).
-func sessionOpError(err error) *runtime.APIError {
-	switch {
-	case errors.Is(err, runtime.ErrNoHandle):
-		return apiError(runtime.CodeNotFound, "agent not started")
-	case errors.Is(err, runtime.ErrTurnInFlight):
-		return apiError(runtime.CodeConflict, "a turn is already in flight")
-	case errors.Is(err, runtime.ErrChatQueueFull):
-		// Refused before acceptance: the draft and the five entries stay (FS-03.R132).
-		return apiError(runtime.CodeQueueFull, "Queue full (5 of 5). Your message is kept; send it after a queued message goes out or withdraw one.")
-	case errors.Is(err, runtime.ErrTurnActive):
-		return apiError(runtime.CodeTurnActive, "A turn is running. The oldest queued message sends when it ends, or Steer it in.")
-	case errors.Is(err, runtime.ErrHeldChanged):
-		return heldChangedError()
-	case errors.Is(err, runtime.ErrEditInProgress):
-		// Refused before acceptance: the draft stays with the person (TS-01.R51).
-		return apiError(runtime.CodeEditInProgress, "Nothing was sent: this conversation is being edited. Your message is kept — send it once the edit finishes.")
-	case errors.Is(err, runtime.ErrHistoryUnavailable):
-		// A definite refusal: nothing reached the agent and the draft stays
-		// with the person; Stop and approvals remain available (FS-03.R99).
-		return apiError(runtime.CodeConflict, "Nothing was sent: this conversation's history can't be saved right now. Your message is kept — try again once storage is available.")
-	default:
-		return apiError(runtime.CodeInternal, err.Error())
-	}
 }
 
 // permissionError maps a Permission relay error to an APIError (techspec §7.6).

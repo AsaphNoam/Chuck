@@ -4,15 +4,16 @@ import (
 	"context"
 	"errors"
 
+	"github.com/AsaphNoam/Chuck/internal/followups"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
-func (s *Server) antigravityFollowUpPlan(ctx context.Context, f state.FollowUp, origin followUpOrigin, spec runtime.SidecarSpec,
+func (s *Server) antigravityFollowUpPlan(ctx context.Context, f state.FollowUp, origin followups.Origin, spec runtime.SidecarSpec,
 	matchesOrigin, nativeHeadCurrent func() bool) *runtime.AntigravitySidecarPlan {
 	chat := s.registry.Chat()
-	if origin.generation != "" && spec.Selection.ExecutorIdentity == "" {
+	if origin.Generation != "" && spec.Selection.ExecutorIdentity == "" {
 		return nil
 	}
 	native, fresh := chat.AntigravitySidecarBindings(spec.Selection)
@@ -22,7 +23,7 @@ func (s *Server) antigravityFollowUpPlan(ctx context.Context, f state.FollowUp, 
 	plan := &runtime.AntigravitySidecarPlan{
 		FreshBinding: fresh, NativeBinding: native,
 		Cleanup: state.SidecarCleanup{Attempt: f.Generation.Attempt, Consumer: "follow-up", OwnerID: f.ItemID,
-			BackendType: spec.Selection.BackendType, BackendID: origin.backend, ModelKey: origin.model, SourceCwd: spec.Selection.SourceCwd},
+			BackendType: spec.Selection.BackendType, BackendID: origin.Backend, ModelKey: origin.Model, SourceCwd: spec.Selection.SourceCwd},
 		Reserve: s.stateStore.ReserveFollowUpSidecar, RecordChild: s.stateStore.RecordSidecarAllocationChild,
 		Update: s.stateStore.UpdateSidecarAllocation, VerifyChild: s.stateStore.VerifySidecarAllocation,
 		Settle: func(a state.SidecarCleanup) error {
@@ -32,17 +33,15 @@ func (s *Server) antigravityFollowUpPlan(ctx context.Context, f state.FollowUp, 
 	if native != "" && spec.Origin != nil && nativeHeadCurrent() {
 		plan.SourceCut = s.antigravityFollowUpCut(ctx, f.OriginAgentID, spec.Provenance)
 	}
-	generation := &s.followUps().generation
+	generation := s.followUps().generation
 	plan.Admit = func(native bool, effect func() error) error {
 		// This is the isolated transport's pre-write commit point. Mutations
 		// may supersede an admitted effect, then cancel its context without
 		// releasing allocation ownership. Native compare-and-fork additionally
 		// checks the exact provider head after these local locks are released.
-		return s.execution.AdmitFollowUpSidecar(f.OriginAgentID, func(busy bool) error {
-			return generation.admitSidecar(f, func() bool {
-				return !busy && matchesOrigin() && (!native || nativeHeadCurrent())
-			}, effect)
-		})
+		return generation.AdmitSidecar(f, s.execution.AdmitFollowUpSidecar, func() bool {
+			return matchesOrigin() && (!native || nativeHeadCurrent())
+		}, effect)
 	}
 	return plan
 }

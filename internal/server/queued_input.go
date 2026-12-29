@@ -9,6 +9,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/pipeline"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/submission"
 )
 
 // admitConversationInput is shared by ordinary messages and self annotations:
@@ -16,7 +17,7 @@ import (
 func (s *Server) admitConversationInput(ctx context.Context, receipt state.AttachmentReceipt, msg runtime.Message) (state.AttachmentReceipt, bool, error) {
 	taskID, queued, err := s.stateStore.QueueAssignmentInput(receipt)
 	if err != nil {
-		return replayConversationInput(s.stateStore, receipt, err)
+		return submission.ReplayConversationInput(s.stateStore, receipt, err)
 	}
 	if queued {
 		receipt.Delivery, receipt.AssignmentTaskID = "prepared", taskID
@@ -105,7 +106,7 @@ func (s *Server) continueRunFromConversation(ctx context.Context, receipt state.
 	}
 	ok, err := s.pipelineMgr.ContinueFromOwner(ctx, strings.TrimSpace(msg.Text), receipt)
 	if err != nil {
-		if replay, accepted, replayErr := replayConversationInput(s.stateStore, receipt, nil); accepted || replayErr != nil {
+		if replay, accepted, replayErr := submission.ReplayConversationInput(s.stateStore, receipt, nil); accepted || replayErr != nil {
 			return replay, accepted, replayErr
 		}
 		reason := "store_failure"
@@ -119,7 +120,7 @@ func (s *Server) continueRunFromConversation(ctx context.Context, receipt state.
 	}
 	if !ok {
 		// A concurrent copy of this command may already have advanced the run.
-		if replay, accepted, err := replayConversationInput(s.stateStore, receipt, nil); accepted || err != nil {
+		if replay, accepted, err := submission.ReplayConversationInput(s.stateStore, receipt, nil); accepted || err != nil {
 			return replay, accepted, err
 		}
 		return state.AttachmentReceipt{}, false, nil
@@ -130,23 +131,6 @@ func (s *Server) continueRunFromConversation(ctx context.Context, receipt state.
 	}
 	s.logRunInputTransition(recorded)
 	return recorded, true, nil
-}
-
-func replayConversationInput(store *state.Store, receipt state.AttachmentReceipt, cause error) (state.AttachmentReceipt, bool, error) {
-	previous, err := store.ChatMessageReceipt(receipt.AgentID, receipt.RequestID)
-	if errors.Is(err, state.ErrChatSubmissionConflict) || errors.Is(cause, state.ErrChatSubmissionConflict) {
-		return state.AttachmentReceipt{}, false, chatSubmissionLookupError(state.ErrChatSubmissionConflict)
-	}
-	if err != nil && !errors.Is(err, state.ErrNotFound) {
-		return state.AttachmentReceipt{}, false, chatSubmissionLookupError(err)
-	}
-	if err != nil {
-		return state.AttachmentReceipt{}, false, cause
-	}
-	if previous.PayloadHash != receipt.PayloadHash {
-		return state.AttachmentReceipt{}, false, apiError(runtime.CodeConflict, "request id already belongs to different content")
-	}
-	return previous, true, nil
 }
 
 // logRunInputTransition records which visit accepted a chat Send that continued

@@ -13,29 +13,26 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/submission"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
 // Chat follow-up queue resource extensions (FS-03.R132–R135, TS-03.R99).
 
-func heldChangedError() *runtime.APIError {
-	return apiError(runtime.CodeHeldChanged, "This queued message changed or is no longer pending. Refresh the queue and try again.")
-}
-
 func (s *Server) handleSendNow(w http.ResponseWriter, r *http.Request, id, requestID, heldID string, revision int64) {
-	op := sendNowSubmission{
-		store:                  s.stateStore,
-		admitHead:              s.registry.SendNow,
-		publishRecoveryChanged: s.publishInputRecoveryChanged,
+	op := submission.SendNow{
+		Store:                  s.stateStore,
+		AdmitHead:              s.registry.SendNow,
+		PublishRecoveryChanged: s.publishInputRecoveryChanged,
 	}
-	result, ae := op.submit(r.Context(), id, requestID, heldID, revision)
+	result, ae := op.Submit(r.Context(), id, requestID, heldID, revision)
 	switch {
 	case ae != nil:
 		writeAPIError(w, ae)
-	case result.replay:
-		s.writeAttachmentReplay(w, result.receipt)
+	case result.Replay:
+		s.writeAttachmentReplay(w, result.Receipt)
 	default:
-		s.writeAttachmentAcceptance(w, result.receipt)
+		s.writeAttachmentAcceptance(w, result.Receipt)
 	}
 }
 
@@ -168,14 +165,14 @@ func (s *Server) handleWithdrawQueued(w http.ResponseWriter, r *http.Request, id
 	}
 	entry, err := s.stateStore.ChatQueueEntry(id, heldID)
 	if err != nil {
-		writeAPIError(w, heldChangedError())
+		writeAPIError(w, submission.HeldChangedError())
 		return true
 	}
 	var m runtime.Message
 	_ = json.Unmarshal([]byte(entry.MessageJSON), &m)
 	rec, handoffToken, expires, err := s.stateStore.WithdrawChatQueueEntry(id, state.ChatWithdrawal{HeldID: heldID, Revision: revision, Handoff: handoff == "draft"}, len(m.Attachments) == 0)
 	if errors.Is(err, state.ErrChatQueueChanged) {
-		writeAPIError(w, heldChangedError())
+		writeAPIError(w, submission.HeldChangedError())
 		return true
 	}
 	if err != nil {
@@ -201,32 +198,8 @@ func validHandoffToken(token string) bool {
 	return strings.HasPrefix(token, "hand_") && validRequestID(token)
 }
 
-func draftSendRefusedError() *runtime.APIError {
-	return apiError(runtime.CodeConflict, "This Send was already refused; send the corrected draft with a new request.")
-}
-
-// resolveDraftRefusal returns the acceptance that won the race, a failure to
-// verify the decision, or neither when the refusal is durable.
-func resolveDraftRefusal(store *state.Store, agentID, requestID, reason string) (state.AttachmentReceipt, *runtime.APIError) {
-	decision, err := store.RecordDraftSendRefusal(agentID, requestID, reason)
-	if errors.Is(err, state.ErrChatSubmissionConflict) {
-		return state.AttachmentReceipt{}, chatSubmissionLookupError(err)
-	}
-	if err == nil && decision == "refused" {
-		return state.AttachmentReceipt{}, nil
-	}
-	if err == nil && decision == "accepted" {
-		if rec, err := store.ChatMessageReceipt(agentID, requestID); err == nil {
-			return rec, nil
-		} else if errors.Is(err, state.ErrChatSubmissionConflict) {
-			return state.AttachmentReceipt{}, chatSubmissionLookupError(err)
-		}
-	}
-	return state.AttachmentReceipt{}, apiError(runtime.CodeInternal, "cannot verify the Send decision; check its status before retrying")
-}
-
 func (s *Server) recordDraftRefusal(w http.ResponseWriter, agentID, requestID, reason string) bool {
-	rec, ae := resolveDraftRefusal(s.stateStore, agentID, requestID, reason)
+	rec, ae := submission.ResolveDraftRefusal(s.stateStore, agentID, requestID, reason)
 	switch {
 	case ae != nil:
 		writeAPIError(w, ae)
@@ -271,7 +244,7 @@ func (s *Server) handleEditQueued(w http.ResponseWriter, r *http.Request) {
 	}()
 	if err != nil {
 		if errors.Is(err, state.ErrChatQueueChanged) {
-			writeAPIError(w, heldChangedError())
+			writeAPIError(w, submission.HeldChangedError())
 			return
 		}
 		s.refuseMessage(w, id, "queue_edit", req.RequestID, err)
@@ -291,13 +264,13 @@ func (s *Server) handleEditQueued(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, attachmentAdmissionError(attachment.ErrTotalTooLarge))
 		return
 	}
-	rec, replay, err := s.stateStore.ReviseChatQueueEntry(id, req.HeldID, req.ExpectedRevision, msg.RequestID, messagePayloadHash("edit/"+req.HeldID, deliverable), string(data))
+	rec, replay, err := s.stateStore.ReviseChatQueueEntry(id, req.HeldID, req.ExpectedRevision, msg.RequestID, submission.MessagePayloadHash("edit/"+req.HeldID, deliverable), string(data))
 	switch {
 	case errors.Is(err, state.ErrChatQueueRequestConflict):
 		writeAPIError(w, apiError(runtime.CodeConflict, errRequestContentConflict.Error()))
 		return
 	case errors.Is(err, state.ErrChatQueueChanged):
-		writeAPIError(w, heldChangedError())
+		writeAPIError(w, submission.HeldChangedError())
 		return
 	case err != nil:
 		writeAPIError(w, apiError(runtime.CodeInternal, "cannot save queued message"))

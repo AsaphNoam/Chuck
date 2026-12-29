@@ -17,7 +17,7 @@ import (
 // a pass but carries no meaning of its own, so removing a pass from its loop, or
 // a cursor from its pass, is the regression this guards.
 func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
-	checkApplicationImports(t, "../pipeline", "../agentlife", "../rooms", "../tasks", "../quota")
+	checkApplicationImports(t, "../pipeline", "../agentlife", "../rooms", "../tasks", "../quota", "../followups", "../submission")
 	funcs := compositionFuncFacts(t)
 	for _, tc := range []struct {
 		effect, loop, pass, reads string
@@ -35,11 +35,12 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 		{"advance the quota admission cursor", "quota.Owner.Dispatch", "quota.quotaDueDispatch.dispatchDueQuota", "state.Store.DueQuotaIntentsAfter", "quotaDueAfter"},
 		{"repair quota continuation receipts on the task tick", "server.Server.runTaskDispatcher", "quota.Owner.Repair", "", ""},
 		{"repair quota continuation receipts", "quota.Owner.Repair", "quota.quotaContinuationSettlement.repair", "state.Store.PendingQuotaNotices", "repairAfter"},
+		{"fence interrupted formulations before worker admission", "server.Server.startFollowUpWorker", "followups.Generation.RecoverInterrupted", "state.Store.InterruptFollowUpGenerations", ""},
 		{"visit ready tasks on the task tick", "server.Server.runTaskDispatcher", "server.Server.dispatchReadyTasks", "", ""},
 		{"start a ready task", "server.Server.dispatchReadyTasks", "tasks.taskAdmission.DispatchReady", "state.Store.ReadyTasksAfter", "after"},
 		{"visit pending formulations on the follow-up tick", "server.Server.startFollowUpWorker", "server.Server.dispatchFollowUpGenerations", "", ""},
-		{"formulate a pending follow-up", "server.Server.dispatchFollowUpGenerations", "server.followUpGeneration.dispatch", "state.Store.PendingFollowUpGenerations", "pendingAfter"},
-		{"make an abandoned formulation retryable", "server.followUpGeneration.dispatch", "server.followUpGeneration.retryAbandoned", "server.followUpGeneration.abandon", ""},
+		{"formulate a pending follow-up", "server.Server.dispatchFollowUpGenerations", "followups.Generation.Dispatch", "state.Store.PendingFollowUpGenerations", "pendingAfter"},
+		{"make an abandoned formulation retryable", "followups.Generation.Dispatch", "followups.Generation.retryAbandoned", "followups.Generation.abandon", ""},
 		{"start exact-session cleanup on the quota tick", "quota.Owner.Dispatch", "quota.quotaCheckSettlement.startCleanup", "", ""},
 		{"visit exact-session cleanup references", "quota.quotaCheckSettlement.startCleanup", "quota.quotaCheckSettlement.cleanup", "state.Store.PendingQuotaCheckCleanupsAfter", "cleanupCursor"},
 		{"settle a refused unstarted quota claim", "quota.Owner.Dispatch", "quota.quotaDueDispatch.retryUnstarted", "quota.quotaDueDispatch.resettleUnstarted", ""},
@@ -93,6 +94,10 @@ func TestCompositionInvocationOrder(t *testing.T) {
 			"tasks.taskProgression.ReconcileParkedTaskSources", "server.Server.resolveDueTimeArms", "server.Server.processDueSchedules",
 			"server.Server.recoverStartingTasks", "server.Server.continueQueuedInput", "server.Server.dispatchReadyTasks",
 		}},
+		{"followups.Generation.AdmitSidecar", []string{"followups.Generation.admitSidecar"}},
+		{"followups.Generation.admitSidecar", []string{"state.Store.ReadFollowUp"}},
+		{"followups.Worker.Run", []string{"followups.Formulation.Publish", "followups.Formulation.Publish"}},
+		{"followups.Revisit.Execute", []string{"state.Store.FollowUpRevisit", "followups.Revisit.AcceptRevisit", "followups.Revisit.run"}},
 		{"tasks.Owner.WaitForTasks", []string{"state.Store.WaitForTasks"}},
 		{"tasks.Owner.RetryStarts", []string{"tasks.taskStartRecovery.retry", "tasks.taskProgression.retryTaskStarts"}},
 		{"tasks.Owner.CancelTask", []string{"tasks.Owner.LockStart", "state.Store.CancelTask", "tasks.taskCleanup.Finish", "tasks.taskProgression.EvaluateTaskResult", "tasks.Effects.Publish", "tasks.Owner.Reread"}},

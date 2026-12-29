@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/agentlife"
+	"github.com/AsaphNoam/Chuck/internal/followups"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -80,8 +81,8 @@ func TestFollowUpPublicationSettlesCurrentAttempt(t *testing.T) {
 				Status: runtime.SidecarSucceeded, Route: runtime.SidecarRouteFresh,
 				Text: `{"title":"Formulated title","description":"Formulated description"}`,
 			}
-			formulation := followUpFormulation{store: store, log: srv.log, lifecycle: srv.execution, item: claimed}
-			if formulation.publish(ctx, outcome, false, matchesOrigin, nil) {
+			formulation := followups.NewFormulation(store, srv.log, srv.execution.PublishFollowUpResult, claimed)
+			if formulation.Publish(ctx, outcome, false, matchesOrigin, nil) {
 				t.Fatal("fresh result asked for a continuation")
 			}
 			got, err := store.ReadFollowUp(saved.ItemID)

@@ -8,6 +8,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/submission"
 )
 
 // TS-03.R73: history health reaches the agent projection from the store, not
@@ -39,7 +40,7 @@ func TestAgentStateProjectsHistoryHealth(t *testing.T) {
 func TestHistoryUnavailableIsADefiniteRefusal(t *testing.T) {
 	latch := errors.Join(errors.New("write /x: no space left on device"), runtime.ErrHistoryUnavailable)
 	// Steer reports the same recoverable refusal as Send (CR-A6-6).
-	for name, ae := range map[string]*runtime.APIError{"send": sessionOpError(latch), "steer": steerError(latch)} {
+	for name, ae := range map[string]*runtime.APIError{"send": submission.SessionOpError(latch), "steer": submission.SteerError(latch)} {
 		if ae.HTTPStatus() != http.StatusConflict || ae.Code != runtime.CodeConflict {
 			t.Fatalf("%s latch maps to %d %s", name, ae.HTTPStatus(), ae.Code)
 		}
@@ -47,7 +48,7 @@ func TestHistoryUnavailableIsADefiniteRefusal(t *testing.T) {
 			t.Fatalf("%s latch message = %q", name, ae.Message)
 		}
 	}
-	if ae := steerError(runtime.ErrTurnInFlight); ae.HTTPStatus() != http.StatusConflict {
+	if ae := submission.SteerError(runtime.ErrTurnInFlight); ae.HTTPStatus() != http.StatusConflict {
 		t.Fatalf("steer in flight maps to %d", ae.HTTPStatus())
 	}
 }

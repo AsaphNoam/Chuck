@@ -15,6 +15,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/submission"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
@@ -706,7 +707,7 @@ func (s *Server) editResultFor(rec state.EditTransition, withText bool) editResu
 	if rec.Dispatched {
 		out.Delivery = "unknown"
 		if receipt, err := s.stateStore.AttachmentReceipt(rec.AgentID, rec.RequestID); err == nil {
-			out.Delivery = receiptDelivery(receipt.Delivery)
+			out.Delivery = submission.ReceiptDelivery(receipt.Delivery)
 		}
 	}
 	if withText {
@@ -787,7 +788,7 @@ func (s *Server) releaseUndispatchedEdit(rec state.EditTransition) {
 func editReceipt(id, requestID string, msg runtime.Message) state.AttachmentReceipt {
 	data, _ := json.Marshal(msg)
 	return state.AttachmentReceipt{AgentID: id, RequestID: requestID,
-		PayloadHash: messagePayloadHash("prompt", msg), MessageJSON: string(data), Action: "prompt"}
+		PayloadHash: submission.MessagePayloadHash("prompt", msg), MessageJSON: string(data), Action: "prompt"}
 }
 
 // touchState republishes the agent's snapshot so every client sees the

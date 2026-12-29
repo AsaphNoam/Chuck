@@ -10,6 +10,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/submission"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
@@ -116,7 +117,7 @@ func (s *Server) recoverConversationAttachments(store *attachment.Store, id stri
 				return err
 			}
 			if original != "" {
-				var request originalRequest
+				var request submission.OriginalRequest
 				if err := json.Unmarshal([]byte(original), &request); err != nil {
 					return err
 				}

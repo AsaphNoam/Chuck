@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/contextref"
+	"github.com/AsaphNoam/Chuck/internal/followups"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -16,10 +17,10 @@ import (
 // shared service. Every refusal is typed; conflicts carry the current item.
 
 func (s *Server) writeFollowUpError(w http.ResponseWriter, err error, current *state.FollowUp) {
-	var v followUpValidation
+	var v followups.Validation
 	switch {
 	case errors.As(err, &v):
-		writeAPIError(w, apiError(runtime.CodeValidation, v.msg))
+		writeAPIError(w, apiError(runtime.CodeValidation, v.Message))
 	case errors.Is(err, state.ErrNotFound):
 		writeAPIError(w, apiError(runtime.CodeNotFound, "No such follow-up, chat or collection in this project."))
 	case errors.Is(err, state.ErrFollowUpConflict):

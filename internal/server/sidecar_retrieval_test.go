@@ -11,6 +11,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/AsaphNoam/Chuck/internal/followups"
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -53,7 +54,7 @@ func TestSidecarRevisionFoldsExcerptsAndRetrieval(t *testing.T) {
 		t.Fatal(err)
 	}
 	appendEvent(7, runtime.EvUserPrompt, runtime.UserPromptData{Text: "Retry policy is twenty attempts."})
-	input, err := followUpInput(t.Context(), refs, state.FollowUp{OriginAgentID: id,
+	input, err := followups.BuildInput(t.Context(), refs, state.FollowUp{OriginAgentID: id,
 		CaptureSelection: "Retry policy is infinite.",
 		Sources: []state.FollowUpSource{
 			{AgentID: id, Label: "Old pin", SeqFrom: 1, SeqTo: 2},
