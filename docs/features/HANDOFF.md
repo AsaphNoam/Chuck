@@ -1903,6 +1903,18 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
+### MOBILE-QUESTION-ANSWER-1 — [Mobile answered question investigation](../archive/reviews/mobile-question-answer-investigation-2026-12-29.md) `651fd180` — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+- **Must fix** — confirmed defect; probable incident cause (FS-03.R126/R129,
+  FS-20.R63, TS-08.R183/R190, INV §§13/17). A long field title in a resolved
+  question consumes the uncapped `auto` answer-grid track in `agent.css:2233`,
+  leaving the answer 0px wide and painting it one character per line. Chromium
+  reproduced at 360/390/430px with the real component and phone CSS; a short-title
+  control and a temporary single-column override distinguish the cause. Evidence:
+  project resources `mobile-question-answer-1/`. Exact incident build/device
+  geometry is unavailable. Route `/fix MOBILE-QUESTION-ANSWER-1` for bounded or
+  stacked title/value layout and rendered regression coverage. No product edits.
+
 <a id="usability-20261229"></a>
 
 ### USABILITY-20261229 — [Broad usability review](../archive/reviews/usability-review-run-2026-12-29.md) `c5a6fae5` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
