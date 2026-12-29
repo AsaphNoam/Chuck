@@ -193,55 +193,10 @@ func (s *Server) handleCreateThinkTank(w http.ResponseWriter, r *http.Request) {
 			s.removeThinkTankFiles(req.CommandID, files)
 		}
 	}()
-	if ae := s.requireLiveProject(req.OriginProject, "origin"); ae != nil {
+	create, ae := s.resolveThinkTankCreate(req, state.HumanThinkTankActor(), files)
+	if ae != nil {
 		writeAPIError(w, ae)
 		return
-	}
-	create := state.ThinkTankCreate{CommandID: req.CommandID, Title: req.Title, Goal: req.Goal, OriginProject: req.OriginProject,
-		Openings: req.Openings, JudgeInstructions: strings.TrimSpace(req.JudgeInstructions), Attachments: files}
-	if req.Judge != nil {
-		config, ae := s.thinkTankLaunchConfig(req.Judge, "the judge")
-		if ae != nil {
-			writeAPIError(w, ae)
-			return
-		}
-		create.JudgeConfig = config
-	}
-	for _, p := range req.Participants {
-		m := state.ThinkTankMember{Cap: p.Limit, MayLeave: p.MayLeave == nil || *p.MayLeave,
-			Instructions: strings.TrimSpace(p.Instructions)}
-		switch {
-		case p.AgentID != "" && p.New == nil:
-			agent, err := s.stateStore.ReadAgent(p.AgentID)
-			if err != nil {
-				writeAPIError(w, apiError(runtime.CodeValidation, "participant "+p.AgentID+" does not exist"))
-				return
-			}
-			if agent.Archived || agent.Interface != "chat" {
-				writeAPIError(w, apiError(runtime.CodeValidation, agent.Name+" must be a non-archived chat agent"))
-				return
-			}
-			if ae := s.requireLiveProject(agent.Project, agent.Name+"'s"); ae != nil {
-				writeAPIError(w, ae)
-				return
-			}
-			m.AgentID, m.AgentName, m.Project = agent.AgentID, agent.Name, agent.Project
-		case p.AgentID == "" && p.New != nil:
-			config, ae := s.thinkTankLaunchConfig(p.New, "a new participant")
-			if ae != nil {
-				writeAPIError(w, ae)
-				return
-			}
-			name := strings.TrimSpace(p.New.Name)
-			if name == "" {
-				name = "New agent"
-			}
-			m.AgentName, m.Project, m.SetupConfig = name, p.New.Project, config
-		default:
-			writeAPIError(w, apiError(runtime.CodeValidation, "each participant names an existing agent or new agent settings"))
-			return
-		}
-		create.Members = append(create.Members, m)
 	}
 	d, err := s.stateStore.CreateThinkTank(create)
 	if err != nil {
@@ -263,6 +218,53 @@ func (s *Server) handleCreateThinkTank(w http.ResponseWriter, r *http.Request) {
 	s.publishThinkTankUpdate(d)
 	s.kickThinkTanks()
 	writeJSON(w, http.StatusCreated, s.thinkTankDetailWire(d))
+}
+
+func (s *Server) resolveThinkTankCreate(req thinkTankCreateRequest, actor state.ThinkTankActor, files []attachment.Descriptor) (state.ThinkTankCreate, *runtime.APIError) {
+	if ae := s.requireLiveProject(req.OriginProject, "origin"); ae != nil {
+		return state.ThinkTankCreate{}, ae
+	}
+	create := state.ThinkTankCreate{CommandID: req.CommandID, Actor: actor, Title: req.Title, Goal: req.Goal, OriginProject: req.OriginProject,
+		Openings: req.Openings, JudgeInstructions: strings.TrimSpace(req.JudgeInstructions), Attachments: files}
+	if req.Judge != nil {
+		config, ae := s.thinkTankLaunchConfig(req.Judge, "the judge")
+		if ae != nil {
+			return state.ThinkTankCreate{}, ae
+		}
+		create.JudgeConfig = config
+	}
+	for _, p := range req.Participants {
+		m := state.ThinkTankMember{Cap: p.Limit, MayLeave: p.MayLeave == nil || *p.MayLeave,
+			Instructions: strings.TrimSpace(p.Instructions)}
+		switch {
+		case p.AgentID != "" && p.New == nil:
+			agent, err := s.stateStore.ReadAgent(p.AgentID)
+			if err != nil {
+				return state.ThinkTankCreate{}, apiError(runtime.CodeValidation, "participant "+p.AgentID+" does not exist")
+			}
+			if agent.Archived || agent.Interface != "chat" {
+				return state.ThinkTankCreate{}, apiError(runtime.CodeValidation, agent.Name+" must be a non-archived chat agent")
+			}
+			if ae := s.requireLiveProject(agent.Project, agent.Name+"'s"); ae != nil {
+				return state.ThinkTankCreate{}, ae
+			}
+			m.AgentID, m.AgentName, m.Project = agent.AgentID, agent.Name, agent.Project
+		case p.AgentID == "" && p.New != nil:
+			config, ae := s.thinkTankLaunchConfig(p.New, "a new participant")
+			if ae != nil {
+				return state.ThinkTankCreate{}, ae
+			}
+			name := strings.TrimSpace(p.New.Name)
+			if name == "" {
+				name = "New agent"
+			}
+			m.AgentName, m.Project, m.SetupConfig = name, p.New.Project, config
+		default:
+			return state.ThinkTankCreate{}, apiError(runtime.CodeValidation, "each participant names an existing agent or new agent settings")
+		}
+		create.Members = append(create.Members, m)
+	}
+	return create, nil
 }
 
 func (s *Server) handleThinkTanks(w http.ResponseWriter, r *http.Request) {

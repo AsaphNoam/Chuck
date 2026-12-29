@@ -1,6 +1,6 @@
 # Operate Think Tanks and templates from agent chat
 
-**State:** Waiting to start
+**State:** In progress. Room and template storage checkpoint ready for independent review.
 **Why:** The operator wants agents to carry out the same room work as humans without
 using the operator CLI. Confirmed 2026-12-28.
 **Relevant requirements:** [FS-21.R67–R73 and A49–A52](../specs/features/FS-21-think-tanks.md#agent-created-think-tanks),

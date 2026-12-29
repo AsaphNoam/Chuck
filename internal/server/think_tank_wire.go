@@ -104,11 +104,12 @@ func (s *Server) publishThinkTankUpdate(d state.ThinkTankDetail) {
 }
 
 type thinkTankSummaryWire struct {
-	Version       int    `json:"version"`
-	RoomID        string `json:"room_id"`
-	Title         string `json:"title"`
-	Goal          string `json:"goal"`
-	OriginProject string `json:"origin_project"`
+	Version       int                  `json:"version"`
+	RoomID        string               `json:"room_id"`
+	Actor         state.ThinkTankActor `json:"actor"`
+	Title         string               `json:"title"`
+	Goal          string               `json:"goal"`
+	OriginProject string               `json:"origin_project"`
 	// Pipeline names a pipeline-owned room's run and stage (FS-21.R41).
 	Pipeline     *thinkTankPipelineWire `json:"pipeline,omitempty"`
 	Phase        string                 `json:"phase"`
@@ -159,7 +160,7 @@ func thinkTankSummaryFor(d state.ThinkTankDetail) thinkTankSummaryWire {
 		}
 	}
 	out := thinkTankSummaryWire{
-		Version: thinkTankWireVersion, RoomID: r.RoomID, Title: r.Title, Goal: r.Goal, OriginProject: r.OriginProject,
+		Version: thinkTankWireVersion, RoomID: r.RoomID, Actor: r.Actor, Title: r.Title, Goal: r.Goal, OriginProject: r.OriginProject,
 		Phase: r.Phase, Control: r.Control, Hold: r.Hold, EndReason: r.EndReason, JudgeStatus: r.JudgeStatus,
 		Participants: names, Revision: r.Revision, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, EndedAt: r.EndedAt,
 	}

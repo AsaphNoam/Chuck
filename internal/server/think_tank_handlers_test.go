@@ -70,13 +70,17 @@ func TestThinkTankCreateOverREST(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/api/think-tanks", strings.Replace(roomBody("a_one", "a_two"), `"alpha"`, `"old"`, 1)); rec.Code == http.StatusCreated {
 		t.Fatal("archived origin project accepted")
 	}
-	rec := doJSON(t, h, http.MethodPost, "/api/think-tanks", roomBody("a_one", "a_two"))
+	spoof := strings.Replace(roomBody("a_one", "a_two"), `{"command_id"`, `{"actor":{"kind":"agent","id":"a_one","name":"Ari"},"command_id"`, 1)
+	rec := doJSON(t, h, http.MethodPost, "/api/think-tanks", spoof)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create = %d %s", rec.Code, rec.Body.String())
 	}
 	var room thinkTankDetailWire
 	if err := json.Unmarshal(rec.Body.Bytes(), &room); err != nil {
 		t.Fatal(err)
+	}
+	if room.Actor != (state.ThinkTankActor{Kind: "human", Name: "You"}) {
+		t.Fatalf("untrusted request changed room attribution: %+v", room.Actor)
 	}
 	if room.Phase != state.ThinkTankPhaseDiscussion || room.Openings || room.Judge.Enabled || len(room.Members) != 2 ||
 		!room.Members[0].MayLeave || room.Members[1].Project != "beta" {
@@ -187,6 +191,7 @@ func TestThinkTankWireFixtureMatchesServerEncoding(t *testing.T) {
 	at := time.Date(2026, 10, 6, 9, 0, 0, 0, time.UTC)
 	d := state.ThinkTankDetail{
 		Room: state.ThinkTank{RoomID: "tt_fixture", Title: "Cache choice", Goal: "Pick a cache", OriginProject: "alpha",
+			Actor: state.ThinkTankActor{Kind: "agent", ID: "a_creator", Name: "Creator"},
 			Phase: state.ThinkTankPhaseDiscussion, Control: state.ThinkTankRunning, Revision: 7,
 			JudgeConfig: `{"role":"impl","project":"alpha","interface":"chat"}`, JudgeStatus: state.ThinkTankJudgeWaiting,
 			CreatedAt: at, UpdatedAt: at},
@@ -407,7 +412,7 @@ func TestThinkTankCreateWithGoalFilesAndJudgeInstructions(t *testing.T) {
 // choices; project, group and agent identity never reach the snapshot.
 func TestThinkTankTemplateRESTRoundTrip(t *testing.T) {
 	_, h := roomRESTServer(t)
-	body := `{"command_id":"tpl-1","name":"Storage team","setup":{"openings":true,` +
+	body := `{"command_id":"tpl-1","name":"Storage team","actor":{"kind":"agent","id":"a_one","name":"Ari"},"setup":{"openings":true,` +
 		`"participants":[{"agent_id":"a_one","limit":2,"instructions":"Argue for SQLite."},` +
 		`{"new":{"project":"beta","backend":"codex","model":"gpt","group":"g","name":" Cy "},"limit":3,"may_leave":false}],` +
 		`"judge":{"project":"alpha","backend":"claude"},"judge_instructions":"Rank them."}}`
@@ -416,7 +421,8 @@ func TestThinkTankTemplateRESTRoundTrip(t *testing.T) {
 		t.Fatalf("save = %d %s", rec.Code, rec.Body.String())
 	}
 	var saved state.ThinkTankTemplateSummary
-	if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil || saved.Name != "Storage team" {
+	if err := json.Unmarshal(rec.Body.Bytes(), &saved); err != nil || saved.Name != "Storage team" ||
+		saved.Actor != (state.ThinkTankActor{Kind: "human", Name: "You"}) {
 		t.Fatalf("summary = %+v %v", saved, err)
 	}
 	list := doJSON(t, h, http.MethodGet, "/api/think-tank-templates", "")

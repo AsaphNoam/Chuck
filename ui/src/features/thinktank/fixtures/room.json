@@ -21,6 +21,11 @@
   "room": {
     "version": 1,
     "room_id": "tt_fixture",
+    "actor": {
+      "kind": "agent",
+      "id": "a_creator",
+      "name": "Creator"
+    },
     "title": "Cache choice",
     "goal": "Pick a cache",
     "origin_project": "alpha",

@@ -54,11 +54,13 @@ type ThinkTankTemplate struct {
 	Name    string                 `json:"name"`
 	Version int                    `json:"version"`
 	Setup   ThinkTankTemplateSetup `json:"setup"`
+	Actor   ThinkTankActor         `json:"actor"`
 }
 
 type ThinkTankTemplateSummary struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
+	ID    string         `json:"id"`
+	Name  string         `json:"name"`
+	Actor ThinkTankActor `json:"actor"`
 }
 
 // ThinkTankTemplateDraftRow is one unstarted participant: an existing chat
@@ -81,6 +83,7 @@ type ThinkTankTemplateDraft struct {
 // ThinkTankTemplateSave names exactly one source: a committed room or a draft.
 type ThinkTankTemplateSave struct {
 	CommandID string                  `json:"-"`
+	Actor     ThinkTankActor          `json:"-"`
 	Name      string                  `json:"name"`
 	RoomID    string                  `json:"room_id,omitempty"`
 	Draft     *ThinkTankTemplateDraft `json:"draft,omitempty"`
@@ -249,6 +252,10 @@ func validateThinkTankTemplateSetup(s ThinkTankTemplateSetup) error {
 // room mutation. Exact replay of CommandID returns the committed template
 // even if its source has since changed; a different request conflicts.
 func (s *Store) SaveThinkTankTemplate(req ThinkTankTemplateSave) (ThinkTankTemplateSummary, error) {
+	actor, err := standaloneThinkTankActor(req.Actor)
+	if err != nil {
+		return ThinkTankTemplateSummary{}, err
+	}
 	req.Name = foldThinkTankWhitespace(req.Name)
 	switch {
 	case strings.TrimSpace(req.CommandID) == "":
@@ -265,6 +272,20 @@ func (s *Store) SaveThinkTankTemplate(req ThinkTankTemplateSave) (ThinkTankTempl
 		return ThinkTankTemplateSummary{}, fmt.Errorf("state: encode template intent: %w", err)
 	}
 	intent := templateIntentFingerprint(intentRaw)
+	var agentKey sql.NullString
+	lookup := `SELECT template_id, name, intent, actor_kind, actor_id, actor_name
+FROM think_tank_templates WHERE command_id = ? AND agent_save_key IS NULL`
+	lookupKey := req.CommandID
+	if actor.Kind == ThinkTankActorAgent {
+		key, err := thinkTankAgentCommandKey(actor, "save-template", req.CommandID)
+		if err != nil {
+			return ThinkTankTemplateSummary{}, err
+		}
+		agentKey = sql.NullString{String: key, Valid: true}
+		lookup = `SELECT template_id, name, intent, actor_kind, actor_id, actor_name
+FROM think_tank_templates WHERE agent_save_key = ?`
+		lookupKey = key
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return ThinkTankTemplateSummary{}, fmt.Errorf("state: begin save template: %w", err)
@@ -272,8 +293,8 @@ func (s *Store) SaveThinkTankTemplate(req ThinkTankTemplateSave) (ThinkTankTempl
 	defer tx.Rollback()
 	var existing ThinkTankTemplateSummary
 	var savedIntent string
-	err = tx.QueryRow(`SELECT template_id, name, intent FROM think_tank_templates WHERE command_id = ?`, req.CommandID).
-		Scan(&existing.ID, &existing.Name, &savedIntent)
+	err = tx.QueryRow(lookup, lookupKey).
+		Scan(&existing.ID, &existing.Name, &savedIntent, &existing.Actor.Kind, &existing.Actor.ID, &existing.Actor.Name)
 	if err == nil {
 		if savedIntent != intent {
 			return ThinkTankTemplateSummary{}, thinkTankConflict("command id reused for a different template")
@@ -305,14 +326,23 @@ func (s *Store) SaveThinkTankTemplate(req ThinkTankTemplateSave) (ThinkTankTempl
 	if err != nil {
 		return ThinkTankTemplateSummary{}, err
 	}
-	if _, err := tx.Exec(`INSERT INTO think_tank_templates(template_id, command_id, name, intent, setup, created_at, version)
-VALUES(?, ?, ?, ?, ?, ?, ?)`, id, req.CommandID, req.Name, intent, string(raw), formatTime(timeNow()), ThinkTankTemplateVersion); err != nil {
+	commandID := req.CommandID
+	if agentKey.Valid {
+		commandID, err = newThinkTankID("ttcmd_", 16)
+		if err != nil {
+			return ThinkTankTemplateSummary{}, err
+		}
+	}
+	if _, err := tx.Exec(`INSERT INTO think_tank_templates(template_id, command_id, name, intent, setup, created_at, version,
+  actor_kind, actor_id, actor_name, agent_save_key)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, id, commandID, req.Name, intent, string(raw), formatTime(timeNow()),
+		ThinkTankTemplateVersion, actor.Kind, actor.ID, actor.Name, agentKey); err != nil {
 		return ThinkTankTemplateSummary{}, fmt.Errorf("state: insert template: %w", err)
 	}
 	if err := tx.Commit(); err != nil {
 		return ThinkTankTemplateSummary{}, fmt.Errorf("state: commit template: %w", err)
 	}
-	return ThinkTankTemplateSummary{ID: id, Name: req.Name}, nil
+	return ThinkTankTemplateSummary{ID: id, Name: req.Name, Actor: actor}, nil
 }
 
 // ListThinkTankTemplates pages summaries newest first. The continuation is
@@ -329,7 +359,8 @@ func (s *Store) ListThinkTankTemplates(cursor string, limit int) ([]ThinkTankTem
 		}
 		before = n
 	}
-	rows, err := s.db.Query(`SELECT rowid, template_id, name FROM think_tank_templates WHERE rowid < ? ORDER BY rowid DESC LIMIT ?`,
+	rows, err := s.db.Query(`SELECT rowid, template_id, name, actor_kind, actor_id, actor_name
+FROM think_tank_templates WHERE rowid < ? ORDER BY rowid DESC LIMIT ?`,
 		before, limit+1)
 	if err != nil {
 		return nil, "", fmt.Errorf("state: list templates: %w", err)
@@ -340,7 +371,7 @@ func (s *Store) ListThinkTankTemplates(cursor string, limit int) ([]ThinkTankTem
 	for rows.Next() {
 		var t ThinkTankTemplateSummary
 		var rowid int64
-		if err := rows.Scan(&rowid, &t.ID, &t.Name); err != nil {
+		if err := rows.Scan(&rowid, &t.ID, &t.Name, &t.Actor.Kind, &t.Actor.ID, &t.Actor.Name); err != nil {
 			rows.Close()
 			return nil, "", fmt.Errorf("state: scan template: %w", err)
 		}
@@ -363,7 +394,8 @@ func (s *Store) ListThinkTankTemplates(cursor string, limit int) ([]ThinkTankTem
 func (s *Store) ReadThinkTankTemplate(id string) (ThinkTankTemplate, error) {
 	t := ThinkTankTemplate{ID: id}
 	var raw string
-	err := s.db.QueryRow(`SELECT name, version, setup FROM think_tank_templates WHERE template_id = ?`, id).Scan(&t.Name, &t.Version, &raw)
+	err := s.db.QueryRow(`SELECT name, version, setup, actor_kind, actor_id, actor_name
+FROM think_tank_templates WHERE template_id = ?`, id).Scan(&t.Name, &t.Version, &raw, &t.Actor.Kind, &t.Actor.ID, &t.Actor.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ThinkTankTemplate{}, ErrNotFound
 	} else if err != nil {

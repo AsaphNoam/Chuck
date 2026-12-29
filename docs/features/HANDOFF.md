@@ -58,6 +58,19 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+- [Agent Think Tank operations](../ready-changes/agent-think-tank-operations.md) —
+  TS-14.R34/R36/R37 checkpoint. Migration 111 keeps legacy human and pipeline
+  authorship and adds creator and saver snapshots. Room creation and template save
+  share the existing SQLite writes. Agent replay has a separate caller scope.
+  Deletion spends an agent create key in the room transaction.
+  Focused plain Go and shuffled FTS5 race checks for state, server and messaging
+  passed on isolated `f8cb695e` with this slice applied. The build, spec checks
+  and 73 Think Tank UI tests passed.
+  Next, wire authenticated discovery and inspection, generation-fenced creation,
+  template saves and provenance, and attachment staging and durable cleanup.
+  Controls, queued messages, annotations, desktop authorship and installed guidance
+  follow. Coordinate full suites and embed with the other shared-checkout work.
+
 - Combined architectural review of `99d93c93` completed on 2026-12-26.
   [Assessment](../archive/reviews/architecture/v0.31.0-next-evidence.md) covers all five
   refactors. Application services remain in progress. ARCH-POST031 is closed.

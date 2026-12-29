@@ -41,7 +41,16 @@ func (s *Server) handleSaveThinkTankTemplate(w http.ResponseWriter, r *http.Requ
 	if !decodeThinkTankBody(w, r, &req) {
 		return
 	}
-	save := state.ThinkTankTemplateSave{CommandID: req.CommandID, Name: req.Name, RoomID: req.RoomID}
+	summary, err := s.stateStore.SaveThinkTankTemplate(thinkTankTemplateSave(req, state.HumanThinkTankActor()))
+	if err != nil {
+		s.writeThinkTankError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, summary)
+}
+
+func thinkTankTemplateSave(req thinkTankTemplateSaveRequest, actor state.ThinkTankActor) state.ThinkTankTemplateSave {
+	save := state.ThinkTankTemplateSave{CommandID: req.CommandID, Actor: actor, Name: req.Name, RoomID: req.RoomID}
 	if req.Setup != nil {
 		draft := &state.ThinkTankTemplateDraft{Participants: []state.ThinkTankTemplateDraftRow{}, Openings: req.Setup.Openings,
 			Judge: templateLaunchChoice(req.Setup.Judge), JudgeInstructions: strings.TrimSpace(req.Setup.JudgeInstructions)}
@@ -52,12 +61,7 @@ func (s *Server) handleSaveThinkTankTemplate(w http.ResponseWriter, r *http.Requ
 		}
 		save.Draft = draft
 	}
-	summary, err := s.stateStore.SaveThinkTankTemplate(save)
-	if err != nil {
-		s.writeThinkTankError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, summary)
+	return save
 }
 
 func (s *Server) handleThinkTankTemplates(w http.ResponseWriter, r *http.Request) {

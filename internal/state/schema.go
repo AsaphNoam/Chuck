@@ -1430,6 +1430,28 @@ ALTER TABLE running ADD COLUMN checkout_identity TEXT NOT NULL DEFAULT '';`,
 		sql: `CREATE INDEX idx_follow_up_revisits_reserved_target ON follow_up_revisits(target_agent_id)
 WHERE target_kind = 'new' AND state NOT IN ('delivered','discarded');`,
 	},
+	{
+		// Creator and saver snapshots, agent command replay, and spent
+		// creation keys (TS-14.R36–R37). Legacy command IDs keep their meaning.
+		version: 111,
+		sql: `
+ALTER TABLE think_tanks ADD COLUMN actor_kind TEXT NOT NULL DEFAULT 'human';
+ALTER TABLE think_tanks ADD COLUMN actor_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE think_tanks ADD COLUMN actor_name TEXT NOT NULL DEFAULT 'You';
+UPDATE think_tanks SET actor_kind = 'pipeline', actor_id = pipeline_run_id, actor_name = 'Pipeline'
+ WHERE pipeline_run_id <> '';
+ALTER TABLE think_tanks ADD COLUMN agent_create_key TEXT;
+ALTER TABLE think_tanks ADD COLUMN agent_create_intent TEXT NOT NULL DEFAULT '';
+CREATE UNIQUE INDEX idx_think_tank_agent_create ON think_tanks(agent_create_key)
+ WHERE agent_create_key IS NOT NULL;
+CREATE TABLE think_tank_spent_creates (command_key TEXT PRIMARY KEY NOT NULL);
+ALTER TABLE think_tank_templates ADD COLUMN actor_kind TEXT NOT NULL DEFAULT 'human';
+ALTER TABLE think_tank_templates ADD COLUMN actor_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE think_tank_templates ADD COLUMN actor_name TEXT NOT NULL DEFAULT 'You';
+ALTER TABLE think_tank_templates ADD COLUMN agent_save_key TEXT;
+CREATE UNIQUE INDEX idx_think_tank_agent_template_save ON think_tank_templates(agent_save_key)
+ WHERE agent_save_key IS NOT NULL;`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

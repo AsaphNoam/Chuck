@@ -52,9 +52,6 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-- [Agent Think Tank operations](agent-think-tank-operations.md) — create, inspect and
-  manage rooms across projects with the same template library as the desktop.
-
 - [Use installed provider CLIs only](installed-provider-clis-only.md) — remove bundled
   executables and source choices, verify compatibility and the first smaller release upgrade.
 
@@ -63,6 +60,9 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
   Follow-ups and submission independently. Preserve existing behavior.
 
 ## Changes in progress
+
+- [Agent Think Tank operations](agent-think-tank-operations.md) — room and template
+  attribution and replay checkpoint. Agent tools and desktop attribution follow.
 
 - [Asynchronous Codex questions](asynchronous-codex-questions.md) — implementation review
   closed. Signed-in Codex and physical phone push acceptance remain open.
