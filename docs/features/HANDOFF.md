@@ -217,8 +217,15 @@ Follow the selected skill. Archives are not live queues.
   source pin. Both full Go variants and spec checks passed in the isolated
   checkout. The receipt and screenshots are under `think-tank-controls/` in
   project resources.
-  R87 can use `83dcaea9` for the room ownership move. Review routed
-  THINK-TANK-CONTROLS to /fix. Credentialed acceptance remains.
+  THINK-TANK-CONTROLS closed at `397309a2` (TS-14.R36/R37/R39, FS-17.R23).
+  Annotation admission now checks the launch and delivery records together.
+  Turn reads preserve the sender of queued mentions. Member bypass and stale
+  expectations return the specified codes and retry classes. The independent
+  Astra 6.3 Medium check passed FTS5 race tests and reproduced all three defects
+  on the original code. Both full Go variants, spec checks and the build
+  passed on isolated `397309a2`, including Load fixture fix `413eb7c7` and a
+  matching generated embed. Evidence is under `think-tank-controls-fix/` in
+  project resources. R87 can use `397309a2`. Credentialed acceptance remains.
 
 - Combined architectural review of `99d93c93` completed on 2026-12-26.
   [Assessment](../archive/reviews/architecture/v0.31.0-next-evidence.md) covers all five
@@ -1852,41 +1859,6 @@ retains host integration, live Codex and paired-phone verification for implement
   and `background_task_stop=false` after the refusal hid Stop and rendered no reason.
   Extend the API test beyond status/code and check this remount, a second command
   after the first ends, and renewed Stop without stale guidance on resume.
-
-### THINK-TANK-CONTROLS — Agent Think Tank operations after 8d15fb28 through 83dcaea9 — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** — Two annotations with the same caller, room and request ID
-  can both pass inspection before either writes. In
-  `internal/state/think_tank_annotation_commands.go`, ClaimThinkTankAnnotationLaunch
-  checks only launches. In `think_tank_turns.go`, addThinkTankInput checks only
-  committed commands for an existing-chat or room target. An isolated SQLite
-  probe obtained both a room entry and permission to launch a new chat in
-  either write order. This can leave an unwanted chat and conflicting replay
-  evidence. Check both records atomically at both writes. Race changed targets
-  in both orders and require one effect and one conflict, preserving exact
-  retry to the confirmed target (TS-14.R36/R39, INV §§5/15/19).
-- **Must fix** — An agent mention delivered by `read_think_tank` names
-  the agent but tells the recipient “The user addressed you” and reports
-  kind `user` without actor identity. Reproduced over MCP with Supervisor
-  addressing Bea. In `internal/messaging/think_tank_tools.go:62–121`, carry
-  the stored actor and make guidance accurate for mixed human and agent
-  mentions. Check a queued mention after opening publication, including
-  an agent named “user” (FS-21.R73/A52, TS-14.R37, INV §§11/21/23).
-- **Must fix** — `internal/messaging/think_tank_access.go:224–229` returns
-  `room_turn_required` for member input and `room_revision_changed` for
-  stale revisions. A stale expected limit with a current revision becomes
-  `room_command_conflict` with retry `never`. FS-17.R23 requires
-  `room_forbidden` for bypass and `validation_failed` with `after_change`,
-  field and recovery guidance for stale expectations. Distinguish stale
-  limits from changed replay. Correct the refusal inventory and
-  TestThinkTankAgentSupervisionTools, which asserts the divergent codes
-  (TS-06.R35, INV §§10/17/21).
-
-Focused FTS5 message replay and launch recovery tests passed. Chrome at
-1024px on embed `43132789` showed creator, message and control attribution
-after reload, keyboard expansion and queued attribution without disclosure.
-Review probes and screenshots are in project resources under
-`think-tank-controls/review/`. Signed-in Claude and Codex remain owed.
 
 ### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
