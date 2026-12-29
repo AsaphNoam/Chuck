@@ -72,6 +72,13 @@ Follow the selected skill. Archives are not live queues.
   The pin and logs are under `server-package-extraction/r88/` in
   project resources. The full Go and build slot is released.
 
+- **Combined R88 review tests and R89 quota verification.** Isolated
+  `75c66382` passed spec checks, both Go variants in `make test`, and
+  `make build` with its committed embed. The pin contains the R88 review tests
+  at `ee8a4931` and Antigravity import repair `c5a6fae5`. The shared receipt and
+  logs are under `server-package-extraction/r89/` in project resources. The full
+  Go/build slot is released.
+
 ## Active change
 
 - [Antigravity model import](../ready-changes/antigravity-model-import.md) —
