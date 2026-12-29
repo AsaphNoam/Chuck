@@ -33,9 +33,9 @@ CREATE TABLE sessions (
  commands_run INTEGER NOT NULL DEFAULT 0, runtime_capabilities_json TEXT NOT NULL DEFAULT '{}',
  forked_from_agent_id TEXT, forked_from_seq INTEGER
 );
--- Every real v47 database has the rooms table (migration 36); later
--- migrations extend it.
-CREATE TABLE think_tanks (room_id TEXT PRIMARY KEY);
+-- The v47 room schema already has the pipeline run ID added by migration 45.
+-- Migration 111 reads it when restoring creator attribution.
+CREATE TABLE think_tanks (room_id TEXT PRIMARY KEY, pipeline_run_id TEXT NOT NULL DEFAULT '');
 CREATE TABLE think_tank_members (room_id TEXT NOT NULL, agent_id TEXT NOT NULL);
 CREATE TABLE tasks (task_id TEXT PRIMARY KEY, state TEXT NOT NULL, ready_at TEXT, assigned_agent_id TEXT, target_agent_id TEXT NOT NULL DEFAULT '', runtime_claim TEXT NOT NULL DEFAULT '');
 CREATE INDEX idx_tasks_ready ON tasks(state, ready_at, task_id);
