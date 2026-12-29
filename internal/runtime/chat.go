@@ -950,6 +950,18 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 	var rpcErr *rpcError
 	if errors.As(callErr, &rpcErr) && (rpcErr.Code == -32602 || rpcErr.Code == -32601) {
 		refused = true
+		if rpcErr.Code == -32601 && as.adapter.Type() != antigravityBackendType {
+			as.mu.Lock()
+			as.steering = false
+			session := as.sessionID
+			as.mu.Unlock()
+			if updated, err := c.store.DisableRunningSteering(agentID, as.generation, session); err != nil {
+				slog.Warn("runtime: publish unavailable steering", "agent", boundedMessageIdentity(agentID), "err", err)
+			} else if updated {
+				c.touchState(agentID)
+			}
+			err = ErrSteeringUnsupported
+		}
 	}
 	// Only an explicit pre-consumption refusal permits automatic holding again.
 	// A lost acknowledgement says nothing about whether the provider consumed

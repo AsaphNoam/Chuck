@@ -902,6 +902,10 @@ func handle(msg *rpcMessage) {
 			respondErr(*msg.ID, -32602, "unsupported steering input")
 			return
 		}
+		if outcome == "unsupported" {
+			respondErr(*msg.ID, -32601, "method not found")
+			return
+		}
 		steerOnce.Do(func() { close(steeredCh) })
 		// Model consumption before acknowledgement, independently of the
 		// promptRequired path which guarantees no consumption.

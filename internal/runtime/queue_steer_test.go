@@ -974,6 +974,31 @@ func TestRefusedSteerRestoresThePromotedFollowUp(t *testing.T) {
 	}
 }
 
+func TestSteeringMethodRefusalWithdrawsOnlyTheLiveOffer(t *testing.T) {
+	steerLog := filepath.Join(t.TempDir(), "steers")
+	c, h, _, release, promptLog := busyAgent(t, "FAKEACP_STEERING=1",
+		"FAKEACP_STEER_OUTCOME=unsupported", "FAKEACP_STEER_LOG="+steerLog)
+	ctx := context.Background()
+	for _, txt := range []string{"refused", "do not attempt again"} {
+		if _, err := c.Steer(ctx, h.AgentID, txt); !errors.Is(err, ErrSteeringUnsupported) {
+			t.Fatalf("Steer %q: %v", txt, err)
+		}
+	}
+	if run, err := c.store.ReadRunning(h.AgentID); err != nil || run.SteeringAvailable {
+		t.Fatalf("running steering availability: %t, %v", run.SteeringAvailable, err)
+	}
+	if got := promptTexts(t, steerLog); len(got) != 1 || got[0] != "refused" {
+		t.Fatalf("provider Steer requests: %v", got)
+	}
+	if held, err := c.SendPromptOrHold(ctx, h.AgentID, "ordinary send"); err != nil || !held {
+		t.Fatalf("Send after Steer refusal: held=%t, %v", held, err)
+	}
+	release()
+	if got := waitForPrompts(t, promptLog, 2); got[1] != "ordinary send" {
+		t.Fatalf("provider prompts: %v", got)
+	}
+}
+
 // TestDecodeSteeringSupportReadsTheAdvertisementAlone pins INV §12's defensive
 // read: anything other than an explicit supported advertisement is unsupported,
 // so an unknown adapter degrades to Send-only instead of exposing a control it

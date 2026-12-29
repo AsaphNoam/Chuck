@@ -78,13 +78,17 @@ Follow the selected skill. Archives are not live queues.
   Settings and first chat now offer installed-provider repair and recheck.
   Catalog writes reject bundle requests and omit the former source selector.
   Focused Go catalog, auth and provider checks and 107 UI tests passed.
-  Shared `make embed` passed on source pin `043e9b57`, including CHAT-SLIDERS
+  Shared `make embed` passed on source pin `cc61d10b`, including CHAT-SLIDERS
   `cf99d232` and FILE-LIMITS `8cf264ba`.
   Runtime selection, auth, quota and Antigravity startup now use installed
   executables. Historical release layout validation stays available for
   rollback. Focused FTS5 resolver, launch, auth and catalog checks passed.
-  Next, qualify adapter operations under TS-04.R149. Rendered setup and
-  Settings recovery evidence and packaged upgrade checks are owed.
+  The first TS-04.R149 check disables Steer for a live Claude/Codex process
+  when the ACP adapter definitively refuses the method. Content rejection
+  still retains the offer, and the persisted update matches generation and
+  native session. Focused FTS5 tests passed.
+  Next, qualify downstream adapter operations under TS-04.R149. Rendered setup
+  and Settings recovery evidence and packaged upgrade checks are owed.
 
 - [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)
   — R86 review of `8a4e2a21` found an R91 inventory gap. See EXEC-PACKAGE-1

@@ -33,6 +33,17 @@ WHERE agent_id = ?`, id).Scan(
 	return r, nil
 }
 
+// DisableRunningSteering records a confirmed refusal on its owning process.
+func (s *Store) DisableRunningSteering(id, generation, session string) (bool, error) {
+	result, err := s.db.Exec(`UPDATE running SET steering_available=0
+WHERE agent_id=? AND generation=? AND session_id=? AND steering_available<>0`, id, generation, session)
+	if err != nil {
+		return false, err
+	}
+	updated, err := result.RowsAffected()
+	return updated != 0, err
+}
+
 // ProcessProof stores either Darwin's kernel timestamp or Linux's boot-scoped
 // start ticks. Linux never derives the second form from a legacy timestamp.
 type ProcessProof struct {
