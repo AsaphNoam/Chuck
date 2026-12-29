@@ -141,8 +141,8 @@ describe("BackendStep", () => {
     await waitFor(() => expect(onDone).toHaveBeenCalled());
   });
 
-  // FS-10.R23/A10: a missing installed Claude points at installation or the
-  // explicit Chuck bundle, not at credentials.
+  // FS-09.R104: a missing Claude executable directs the operator to install it
+  // independently and check again.
   it("explains a missing provider in human terms", async () => {
     server.use(
       http.put("/api/backends", () =>
@@ -155,7 +155,8 @@ describe("BackendStep", () => {
     renderWithQuery(<BackendStep onDone={vi.fn()} />);
     await waitForLoaded();
     fireEvent.click(screen.getByText("Validate & Continue"));
-    expect(await screen.findByText(/Claude Code was not found.*choose Chuck bundle/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Claude Code was not found.*Install it \(https:\/\/code\.claude\.com\/docs\/en\/setup\), then check again/i)).toBeInTheDocument();
+    expect(screen.queryByText(/choose Chuck bundle/i)).toBeNull();
     expect(screen.queryByText(/cli_not_installed/)).toBeNull();
   });
 
