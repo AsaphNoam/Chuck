@@ -318,7 +318,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
               const event = entry.kind === "departure" || entry.kind === "missing_opening" || entry.kind === "pass";
               const intervention = !!entry.input_id;
               const human = intervention && (!entry.actor || entry.actor.kind === "human");
-              const variant = human ? "user" : intervention && entry.kind === "user" ? "shared" : entry.kind;
+              const variant = !human && intervention && entry.kind === "user" ? undefined : entry.kind;
               return (
                 <li key={entry.seq} data-discussion-seq={entry.seq}>
                   {entry.seq === firstOpening && <RoundLabel label="Independent openings" note="revealed together" />}

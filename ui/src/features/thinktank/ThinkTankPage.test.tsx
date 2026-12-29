@@ -88,7 +88,7 @@ describe("ThinkTankPage", () => {
     renderRoom();
     const entry = (await screen.findByText("Review the cache")).closest("article")!;
     expect(within(entry).getByText("Analyst")).toBeVisible();
-    expect(entry).toHaveAttribute("data-variant", "shared");
+    expect(entry).not.toHaveAttribute("data-variant", "user");
     expect(screen.getByText("Queued from Analyst")).toBeVisible();
     fireEvent.click(screen.getByText("Recent controls"));
     expect(screen.getByText("Analyst", { selector: ".think-tank-control-history strong" })).toBeVisible();
