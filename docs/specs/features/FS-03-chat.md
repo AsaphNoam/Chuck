@@ -1332,7 +1332,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   Read HTML (.html/.htm) through 25 MiB, plain text and logs (.txt/.log) through 10 MiB,
   and other text including code, Markdown, JSON and CSV through 5 MiB, case-insensitively.
   Larger text keeps the labelled partial read. Above 512 KiB show Source without syntax
-  highlighting, preserving selection, annotations and cited lines. Keep HTML preview for
+  highlighting, preserving selection, annotations and cited lines. Show exceptionally dense
+  sources in navigable line ranges to bound layout. A citation opens the range containing its
+  line. Source selections within a range retain the original text. Keep HTML preview for
   complete pages and existing image, table and JSON formatting safeguards. Only complete
   text through 2 MiB qualifies for editing. Explain larger read-only snapshots.
 
@@ -2479,8 +2481,12 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   Focus the person moves elsewhere while a change is pending is not pulled back.
   *Verify:* `PermissionModeToggle.test.tsx` and a rendered browser pass.
 
-- **A113** (R144) — Server and UI tests cover exact and excess reads, escaped saves,
-  large source citations, draft overflow and complete HTML preview.
+- **A113** (R65/R144) — Server and UI tests cover exact and excess reads, escaped saves,
+  large source citations, draft overflow and complete HTML preview. In Chromium, open a citation
+  in a multi-million-line log and verify that it is visible and selectable and that the tail is
+  reachable without a citation. In grouped source, select through a terminating newline and then
+  into the following line. Copy retains the selected newline in both cases and the annotation adds
+  the following line only when it is included.
 
 - **A114** (R145) — Render tagged and untagged blocks with indentation, blank lines, Unicode
   and long tokens. Verify independent toggles, retained choice after a streamed update, exact

@@ -1647,8 +1647,10 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   modify source text, normalize away Unicode, alter sanitization/link handling, load new remote
   assets, or change R64 read authority. FS-03.R144 supersedes the 512 KiB read bound.
   Above 512 KiB bypass Prism for source and Markdown code fences. Group plain source lines
-  into at most 2,048 blocks plus citation splits. Above 200,000 lines number block starts
-  and the isolated cited line to bound gutter memory. Shared document
+  into at most 2,048 blocks plus citation splits. Above 200,000 lines show at most 200,000
+  lines per page and number block starts and the isolated cited line to bound layout and
+  gutter memory. Use the existing source reading anchor to restore the page, and resolve
+  citations against absolute file lines. Shared document
   styling reaches the existing room viewer; resize/focus orchestration does not.
 
 - **R132 — Presentation and verification extend existing contracts.**

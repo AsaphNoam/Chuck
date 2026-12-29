@@ -2851,6 +2851,18 @@ a.agent-mini-card:focus-visible {
   white-space: pre;
 }
 
+.file-source-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ad-space-2);
+}
+
+.file-source-nav button[aria-disabled="true"] {
+  color: var(--ad-text-muted);
+  cursor: default;
+}
+
 .file-plain-source [data-file-line] {
   display: block;
   position: relative;

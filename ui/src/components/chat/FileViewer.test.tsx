@@ -397,11 +397,51 @@ describe("FileViewer", () => {
     expect(code.textContent === content).toBe(true);
     expect(code.childElementCount).toBeLessThan(2100);
     const node = code.firstElementChild!.firstChild!;
-    window.getSelection()!.setBaseAndExtent(node, 524289, node, 524295);
+    window.getSelection()!.setBaseAndExtent(node, 524296, node, 524289);
     fireEvent.contextMenu(code);
-    expect(onSelectionMenu).toHaveBeenCalledWith(expect.objectContaining({
+    expect(onSelectionMenu).toHaveBeenLastCalledWith(expect.objectContaining({
+      text: "second\n",
       draft: expect.objectContaining({ start_line: 2, end_line: 2, excerpt: "second" }),
     }));
+    window.getSelection()!.setBaseAndExtent(node, 524289, node, 524297);
+    fireEvent.contextMenu(code);
+    expect(onSelectionMenu).toHaveBeenLastCalledWith(expect.objectContaining({
+      text: "second\nx",
+      draft: expect.objectContaining({ start_line: 2, end_line: 3, excerpt: "second\nx" }),
+    }));
+  });
+
+  it("opens a dense source at its citation and reaches the tail and start on the same read", async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    const content = "START\n" + "a\n".repeat(199_999) + "CITATION\n" + "b\n".repeat(199_999) + "END";
+    const read = vi.fn(() => HttpResponse.json(fileBody({
+      path: "dense.log", content, size: content.length, line_count: 400_001,
+    })));
+    server.use(http.get("/api/sessions/:id/file", read));
+    render(<FileViewer agentId="a_1" link={{ path: "dense.log", line: 200_001 }} onClose={vi.fn()} />);
+    expect(await screen.findByText("CITATION")).toHaveAttribute("data-file-marked", "true");
+    const controls = screen.getByRole("group", { name: "Source pages" });
+    expect(screen.queryByText("END")).toBeNull();
+    fireEvent.click(within(controls).getByRole("button", { name: "Last" }));
+    expect(screen.getByText("END")).toHaveAttribute("data-file-line", "400001");
+    fireEvent.click(within(controls).getByRole("button", { name: "First" }));
+    expect(document.querySelector(".file-plain-source code")?.textContent).toBe(content.slice(0, content.indexOf("CITATION")));
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not annotate a selection spanning the CSV fallback notice and grouped source", async () => {
+    const onSelectionMenu = vi.fn();
+    const content = "field\n" + "x".repeat(524288);
+    server.use(http.get("/api/sessions/:id/file", () => HttpResponse.json(fileBody({
+      path: "partial.csv", content, size: content.length, line_count: 2, truncated: true,
+    }))));
+    const { container } = render(<FileViewer agentId="a_1" link={{ path: "partial.csv" }} onClose={vi.fn()} onSelectionMenu={onSelectionMenu} />);
+    const notice = await screen.findByText(/cannot be shown as a table/);
+    const source = container.querySelector(".file-plain-source [data-file-line]")!;
+    const noticeText = notice.firstChild as Text;
+    window.getSelection()!.setBaseAndExtent(noticeText, noticeText.length - 4, source.firstChild!, 5);
+    fireEvent.contextMenu(source);
+    expect(onSelectionMenu).not.toHaveBeenCalled();
   });
 
   // FS-03.A35 (R52) — the viewer's content, its line anchor, replace-on-open,

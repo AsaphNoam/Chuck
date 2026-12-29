@@ -27,6 +27,8 @@ import { ReadDropped, type ReadKind } from "../../features/fileTabs/readLimiter"
 // `features/fileTabs`), so it is told which file to show and reports Close upward.
 
 const MARKDOWN_LANGUAGES = new Set(["markdown"]);
+// Keep even newline-only snapshots below browser layout limits.
+const SOURCE_PAGE_LINES = 200_000;
 const editRefusal = (reason?: string) => ({
   too_large: "Editing is limited to 2 MiB.",
   incomplete_text: "Only complete text files can be edited.",
@@ -332,7 +334,22 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
   const formDisabled = !isMarkdown && link.line !== undefined;
   const formTooltip = formDisabled ? `${formLabel} — Showing the cited source line. To switch modes, open this file without a line citation.` : formLabel;
   const mode: DisplayMode = showRendered ? "rendered" : showFormatted || showTable ? "formatted" : "source";
-  useReadingPosition(bodyRef, reader, mode, !showHtml);
+  const source = view.status === "loaded" && largeFile && mode === "source" && !showHtml && !view.file.image && !reader.editing ? view.file : null;
+  const sourceOffsets = useMemo(() => source && source.line_count > SOURCE_PAGE_LINES ? sourcePageOffsets(source.content) : null, [source]);
+  const [, setSourceNavigation] = useState(0);
+  const citedLine = reader.pendingLine.current;
+  const sourceLine = citedLine === null ? positions.current.source?.key ?? 1 : citedLine <= (source?.line_count ?? 0) ? citedLine : 1;
+  const sourcePage = sourceOffsets ? Math.min(sourceOffsets.length - 2, Math.floor((sourceLine - 1) / SOURCE_PAGE_LINES)) : 0;
+  const firstSourceLine = sourcePage * SOURCE_PAGE_LINES + 1;
+  const lastSourceLine = Math.min(source?.line_count ?? 0, firstSourceLine + SOURCE_PAGE_LINES - 1);
+  const changeSourcePage = (page: number) => {
+    if (!sourceOffsets || page < 0 || page >= sourceOffsets.length - 1 || page === sourcePage) return;
+    setMenu(null);
+    positions.current.source = { key: page * SOURCE_PAGE_LINES + 1, offset: 0 };
+    reader.positionsChanged();
+    setSourceNavigation((version) => version + 1);
+  };
+  useReadingPosition(bodyRef, reader, mode, !showHtml && !reader.editing, firstSourceLine);
 
   // The one mapping from a selection to a file draft, for the context menu and
   // the touch action alike (TS-08.R133): Source captures its line range,
@@ -441,6 +458,15 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
           {reader.editor && !view.file.editable && <span> · Read-only: {editRefusal(view.file.edit_refusal)}</span>}
         </p>
       )}
+      {sourceOffsets && (
+        <div className="file-source-nav file-viewer-meta" role="group" aria-label="Source pages">
+          <span aria-live="polite">Lines {firstSourceLine}–{lastSourceLine} of {source?.line_count}</span>
+          <button type="button" className="file-viewer-inline-action" aria-disabled={sourcePage === 0} onClick={() => changeSourcePage(0)}>First</button>
+          <button type="button" className="file-viewer-inline-action" aria-disabled={sourcePage === 0} onClick={() => changeSourcePage(sourcePage - 1)}>Previous</button>
+          <button type="button" className="file-viewer-inline-action" aria-disabled={sourcePage === sourceOffsets.length - 2} onClick={() => changeSourcePage(sourcePage + 1)}>Next</button>
+          <button type="button" className="file-viewer-inline-action" aria-disabled={sourcePage === sourceOffsets.length - 2} onClick={() => changeSourcePage(sourceOffsets.length - 2)}>Last</button>
+        </div>
+      )}
       <div
         className="file-viewer-body"
         data-html-preview={showHtml ? "true" : undefined}
@@ -450,8 +476,8 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
         // Only the loaded document records a position: the Reading… or error
         // placeholder's own scroll (clamped to its top) must not replace it.
         onScroll={() => {
-          if (!bodyRef.current || view.status !== "loaded" || showHtml) return;
-          positions.current[mode] = captureAnchor(bodyRef.current, mode);
+          if (!bodyRef.current || view.status !== "loaded" || showHtml || reader.editing) return;
+          positions.current[mode] = captureAnchor(bodyRef.current, mode, firstSourceLine);
           reader.positionsChanged();
         }}
       >
@@ -479,7 +505,13 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
           <>
             {csvNote && <p className="file-viewer-note" role="status">{csvNote}</p>}
             {largeFile ? (
-              <PlainSource text={showFormatted ? formattedJSON! : view.file.content} lines={showFormatted ? 0 : view.file.line_count} markedLine={link.line} />
+              <PlainSource
+                text={sourceOffsets ? view.file.content.slice(sourceOffsets[sourcePage], sourceOffsets[sourcePage + 1]) : showFormatted ? formattedJSON! : view.file.content}
+                firstLine={firstSourceLine}
+                lines={sourceOffsets ? lastSourceLine - firstSourceLine + 1 : showFormatted ? 0 : view.file.line_count}
+                sparseNumbers={Boolean(sourceOffsets)}
+                markedLine={link.line}
+              />
             ) : (
               <CodeBlock language={view.file.language || "text"} className={`language-${view.file.language || "text"}`} showLineNumbers={!showFormatted} markedLine={link.line}>
                 {showFormatted ? formattedJSON! : view.file.content}
@@ -515,16 +547,30 @@ function FileImage({ image, path, onRetry }: { image: NonNullable<FileContent["i
     : <img className="file-viewer-image" src={src || undefined} alt={path} onError={() => setFailed(true)} />;
 }
 
-// Keep native selection across the entire source. Group lines to bound DOM
-// size even for newline-heavy logs, isolating the cited line for scrolling.
-const PlainSource = memo(function PlainSource({ text, lines, markedLine }: {
-  text: string; lines: number; markedLine?: number;
+function sourcePageOffsets(text: string): number[] {
+  const offsets = [0];
+  let end = 0;
+  for (let line = 1; end < text.length; line++) {
+    const newline = text.indexOf("\n", end);
+    if (newline === -1) break;
+    end = newline + 1;
+    if (line % SOURCE_PAGE_LINES === 0 && end < text.length) offsets.push(end);
+  }
+  offsets.push(text.length);
+  return offsets;
+}
+
+// Keep native selection across blocks on a source page. Isolate the cited
+// line so the reader can scroll it into view with ordinary DOM geometry.
+const PlainSource = memo(function PlainSource({ text, lines, firstLine, sparseNumbers, markedLine }: {
+  text: string; lines: number; firstLine: number; sparseNumbers: boolean; markedLine?: number;
 }) {
   if (!lines) return <pre className="file-plain-source"><code>{text}</code></pre>;
   const blocks: ReactNode[] = [];
   const stride = Math.max(1, Math.ceil(lines / 2048));
   let start = 0;
-  for (let first = 1; start < text.length;) {
+  const afterLastLine = firstLine + lines;
+  for (let first = firstLine; start < text.length;) {
     const marked = first === markedLine;
     const count = marked ? 1 : markedLine && markedLine > first ? Math.min(stride, markedLine - first) : stride;
     let end = start;
@@ -533,8 +579,8 @@ const PlainSource = memo(function PlainSource({ text, lines, markedLine }: {
       end = newline < 0 ? text.length : newline + 1;
     }
     // Bound gutter text too. For exceptionally dense files label block starts.
-    const numbers = lines > 200_000 ? String(first) : Array.from(
-      { length: Math.min(count, lines - first + 1) }, (_, i) => first + i,
+    const numbers = sparseNumbers ? String(first) : Array.from(
+      { length: Math.min(count, afterLastLine - first) }, (_, i) => first + i,
     ).join("\n");
     blocks.push(
       <span key={first} data-file-line={first} data-numbers={numbers} data-file-marked={marked || undefined}>
@@ -578,7 +624,7 @@ function formatJSON(source: string): string {
 // where they were in this display mode: after mounting in another presentation,
 // after a mode switch, after Reload, and whenever the body or its content is
 // resized by a divider, the window or a late diagram (FS-03.R95, TS-08.R130).
-function useReadingPosition(bodyRef: RefObject<HTMLDivElement | null>, reader: FileReader, mode: DisplayMode, enabled = true) {
+function useReadingPosition(bodyRef: RefObject<HTMLDivElement | null>, reader: FileReader, mode: DisplayMode, enabled: boolean, firstSourceLine: number) {
   const { view, positions, pendingLine } = reader;
   useLayoutEffect(() => {
     const body = bodyRef.current;
@@ -589,7 +635,7 @@ function useReadingPosition(bodyRef: RefObject<HTMLDivElement | null>, reader: F
       pendingLine.current = null;
       if (target) target.scrollIntoView({ block: "center" });
       else body.scrollTop = 0;
-      positions.current.source = captureAnchor(body, mode);
+      positions.current.source = captureAnchor(body, mode, firstSourceLine);
     } else {
       restoreAnchor(body, mode, positions.current[mode]);
     }
@@ -598,7 +644,7 @@ function useReadingPosition(bodyRef: RefObject<HTMLDivElement | null>, reader: F
     observer.observe(body);
     if (body.firstElementChild) observer.observe(body.firstElementChild);
     return () => observer.disconnect();
-  }, [view, mode, reader.link?.line, reader.jump, enabled]);
+  }, [view, mode, reader.link?.line, reader.jump, enabled, firstSourceLine]);
 }
 
 function anchorTargets(body: HTMLElement, mode: DisplayMode): HTMLElement[] {
@@ -611,8 +657,8 @@ function anchorKey(element: HTMLElement, index: number, mode: DisplayMode) {
   return mode === "source" ? Number(element.dataset.fileLine) : index;
 }
 
-function captureAnchor(body: HTMLElement, mode: DisplayMode): ReadingAnchor | null {
-  if (body.scrollTop <= 0) return null;
+function captureAnchor(body: HTMLElement, mode: DisplayMode, firstSourceLine: number): ReadingAnchor | null {
+  if (body.scrollTop <= 0) return firstSourceLine > 1 ? { key: firstSourceLine, offset: 0 } : null;
   if (mode === "formatted") return { key: 0, offset: -body.scrollTop };
   const top = body.getBoundingClientRect().top;
   const targets = anchorTargets(body, mode);
@@ -650,8 +696,12 @@ function selectionDraft(host: HTMLElement | null, path: string, rendered: boolea
   const draft: AnnotationDraft = { anchor_kind: "file", path, excerpt: clipAnnotationExcerpt(text.trim()), instruction: "" };
   if (!rendered) {
     const range = selection.getRangeAt(0);
-    const start = fileLineForNode(range.startContainer, host, range.startOffset);
-    const end = fileLineForNode(range.endContainer, host, range.endOffset);
+    const plain = host.querySelector(".file-plain-source");
+    if (plain && !plain.contains(range.commonAncestorContainer)) return null;
+    const [start, end] = plain ? plainSelectionLines(plain, range) : [
+      fileLineForNode(range.startContainer, host),
+      fileLineForNode(range.endContainer, host),
+    ];
     if (!start || !end) return null;
     draft.start_line = Math.min(start, end);
     draft.end_line = Math.max(start, end);
@@ -659,14 +709,35 @@ function selectionDraft(host: HTMLElement | null, path: string, rendered: boolea
   return { text, draft };
 }
 
-function fileLineForNode(node: Node, host: HTMLElement, offset: number): number | null {
+function plainSelectionLines(source: Element, range: Range) {
+  let first: number | null = null;
+  let last: number | null = null;
+  for (const block of source.querySelectorAll<HTMLElement>("[data-file-line]")) {
+    const node = block.firstChild as Text;
+    if (range.comparePoint(node, 0) > 0) break;
+    if (range.comparePoint(node, node.length) < 0) continue;
+    const from = range.startContainer === node ? range.startOffset : 0;
+    const to = range.endContainer === node ? range.endOffset : node.length;
+    if (from >= to) continue;
+    const line = Number(block.dataset.fileLine);
+    first ??= line + countNewlinesBefore(node.data, from);
+    // The exclusive end can follow a newline without selecting any of the
+    // next line. A selected newline belongs to the line it terminates.
+    last = line + countNewlinesBefore(node.data, to - 1);
+  }
+  return [first, last];
+}
+
+function countNewlinesBefore(text: string, offset: number) {
+  let count = 0;
+  for (let newline = text.indexOf("\n"); newline >= 0 && newline < offset; newline = text.indexOf("\n", newline + 1)) count++;
+  return count;
+}
+
+function fileLineForNode(node: Node, host: HTMLElement): number | null {
   const element = node.nodeType === Node.ELEMENT_NODE ? node as Element : node.parentElement;
   const line = element?.closest<HTMLElement>("[data-file-line]");
   if (!line || !host.contains(line)) return null;
-  let value = Number(line.dataset.fileLine);
-  if (line.closest(".file-plain-source") && node.nodeType === Node.TEXT_NODE) {
-    const text = node.nodeValue!;
-    for (let i = 0; i < offset; i++) if (text[i] === "\n") value++;
-  }
+  const value = Number(line.dataset.fileLine);
   return value > 0 ? value : null;
 }

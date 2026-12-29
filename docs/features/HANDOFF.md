@@ -1706,28 +1706,22 @@ under FTS5 with the race detector, including archive cancellation, checkout alia
 peer Stop, stale exit, registration failure, Switch rollback and Follow-up admission.
 The failures above concern guard sensitivity. No production regression reproduced.
 
-### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-**Must fix · medium** (FS-03.R52/R144/A113, TS-08.R131, INV §§13/16/17).
-`FileViewer.tsx` groups lines in `PlainSource` but still lays out the full height.
-Open a complete x.log with 2,099,999 repetitions of `a\n` followed by END at line
-2,100,000. Chromium caps scroll height at 33,554,432 px. The citation opens at
-the top and END remains below the viewport even at maximum scroll. Bound the
-physical layout while keeping source selectable and line targets reachable.
-Verify the cited text is visible and selectable and the tail reachable manually.
-The existing DOM test checks the mark and mocks scrolling.
+Dense source opens in navigable ranges of at most 200,000 lines. Citations open their
+range, the tail is reachable from Last, and Reload restores the source position.
+Grouped annotations use the selected characters to derive the inclusive line range.
+Copy keeps the selected newline; selections spanning UI notices and source do not
+produce a file draft (FS-03.R52/R65/R144/A46/A113, TS-08.R131, INV §§8/13/16/17).
 
-**Must fix · easy** (FS-03.R65/A46/R144, INV §§8/17). In the same file,
-`selectionDraft` passes the exclusive range end to `fileLineForNode`, which
-counts the final selected newline. Triple-click line 1 in a grouped block
-and right-click. The draft reports lines 1–2 although no character of line 2
-was selected. Preserve exact Copy text and count only included lines. Check
-both a selection ending just after the newline and one extending into line 2.
-
-Next · `/fix FILE-LIMITS`. Isolated Chromium with the real viewer and fixture
-loader confirmed both failures. The 52,000-line citation with loaded fonts
-and selection across blocks passed. Shared resources hold `limits-review.cjs`
-(run from ui) and `limits-review-*.png`.
+Independent Astra 6.3 Medium check `tk_8b98e64ea6aca0b8` verified the 2,100,000-line
+citation, manual tail navigation, Reload, and selection within and across groups in
+Chromium at desktop and phone widths. Both original regressions failed before repair.
+Removing the CSV notice containment guard also failed its new regression.
+All 47 focused viewer tests passed. The isolated `cf99d232` UI with FILE-LIMITS applied
+passed all 2,049 tests and the production build. Spec checks and whitespace checks passed.
+Shared resources `file-limits-fix/` hold the browser probe, screenshots, logs and UI inputs.
+Installed CLIs owns the shared embed.
 
 ### ARCH-POST031 — combined architecture through `99d93c93` — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
