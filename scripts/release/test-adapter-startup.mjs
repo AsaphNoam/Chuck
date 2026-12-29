@@ -5,10 +5,11 @@
 //   node test-adapter-startup.mjs RUNTIME
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 const [runtimeArg] = process.argv.slice(2);
@@ -17,6 +18,12 @@ const home = await realpath(await mkdtemp(path.join(tmpdir(), "chuck-adapter-"))
 const quote = (arg) => "'" + arg.replaceAll("'", "'\\''") + "'";
 const fixture = fileURLToPath(new URL("./fake-provider.mjs", import.meta.url));
 
+function permissionChoice(params, kind) {
+    const option = params.options.find((item) => item.kind === kind);
+    assert.ok(option, JSON.stringify(params.options));
+    return { outcome: { outcome: "selected", optionId: option.optionId } };
+}
+
 async function launcher(provider, label = "installed") {
     const executable = path.join(home, `external-${provider}-${label}`);
     const command = [process.execPath, fixture, provider, label].map(quote).join(" ");
@@ -24,7 +31,7 @@ async function launcher(provider, label = "installed") {
     return executable;
 }
 
-async function start(name, env, { steering, resume, exchange, onRequest, settings, background, reportPaths, nativeChild } = {}) {
+async function start(name, env, { steering, resume, exchange, onRequest, settings, background, reportPaths, nativeChild, cancel } = {}) {
     const child = spawn(process.execPath, [path.join(runtime, "node_modules/@agentclientprotocol", name, "dist/index.js")], {
         cwd: home,
         env: { PATH: "/usr/bin:/bin", HOME: home, ...env },
@@ -37,6 +44,9 @@ async function start(name, env, { steering, resume, exchange, onRequest, setting
     const requests = new Map();
     const updates = [];
     let updateArrived = () => {};
+    const waitForUpdate = async (predicate) => {
+        while (!predicate(updates)) await new Promise((resolve) => { updateArrived = resolve; });
+    };
     const send = (message) => child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
     let waitingForSteering;
     const steerable = new Promise((resolve) => { waitingForSteering = resolve; });
@@ -154,10 +164,8 @@ async function start(name, env, { steering, resume, exchange, onRequest, setting
             }
             if (background) {
                 const messages = () => updates.filter(({ sessionId: id }) => id === sessionId).map(({ update }) => update);
-                while (!["fixture-stoppable", "fixture-refused"].every((task) =>
-                    messages().some(({ asyncTaskId }) => asyncTaskId === task))) {
-                    await new Promise((resolve) => { updateArrived = resolve; });
-                }
+                await waitForUpdate(() => ["fixture-stoppable", "fixture-refused"].every((task) =>
+                    messages().some(({ asyncTaskId }) => asyncTaskId === task)));
                 const stop = (id, asyncTaskId) => request(id, "_session/async_task/stop", { sessionId, asyncTaskId });
                 const stopped = await stop(20, "fixture-stoppable");
                 assert.deepEqual(stopped.result, { stopped: true }, JSON.stringify(stopped));
@@ -167,6 +175,23 @@ async function start(name, env, { steering, resume, exchange, onRequest, setting
                 assert.deepEqual(messages().filter(({ sessionUpdate, state }) =>
                     sessionUpdate === "async_task_state_update" && state === "stopped").map(({ asyncTaskId }) => asyncTaskId),
                 ["fixture-stoppable"]);
+            }
+            if (cancel) {
+                const pending = request(22, "session/prompt", { sessionId, prompt: [{ type: "text", text: "cancel fixture" }] });
+                await waitForUpdate((all) => all.some(({ update }) => update.content?.text === "waiting for cancellation"));
+                send({ method: "session/cancel", params: { sessionId } });
+                const cancelled = await pending;
+                assert.equal(cancelled.result?.stopReason, "cancelled", JSON.stringify(cancelled));
+                const marker = path.join(home, "codex-interrupted");
+                let interrupted;
+                for (let attempt = 0; attempt < 30 && !interrupted; attempt++) {
+                    try { interrupted = await readFile(marker, "utf8"); }
+                    catch (error) {
+                        if (error.code !== "ENOENT") throw error;
+                        await delay(50);
+                    }
+                }
+                assert.equal(interrupted, sessionId, "cancellation reached the running native thread");
             }
             return sessionId;
         })();
@@ -196,9 +221,15 @@ try {
     await start("claude-agent-acp", { ...claudeHome, CLAUDE_CODE_EXECUTABLE: await launcher("claude", "updated") }, {
         resume: claude, exchange: { input: "second", expected: "claude updated resumed heard: second" },
     });
+    let claudePermissions = 0;
     await start("claude-agent-acp", { ...claudeHome, CLAUDE_CODE_EXECUTABLE: await launcher("claude", "background") }, {
         exchange: { input: "start tasks", expected: "claude background heard: start tasks" }, background: true,
+        onRequest(method, params) {
+            assert.equal(method, "session/request_permission");
+            return permissionChoice(params, ++claudePermissions === 1 ? "allow_once" : "reject_once");
+        },
     });
+    assert.equal(claudePermissions, 2);
     await start("claude-agent-acp", { ...claudeHome, CLAUDE_CODE_EXECUTABLE: await launcher("claude", "steering") }, { steering: "injected" });
     await start("codex-acp", { ...codexHome, CODEX_PATH: await launcher("codex", "unsupported-steering") }, { steering: "unsupported" });
 
@@ -212,10 +243,7 @@ try {
         onRequest(method, params) {
             calls.push(method);
             if (method === "session/request_permission") {
-                const kind = calls.length === 1 ? "allow_once" : "reject_once";
-                const option = params.options.find((item) => item.kind === kind);
-                assert.ok(option, JSON.stringify(params.options));
-                return { outcome: { outcome: "selected", optionId: option.optionId } };
+                return permissionChoice(params, calls.length === 1 ? "allow_once" : "reject_once");
             }
             assert.equal(method, "elicitation/create");
             assert.deepEqual(params.requestedSchema.properties.branch.oneOf.map((item) => item.const), ["main", "test"]);
@@ -225,7 +253,7 @@ try {
     assert.deepEqual(calls, ["session/request_permission", "session/request_permission", "elicitation/create"]);
     await start("codex-acp", { ...codexHome, CODEX_PATH: await launcher("codex", "updated") }, {
         resume: codex, exchange: { input: "second", expected: "codex updated resumed heard: second" },
-        reportPaths: [],
+        reportPaths: [], cancel: true,
     });
     await assert.rejects(start("claude-agent-acp", { CLAUDE_CODE_EXECUTABLE: path.join(home, "missing-claude"), CLAUDE_CONFIG_DIR: path.join(home, "claude") }),
         /Claude Code native binary not found at .*missing-claude/);

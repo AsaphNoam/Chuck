@@ -101,6 +101,7 @@ function claude() {
     const session_id = resumed ?? option("--session-id") ?? randomUUID();
     let server;
     const model = "fake";
+    const permissions = new Map();
     const emit = (message) => send({ session_id, uuid: randomUUID(), ...message });
     let turns = Promise.resolve();
     lines.on("line", (line) => {
@@ -125,6 +126,11 @@ function claude() {
                 models: [{ value: model, displayName: "Fake", description: "Fake model" }],
             } : {};
             send({ type: "control_response", response: { subtype: "success", request_id: message.request_id, response } });
+        } else if (message.type === "control_response") {
+            const response = message.response;
+            const settle = permissions.get(response.request_id);
+            permissions.delete(response.request_id);
+            settle?.(response);
         } else if (message.type === "user") {
             turns = turns.then(async () => {
                 remember(session_id);
@@ -132,6 +138,22 @@ function claude() {
                 emit({ type: "system", subtype: "session_state_changed", state: "running" });
                 emit({ ...message, isReplay: true, uuid: message.uuid });
                 if (label === "background") {
+                    for (const behavior of ["allow", "deny"]) {
+                        const requestID = randomUUID();
+                        const toolID = randomUUID();
+                        const reply = await new Promise((resolve) => {
+                            permissions.set(requestID, resolve);
+                            send({ type: "control_request", request_id: requestID, request: {
+                                subtype: "can_use_tool", tool_name: "Bash", tool_use_id: toolID,
+                                input: { command: `fixture-${behavior}` },
+                            } });
+                        });
+                        assert.equal(reply.subtype, "success");
+                        assert.equal(reply.response.behavior, behavior);
+                        emit({ type: "user", parent_tool_use_id: null, message: { role: "user", content: [{
+                            type: "tool_result", tool_use_id: toolID, content: `fixture ${behavior}`, is_error: behavior === "deny",
+                        }] } });
+                    }
                     for (const taskID of ["fixture-stoppable", "fixture-refused"]) {
                         emit({ type: "system", subtype: "task_started", task_id: taskID,
                             tool_use_id: `tool-${taskID}`, description: taskID, task_type: "local_bash", is_backgrounded: true });
@@ -169,6 +191,7 @@ function codex() {
     const model = "fake";
     const threads = new Map();
     const terminals = new Map();
+    const cancellableTurns = new Map();
     const modelRow = (id, efforts, additionalSpeedTiers) => ({
         id, model: id, displayName: id, description: "Fixture model", hidden: false, isDefault: id === model,
         inputModalities: ["text"], supportedReasoningEfforts: efforts.map((reasoningEffort) => ({ reasoningEffort, description: "" })),
@@ -196,6 +219,13 @@ function codex() {
         const notify = (method, params) => send({ method, params: { threadId, ...params } });
         const state = (status) => ({ id: turnId, items: [], status, error: null });
         notify("turn/started", { turn: state("inProgress") });
+        if (label === "updated" && textOf(input) === "cancel fixture") {
+            cancellableTurns.set(threadId, turnId);
+            const item = { type: "agentMessage", id: randomUUID(), text: "" };
+            notify("item/started", { turnId, item });
+            notify("item/agentMessage/delta", { turnId, itemId: item.id, delta: "waiting for cancellation" });
+            return;
+        }
         if (label === "unsupported-steering") {
             const waiting = new Promise((resolve) => { releaseSteeringFixture = resolve; });
             const item = { type: "agentMessage", id: randomUUID(), text: "waiting for the steering fixture" };
@@ -295,6 +325,15 @@ function codex() {
                 terminals.delete(params.processId);
                 send({ id, result: { terminated: true } });
             }
+            return;
+        }
+        if (method === "turn/interrupt" && label === "updated") {
+            const { threadId, turnId } = params;
+            assert.equal(turnId, cancellableTurns.get(threadId));
+            assert.ok(cancellableTurns.delete(threadId));
+            writeFileSync(path.join(process.env.HOME, "codex-interrupted"), threadId, { flag: "wx" });
+            send({ id, result: {} });
+            send({ method: "turn/completed", params: { threadId, turn: { id: turnId, items: [], status: "interrupted", error: null } } });
             return;
         }
         if (method === "turn/start") {

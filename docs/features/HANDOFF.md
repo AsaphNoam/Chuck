@@ -130,9 +130,10 @@ Follow the selected skill. Archives are not live queues.
   refusal. Evidence is under `installed-cli-fix/7e454fc6/` in project resources.
   The TS-04.R149 adapter checkpoint uses pinned Node 22.22.0 with the
   packaged patch stack and no bundled provider CLI. External fixtures prove
-  native resume on both replacement executables, Claude Steer and background
-  Stop, Codex settings delivery, approval and question replies, native child
-  evidence, incomplete file reports and structured Steer refusal. A Codex
+  native resume on both replacement executables, native approval and denial
+  replies, Claude Steer and background Stop, Codex settings delivery,
+  questions, cancellation, native child evidence, incomplete file reports
+  and structured Steer refusal. A Codex
   background Stop method refusal originally became a generic error. The pinned
   adapter preserves it and the server withdraws Stop for that live session.
   Focused FTS5 checks verified the actionable error, retained task display and
