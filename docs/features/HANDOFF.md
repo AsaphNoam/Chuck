@@ -86,7 +86,12 @@ Follow the selected skill. Archives are not live queues.
   The first TS-04.R149 check disables Steer for a live Claude/Codex process
   when the ACP adapter definitively refuses the method. Content rejection
   still retains the offer, and the persisted update matches generation and
-  native session. Focused FTS5 tests passed.
+  native session. Focused FTS5 tests passed. The pinned Codex adapter now
+  forwards a definitive downstream method refusal without turning it into an
+  idle retry. Its steering, ephemeral fork, async question and startup
+  contracts passed on the patched artifact. The Ubuntu journey now covers
+  missing CLI, external installation, refresh, and replacement on the next
+  launch. Shell and JavaScript syntax checked, target execution owed.
   Next, qualify downstream adapter operations under TS-04.R149. Rendered setup
   and Settings recovery evidence and packaged upgrade checks are owed.
 

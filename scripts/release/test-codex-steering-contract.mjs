@@ -41,6 +41,7 @@ const methods = [
 
 class RequestError extends Error {
     static invalidParams(_data, message) { return new RequestError(message ?? "invalid params"); }
+    static methodNotFound(method) { return Object.assign(new RequestError(method), { code: -32601 }); }
     static requestCancelled() { return new RequestError("cancelled"); }
     static internalError(_data, message) { return new RequestError(message); }
 }
@@ -136,6 +137,17 @@ for (const [label, activePrompt] of [
     const { a, effects } = agent({ currentTurnId: "t1", steer: async () => { throw new Error("turn is awaiting approval"); } });
     assert.deepEqual(await steer(a), { outcome: "failed" }, "refused running steer fails");
     hostOwned(effects, "refused running steer");
+}
+for (const endsBeforeRefusal of [false, true]) {
+    const { a, effects } = agent({
+        currentTurnId: "t1",
+        steer: async (_req, state) => {
+            if (endsBeforeRefusal) state.currentTurnId = null;
+            throw Object.assign(new Error("Method not found"), { code: -32601 });
+        },
+    });
+    await assert.rejects(steer(a), { code: -32601, message: "_session/steering" });
+    hostOwned(effects, "installed CLI does not implement turn/steer");
 }
 { // Without the member, upstream still starts a detached turn: the request
   // member, not the general steering advertisement, carries the contract.

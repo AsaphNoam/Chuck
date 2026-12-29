@@ -440,7 +440,7 @@ func LaunchCommand(ad BackendAdapter, managedRoot string) (string, []string) {
 // `_chuck/quota/read` passthrough, the complete-turn fork proof, then the ephemeral
 // sidecar fork). It must equal CODEX_ACP_PATCHED_SHA256 in scripts/release/assemble.sh
 // (checked by test).
-const CodexACPPatchedSHA256 = "4d8deb311deefff1bdc754405eb28945c927646ad2ca6265806b369bda9ed683"
+const CodexACPPatchedSHA256 = "72eb8c8f27dd36894db979de4048705e9be5b38437dda9090bd4e479b8122d50"
 
 // SteerArtifactVerified reports whether the adapter artifact that LaunchCommand
 // selects is proven to honour `idleBehavior:promptRequired` (TS-04.R101). Codex

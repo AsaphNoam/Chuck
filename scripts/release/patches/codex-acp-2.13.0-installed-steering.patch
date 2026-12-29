@@ -1,0 +1,12 @@
+--- a/node_modules/@agentclientprotocol/codex-acp/dist/index.js
++++ b/node_modules/@agentclientprotocol/codex-acp/dist/index.js
+@@ -56673,6 +56673,9 @@
+       if (landing.hasLanded) return true;
+       this.pendingSteerLandings.delete(clientUserMessageId);
+       landing.ended(false);
++      if (error62 instanceof Error && error62.code === -32601) {
++        throw RequestError.methodNotFound("_session/steering");
++      }
+       const turnStillActive = sessionState.currentTurnId !== null && codexRunningTurnId(sessionState, sessionState.currentTurnId) === turnId;
+       if (turnStillActive && !this.isNoActiveTurnToSteerError(error62) && !isNonSteerableTurnError(error62)) throw error62;
+       return false;

@@ -3264,6 +3264,11 @@ Audit anchors in the v0.32.0 packaged adapters for FS-09.A72:
   item/tool/requestUserInput, account/rateLimits/read and native resume independently.
   An adapter dependency version supplies no CLI minimum. Verify required approval and question
   routes before claiming them. Preserve existing cancellation and refusal behavior.
+  The pinned Codex steering patch maps the app-server's structured `turn/steer`
+  method-not-found refusal to an ACP method-not-found refusal, even if the
+  original turn ended while the adapter waited. Chuck withdraws Steer for that
+  process and session while preserving ordinary Send. Other provider refusals
+  or uncertain replies retain their existing settlement and capability rules.
 - Exercise both adapters' static steering claims against refusing providers. Check background
   control replies, native child evidence and file reports independently. Missing observations
   stay unavailable. Recheck these anchors against the actual lock and applied patches on change.

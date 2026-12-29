@@ -1,18 +1,18 @@
 #!/usr/bin/env node
 // Uses an installed Chuck the way a person does, with stand-in providers under
 // the packaged ACP adapters (TS-06.R44). verify-ubuntu.sh starts the dashboard
-// and installs fake-provider.mjs as Claude and Codex on PATH. Every reply carries its
+// and prepares external versions of fake-provider.mjs. Every reply carries its
 // label, so each step also proves which executable Chuck selected.
 //
-//   node test-packaged-journey.mjs CHUCK DASHBOARD_URL
+//   node test-packaged-journey.mjs CHUCK DASHBOARD_URL FIXTURE_DIR PROVIDER_BIN
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
-const [chuck, base] = process.argv.slice(2);
+const [chuck, base, fixtureDir, providerBin] = process.argv.slice(2);
 const scratch = mkdtempSync(path.join(tmpdir(), "chuck-journey-"));
 const types = { claude: "claude-acp", codex: "codex-acp" };
 const providers = Object.keys(types);
@@ -85,6 +85,20 @@ async function configureModels() {
     await ask("backend", "replace", ...body({ version, backends }), "--etag", readFileSync(etag, "utf8").trim());
 }
 
+async function refreshProvider(provider) {
+    const etag = scratchFile();
+    await ask("backend", "list", "--etag-output", etag);
+    return ask("backend", "refresh", "--id", provider, "--etag", readFileSync(etag, "utf8").trim());
+}
+
+function installFixture(provider, suffix = "") {
+    const destination = path.join(providerBin, provider);
+    const temp = destination + ".new";
+    copyFileSync(path.join(fixtureDir, provider + suffix), temp);
+    chmodSync(temp, 0o755);
+    renameSync(temp, destination);
+}
+
 // chat covers one provider's lifecycle: launch, reply, Stop, Resume, reply.
 async function chat(provider, label) {
     const agent = await launch(provider);
@@ -150,11 +164,24 @@ async function dependentTasks(first, second) {
 try {
     project = await addProject();
     await configureModels();
+    for (const provider of providers) {
+        assert.equal((await refreshProvider(provider)).runtime.state, "missing");
+        await assert.rejects(launch(provider), /provider_executable_missing/);
+        installFixture(provider);
+        assert.equal((await refreshProvider(provider)).runtime.state, "available");
+    }
     const [claude, codex] = await Promise.all(providers.map((provider) => chat(provider, "installed")));
     await terminal();
     await message(claude, "claude", codex, "codex");
     await message(codex, "codex", claude, "claude");
     await dependentTasks(claude, codex);
+    for (const [provider, agent] of [["claude", claude], ["codex", codex]]) {
+        installFixture(provider, ".updated");
+        assert.equal((await refreshProvider(provider)).runtime.state, "available");
+        await ask("agent", "send", agent, "--text", "still running");
+        await replied(agent, `${provider} installed resumed heard: still running`);
+        await chat(provider, "updated");
+    }
 } finally {
     rmSync(scratch, { recursive: true, force: true });
 }

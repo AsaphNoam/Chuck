@@ -37,11 +37,12 @@ CLAUDE_ACP_PATCHED_SHA256="b094d2ca66bd0bfba3ff12f86d8bf95115899a05c0371a58ce656
 CLAUDE_ACP_FORK_SOURCE_SHA256="42797d5fadc27c23d6183cc447bcad1f7b9a9505ccd56d8158ba1818175098fc"
 CLAUDE_ACP_FORK_PATCHED_SHA256="32024a6d4fc5278da1a35afbd42f7414ab0ffa6faec7c9ad0d27af30a146a15b"
 CODEX_ACP_VERSION="2.13.0"
-CODEX_ACP_COMPONENT_VERSION="${CODEX_ACP_VERSION}+chuck.1"
+CODEX_ACP_COMPONENT_VERSION="${CODEX_ACP_VERSION}+chuck.2"
 CODEX_ACP_SOURCE_SHA256="a1c465ed2667750c1edf30dd459889bb975f7e011a48ea5f64463687ffe4a23b"
 CODEX_ACP_QUOTA_READ_SHA256="22d616f378e07092f91f9e025fe8ec9f5cbbfd438c19960f4ceb1603784b6c10"
 CODEX_ACP_COMPLETE_TURN_SHA256="8e2fa1704986953eb8f8175f16f86df188ac653a5af47c2284db498d3b8d7f1a"
-CODEX_ACP_PATCHED_SHA256="4d8deb311deefff1bdc754405eb28945c927646ad2ca6265806b369bda9ed683"
+CODEX_ACP_EPHEMERAL_FORK_SHA256="4d8deb311deefff1bdc754405eb28945c927646ad2ca6265806b369bda9ed683"
+CODEX_ACP_PATCHED_SHA256="72eb8c8f27dd36894db979de4048705e9be5b38437dda9090bd4e479b8122d50"
 OUT_DIR="${OUT_DIR:-$ROOT/dist/release}"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -161,11 +162,18 @@ codex_acp_sum="$(sha256 "$codex_acp_source")"
 "$stage/runtime/node/bin/node" scripts/release/test-codex-complete-turn-patch.mjs "$stage/runtime"
 
 # Chuck's ephemeral sidecar fork (`_meta.chuck.ephemeralFork`, TS-15.R3) applies
-# last; the complete-turn test above pins the earlier initialize `_meta`.
+# after complete-turn fork; its contract test pins the updated initialize `_meta`.
 patch --fuzz=0 -p1 -d "$stage/runtime" < "scripts/release/patches/codex-acp-${CODEX_ACP_VERSION}-ephemeral-fork.patch"
 codex_acp_sum="$(sha256 "$codex_acp_source")"
-[ "$codex_acp_sum" = "$CODEX_ACP_PATCHED_SHA256" ] \
+[ "$codex_acp_sum" = "$CODEX_ACP_EPHEMERAL_FORK_SHA256" ] \
   || die "Codex ACP ephemeral fork patch did not produce the complete reviewed output"
+
+# An installed Codex app-server may predate turn/steer. Preserve its exact
+# method-not-found refusal, including when the original turn just ended.
+patch --fuzz=0 -p1 -d "$stage/runtime" < "scripts/release/patches/codex-acp-${CODEX_ACP_VERSION}-installed-steering.patch"
+codex_acp_sum="$(sha256 "$codex_acp_source")"
+[ "$codex_acp_sum" = "$CODEX_ACP_PATCHED_SHA256" ] \
+  || die "Codex ACP installed steering patch did not produce the complete reviewed output"
 "$stage/runtime/node/bin/node" scripts/release/test-codex-ephemeral-fork-patch.mjs "$stage/runtime"
 "$stage/runtime/node/bin/node" scripts/release/test-codex-steering-contract.mjs "$stage/runtime"
 "$stage/runtime/node/bin/node" scripts/release/test-codex-async-question-contract.mjs "$stage/runtime"

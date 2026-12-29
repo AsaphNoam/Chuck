@@ -55,14 +55,16 @@ echo "==> Starting the packaged adapters with external provider fixtures"
 "$here/check-runtime.sh" "$installed"
 
 node="$installed/runtime/node/bin/node"
-mkdir -p "$HOME/.local/bin"
+mkdir -p "$HOME/.local/bin" "$work/providers"
 stand_in() { # PROVIDER LABEL DESTINATION
   rm -f "$3"
   printf '#!/bin/sh\nexec "%s" "%s" %s %s "$@"\n' "$node" "$here/fake-provider.mjs" "$1" "$2" > "$3"
   chmod 755 "$3"
 }
-stand_in claude installed "$HOME/.local/bin/claude"
-stand_in codex installed "$HOME/.local/bin/codex"
+for provider in claude codex; do
+  stand_in "$provider" installed "$work/providers/$provider"
+  stand_in "$provider" updated "$work/providers/$provider.updated"
+done
 export PATH="$HOME/.local/bin:$PATH"
 
 echo "==> Using the dashboard"
@@ -78,7 +80,7 @@ grep -qF "\"version\":\"${version}\"" "$work/health" || die "the dashboard did n
 /usr/bin/curl -fsS "$base/api/archive?q=chuck" | grep '"search_mode":"full_text"' >/dev/null || die "packaged archive search is not full text"
 
 echo "==> Working with agents"
-"$node" "$here/test-packaged-journey.mjs" "$chuck" "$base"
+"$node" "$here/test-packaged-journey.mjs" "$chuck" "$base" "$work/providers" "$HOME/.local/bin"
 
 # TS-06.R24: nothing installed spells the old product name.
 old='agent''deck'
