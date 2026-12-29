@@ -369,7 +369,7 @@ func TestRewindLiveCompletionFailureStopsForResume(t *testing.T) {
 	t.Cleanup(func() { editBeforeRevision = nil })
 	postEdit(t, base, id)
 	rec := waitEdit(t, srv, id, "edit-1", func(rec state.EditTransition) bool { return rec.Reason == editReasonRewindUnfinished })
-	for deadline := time.Now().Add(5 * time.Second); srv.editRunning(id); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(5 * time.Second); srv.execution.EditRunning(id); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("edit worker never finished")
 		}
@@ -404,7 +404,7 @@ func TestPeerStopBindsToConversationRevision(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	original, stopped, err := srv.peerExecution(id)
+	original, stopped, err := srv.execution.PeerExecution(id)
 	if err != nil || stopped {
 		t.Fatalf("execution = %+v stopped=%v err=%v", original, stopped, err)
 	}
@@ -412,14 +412,14 @@ func TestPeerStopBindsToConversationRevision(t *testing.T) {
 	waitEdit(t, srv, id, "edit-1", settled)
 	waitStatus(t, srv, id, "idle")
 	waitTurnReleased(t, srv, id)
-	if srv.editRunning(id) {
+	if srv.execution.EditRunning(id) {
 		t.Fatal("edit unexpectedly still running")
 	}
 	if res := srv.executePeerStop(context.Background(), "stop-original", requester, target, original); res.Code != "peer_stop_stale" || !srv.registry.Owns(id) {
 		t.Fatalf("stale approval = %+v, running %v", res, srv.registry.Owns(id))
 	}
-	revised, _, err := srv.peerExecution(id)
-	if err != nil || revised.revision != 1 || revised.pid != original.pid {
+	revised, _, err := srv.execution.PeerExecution(id)
+	if err != nil || revised.Revision != 1 || revised.PID != original.PID {
 		t.Fatalf("revised execution = %+v err=%v (original %+v)", revised, err, original)
 	}
 	res := srv.executePeerStop(context.Background(), "stop-revised", requester, target, revised)

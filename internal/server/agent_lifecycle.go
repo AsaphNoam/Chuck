@@ -2,44 +2,36 @@ package server
 
 import (
 	"context"
-	"log/slog"
-	"sync"
-
-	persistindex "github.com/AsaphNoam/Chuck/internal/index"
-	"github.com/AsaphNoam/Chuck/internal/messaging"
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
-	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
-	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
-// agentLifecycle owns the claimed operations on an agent's execution and the
-// registration bound to it (TS-01.R56). It has no path back to Server: callers
-// keep their eligibility, authorization, quota and receipt decisions, hold the
-// claim across them, and pass in anything the operation needs from outside.
-//
-// It stays in this package because Edit, Fork, peer Stop and follow-up
-// publication make their decisions under lifecycleMu together with the claim.
-type agentLifecycle struct {
-	lifecycleGate
+type checkoutLocation = agentlife.CheckoutLocation
 
-	home string
-	// lifetime ends when shutdown begins; it bounds starts that outlive a request.
-	lifetime  context.Context
-	store     *state.Store
-	registry  *runtime.Registry
-	terminal  *terminal.Runtime
-	indexer   *persistindex.Indexer
-	messaging *messaging.Server
-	log       *slog.Logger
-	// port is read at registration: the listener's port can be set after New.
-	port func() int
-	// admitTerminal gives and stamps the verdict on an Antigravity terminal start.
-	admitTerminal func(spec *runtime.LaunchSpec, fresh bool) *runtime.APIError
-	// touch republishes the agent's state snapshot.
-	touch func(agentID string)
+const messagingMCPName = agentlife.MessagingMCPName
 
-	hookMu             sync.Mutex
-	hookTokens         map[string]string // agent_id -> per-launch hook token
-	registrations      map[string]*agentRegistration
-	registrationClosed bool
+// These adapters are shared with room admission and dispatch.
+func (s *Server) claimLifecycle(id string) bool    { return s.execution.ClaimLifecycle(id) }
+func (s *Server) releaseLifecycle(id string)       { s.execution.ReleaseLifecycle(id) }
+func (s *Server) lifecycleInFlight(id string) bool { return s.execution.LifecycleInFlight(id) }
+func (s *Server) acquireAgentStart(project, id string) *runtime.APIError {
+	return s.execution.AcquireAgentStart(project, id)
+}
+func (s *Server) releaseAgentStart(project, id string) { s.execution.ReleaseAgentStart(project, id) }
+
+func (s *Server) quiesceLifecycle(ctx context.Context) {
+	if !s.execution.Quiesce(ctx) {
+		s.log.Warn("shutdown timed out waiting for lifecycle transitions")
+	}
+}
+
+func (s *Server) acquireProjectStart(project string) *runtime.APIError {
+	return s.execution.AcquireProjectStart(project)
+}
+func (s *Server) releaseProjectStart(project string) { s.execution.ReleaseProjectStart(project) }
+func (s *Server) stopExecutionClaimed(ctx context.Context, id, generation string, idleOnly bool, endingTurn string) (bool, error) {
+	return s.execution.StopExecutionClaimed(ctx, id, generation, idleOnly, endingTurn)
+}
+func (s *Server) stopRuntimeClaimed(ctx context.Context, id string) error {
+	return s.execution.StopRuntimeClaimed(ctx, id)
 }

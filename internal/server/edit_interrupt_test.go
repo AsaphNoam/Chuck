@@ -339,7 +339,7 @@ func TestGroupAndPeerStopReachPreparingEdit(t *testing.T) {
 			if err := srv.stateStore.WriteAgent(agent); err != nil {
 				t.Fatal(err)
 			}
-			exec, _, err := srv.peerExecution(id)
+			exec, _, err := srv.execution.PeerExecution(id)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -369,7 +369,7 @@ func TestGroupAndPeerStopReachPreparingEdit(t *testing.T) {
 // ARCH-POST028-1: an approval for a prior generation cannot interrupt Edit.
 func TestStalePeerStopDoesNotInterruptEditOnReplacement(t *testing.T) {
 	srv, base, id, _ := rewindServer(t, nil)
-	approved, _, err := srv.peerExecution(id)
+	approved, _, err := srv.execution.PeerExecution(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,8 +380,8 @@ func TestStalePeerStopDoesNotInterruptEditOnReplacement(t *testing.T) {
 	}
 	waitStatus(t, srv, id, "idle")
 	waitTurnReleased(t, srv, id)
-	replacement, stopped, err := srv.peerExecution(id)
-	if err != nil || stopped || replacement.generation == approved.generation || replacement.revision != approved.revision {
+	replacement, stopped, err := srv.execution.PeerExecution(id)
+	if err != nil || stopped || replacement.Generation == approved.Generation || replacement.Revision != approved.Revision {
 		t.Fatalf("replacement=%+v stopped=%v err=%v; original=%+v", replacement, stopped, err, approved)
 	}
 	reached, release := holdEditAtDecision(t, id)
@@ -420,7 +420,7 @@ func TestRewindReadBackWithIncompleteCursorEvidence(t *testing.T) {
 // for the edit and does not stop the revised run it was not approved for.
 func TestPeerStopAfterEditDecisionIsStale(t *testing.T) {
 	srv, base, id, _ := rewindServer(t, nil)
-	before, _, err := srv.peerExecution(id)
+	before, _, err := srv.execution.PeerExecution(id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,7 +459,7 @@ func TestEditFailedPublishReleasesReplacement(t *testing.T) {
 	if rec := waitEdit(t, srv, id, "edit-1", settled); rec.Phase != state.EditCommitted {
 		t.Fatalf("edit = %+v", rec)
 	}
-	for deadline := time.Now().Add(10 * time.Second); srv.editRunning(id); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(10 * time.Second); srv.execution.EditRunning(id); time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("edit worker never finished")
 		}

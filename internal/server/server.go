@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/agentknowledge"
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/backend/credcheck"
 	"github.com/AsaphNoam/Chuck/internal/bus"
 	"github.com/AsaphNoam/Chuck/internal/config"
@@ -141,7 +142,9 @@ type Server struct {
 	switchMu  sync.Mutex
 	switching map[string]bool
 
-	agentLifecycle
+	execution *agentlife.Owner
+	// beforeGroupRenameLeases lets tests pause after claims and before archive leases.
+	beforeGroupRenameLeases func()
 
 	// providerModels holds each agent's latest unrecorded provider model
 	// report; one worker per agent drains it in order (TS-04.R118).
@@ -154,8 +157,6 @@ type Server struct {
 	// compete for the same screen and pointer.
 	pickerMu   sync.Mutex
 	pickerBusy bool
-
-	archiveGate
 
 	// credCheck is the credential probe function; defaults to credcheck.Check.
 	// Tests inject a stub so real network/CLI calls are avoided.
@@ -359,7 +360,6 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		heldPermissions:           map[string]runtime.Event{},
 		peerStopRequesters:        map[string]bool{},
 		switching:                 map[string]bool{},
-		archiveGate:               newArchiveGate(),
 		credCheck:                 credcheck.Check,
 		writeProject:              cfgStore.WriteProject,
 		writeConfig:               cfgStore.WriteConfig,
@@ -368,22 +368,22 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		pickDirectory:             pickDirectoryViaOSAScript,
 		primerSummarizer:          defaultPrimerSummarizer,
 	}
-	s.agentLifecycle = agentLifecycle{
-		lifecycleGate: newLifecycleGate(),
-		home:          cfgStore.Home(),
-		lifetime:      lifetime,
-		store:         stateStore,
-		registry:      registry,
-		terminal:      term,
-		indexer:       ix,
-		messaging:     msg,
-		log:           log,
-		port:          func() int { return s.cfg.Port },
-		admitTerminal: s.admitAntigravityTerminal,
-		touch:         s.touchState,
-		hookTokens:    map[string]string{},
-		registrations: map[string]*agentRegistration{},
-	}
+	s.execution = agentlife.New(agentlife.Dependencies{
+		Home:               cfgStore.Home(),
+		Lifetime:           lifetime,
+		Store:              stateStore,
+		Registry:           registry,
+		Terminal:           term,
+		Indexer:            ix,
+		Messaging:          msg,
+		Log:                log,
+		Port:               func() int { return s.cfg.Port },
+		AdmitTerminal:      s.admitAntigravityTerminal,
+		Touch:              s.touchState,
+		LaunchStartError:   launchStartError,
+		ResumeStartError:   resumeStartError,
+		TraceSourceRefusal: s.traceAntigravitySourceRefusal,
+	})
 	s.quotaDue = quotaDueDispatch{
 		store:        stateStore,
 		log:          log,
@@ -462,7 +462,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 			return s.resumeSessionWithHooks(ctx, agentID, resumeOverride{}, before, after)
 		},
 		stopResumeIdle: func(ctx context.Context, agentID string) error {
-			return s.stopIdleClaimed(ctx, agentID)
+			return s.execution.StopIdleClaimed(ctx, agentID)
 		},
 		activate:   s.activateThinkTankTurn,
 		cancelTurn: s.registry.CancelGuarded,
@@ -492,12 +492,12 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 			}
 			return func() { s.releaseProjectStart(project) }, nil
 		},
-		holdStartCheckout:       s.holdStartCheckout,
-		readyStartCheckout:      s.readyStartCheckout,
-		checkoutRemovalInFlight: s.checkoutRemovalInFlight,
-		beginCheckoutRemoval:    s.beginCheckoutRemoval,
+		holdStartCheckout:       s.execution.HoldStartCheckout,
+		readyStartCheckout:      s.execution.ReadyStartCheckout,
+		checkoutRemovalInFlight: s.execution.CheckoutRemovalInFlight,
+		beginCheckoutRemoval:    s.execution.BeginCheckoutRemoval,
 		checkCheckoutUsers: func(path, workspaceID string) *runtime.APIError {
-			return s.lifecycleGate.checkCheckoutUsers(stateStore, path, workspaceID)
+			return s.execution.CheckCheckoutUsers(stateStore, path, workspaceID)
 		},
 		publishWorkspace: s.publishWorkspace,
 		worktreeLocks:    map[string]*worktreeLock{},
@@ -547,7 +547,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		store:                    stateStore,
 		log:                      log,
 		tryLockStart:             s.tryLockTaskStart,
-		reap:                     s.reapInterruptedStart,
+		reap:                     s.execution.ReapInterruptedStart,
 		publishInterruption:      s.publishRestartInterruption,
 		publishUnsuccessfulStart: s.taskProgress.publishUnsuccessfulStart,
 	}
@@ -655,7 +655,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 // handleAgentExit is the one teardown every exit path runs, generation-scoped so
 // a late crash of launch N cannot clear launch N+1's state (INV §4).
 func (s *Server) handleAgentExit(agentID, generation, cause string, ending runtime.TurnOutcome) {
-	s.retireExitedRegistration(agentID, generation, cause == "process_exit")
+	s.execution.RetireExitedRegistration(agentID, generation, cause == "process_exit")
 	s.interruptTaskOnExit(agentID, generation, cause)
 	s.interruptThinkTankOnExit(agentID, generation, cause, ending)
 	s.clearPermissionTools(agentID, generation)
@@ -881,7 +881,7 @@ func (s *Server) Start(ctx context.Context) error {
 }
 
 func (s *Server) recoverAndPublish(ctx context.Context) error {
-	s.recoverIncompleteLaunches()
+	s.execution.RecoverIncompleteLaunches()
 	// A home already in use is not sent back through first-run setup (FS-04.R67).
 	if err := s.backfillOnboardingCompletion(); err != nil {
 		s.log.Warn("backfill onboarding completion", "err", err)
@@ -929,7 +929,7 @@ func (s *Server) shutdownAgents(shutCtx context.Context) {
 	if s.registry != nil {
 		s.registry.Shutdown(shutCtx)
 	}
-	s.closeAgentRegistrations()
+	s.execution.CloseAgentRegistrations()
 	if err := hooks.RemoveAllAgentSettings(s.configStore.Home()); err != nil {
 		s.log.Warn("cleanup hook settings dir", "err", err)
 	}

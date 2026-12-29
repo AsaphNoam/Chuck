@@ -17,7 +17,7 @@ import (
 // a pass but carries no meaning of its own, so removing a pass from its loop, or
 // a cursor from its pass, is the regression this guards.
 func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
-	funcs := compositionFuncFacts(t, ".", "../pipeline")
+	funcs := compositionFuncFacts(t, ".", "../pipeline", "../agentlife")
 	for _, tc := range []struct {
 		effect, loop, pass, reads string
 		// cursor is the field the pass advances for every visited row; empty
@@ -65,36 +65,38 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 // output pass and the exit hook's task-before-room order (TS-01.R76–R77).
 // Runtime completion and shutdown races are covered through the live paths.
 func TestCompositionInvocationOrder(t *testing.T) {
-	funcs := compositionFuncFacts(t, ".")
+	funcs := compositionFuncFacts(t, ".", "../agentlife")
 	for _, tc := range []struct {
-		function string
-		order    []string
+		pkg, function string
+		order         []string
 	}{
-		{"New", []string{"newRoomTurnService", "recoverAttachmentStorage", "SetHistoryPublisher", "SetEventSink", "quotaContinuation.confirmProgress", "SetExitHook"}},
-		{"settleOutcome", []string{"continuation.confirmSuccess", "ResolveQuota", "HoldQuota", "HoldQuotaManualTurn"}},
-		{"observeInterruption", []string{"lockPolicy", "ObserveOwnedQuota", "retireCapture", "ReadThinkTank", "publishRoom"}},
-		{"repair", []string{"retryRefusedStarts", "PendingQuotaNotices"}},
-		{"recoverQuotaAtStartup", []string{"RecoverQuotaClaims", "repair"}},
-		{"recoverAndPublish", []string{
-			"recoverIncompleteLaunches", "recoverEdits", "startReconciliationSweep",
+		{"server", "New", []string{"newRoomTurnService", "recoverAttachmentStorage", "SetHistoryPublisher", "SetEventSink", "quotaContinuation.confirmProgress", "SetExitHook"}},
+		{"server", "settleOutcome", []string{"continuation.confirmSuccess", "ResolveQuota", "HoldQuota", "HoldQuotaManualTurn"}},
+		{"server", "observeInterruption", []string{"lockPolicy", "ObserveOwnedQuota", "retireCapture", "ReadThinkTank", "publishRoom"}},
+		{"server", "repair", []string{"retryRefusedStarts", "PendingQuotaNotices"}},
+		{"server", "recoverQuotaAtStartup", []string{"RecoverQuotaClaims", "repair"}},
+		{"server", "recoverAndPublish", []string{
+			"execution.RecoverIncompleteLaunches", "recoverEdits", "startReconciliationSweep",
 			"quotaContinuation.recoverQuotaAtStartup", "RecoverMailActivations",
 			"reconcileRemovingWorkspaces", "recoverTasks", "recoverThinkTanks", "Startup", "OnReady",
 		}},
-		{"recoverThinkTanks", []string{"RecoverThinkTanks", "ListActivePipelineRuns", "SyncRoomPhase"}},
-		{"runTaskDispatcher", []string{
+		{"agentlife", "RecoverIncompleteLaunches", []string{"RecoverTerminalStarts", "recoverTerminalSwitches"}},
+		{"server", "recoverThinkTanks", []string{"RecoverThinkTanks", "ListActivePipelineRuns", "SyncRoomPhase"}},
+		{"server", "runTaskDispatcher", []string{
 			"quotaContinuation.repair", "dispatchQuotaContinuations", "taskCleanup.reconcileDueTaskCleanup",
 			"ReconcilePending", "recoverMissedStageStalls", "reconcileTaskWaits",
 			"reconcileParkedTaskSources", "resolveDueTimeArms", "processDueSchedules",
 			"recoverStartingTasks", "continueQueuedInput", "dispatchReadyTasks",
 		}},
-		{"recoverTasks", []string{"DiscardDependencyActivations", "taskCleanup.reconcileDueTaskCleanup", "TasksInStates", "taskStartRecovery.recover", "TasksInStates", "taskProgress.reconcileTaskWaits"}},
-		{"startThinkTanks", []string{"dispatchThinkTanks", "syncPipelineRoomPhases", "AcceptRoomOutputs"}},
-		{"handleAgentExit", []string{
-			"interruptTaskOnExit", "interruptThinkTankOnExit", "clearPermissionTools", "ClearPermissionAttention",
+		{"server", "recoverTasks", []string{"DiscardDependencyActivations", "taskCleanup.reconcileDueTaskCleanup", "TasksInStates", "taskStartRecovery.recover", "TasksInStates", "taskProgress.reconcileTaskWaits"}},
+		{"server", "startThinkTanks", []string{"dispatchThinkTanks", "syncPipelineRoomPhases", "AcceptRoomOutputs"}},
+		{"server", "shutdownAgents", []string{"quiesceLifecycle", "registry.Shutdown", "execution.CloseAgentRegistrations"}},
+		{"server", "handleAgentExit", []string{
+			"execution.RetireExitedRegistration", "interruptTaskOnExit", "interruptThinkTankOnExit", "clearPermissionTools", "ClearPermissionAttention",
 		}},
 	} {
 		t.Run(tc.function, func(t *testing.T) {
-			facts := funcs["server."+tc.function]
+			facts := funcs[tc.pkg+"."+tc.function]
 			if facts == nil {
 				t.Fatalf("composition boundary %s not found", tc.function)
 			}

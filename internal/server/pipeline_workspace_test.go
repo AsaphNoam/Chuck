@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/pipeline"
@@ -627,10 +628,10 @@ func TestCheckoutReservationsExcludeAliases(t *testing.T) {
 			t.Fatal("claim start")
 		}
 		defer srv.releaseLifecycle("starter")
-		if ae := srv.holdStartCheckout("starter", alias); ae != nil {
+		if ae := srv.execution.HoldStartCheckout("starter", alias); ae != nil {
 			t.Fatal(ae)
 		}
-		if release, ae := srv.beginCheckoutRemoval(checkout); ae == nil || ae.Code != runtime.CodeConflict {
+		if release, ae := srv.execution.BeginCheckoutRemoval(checkout); ae == nil || ae.Code != runtime.CodeConflict {
 			if release != nil {
 				release()
 			}
@@ -638,7 +639,7 @@ func TestCheckoutReservationsExcludeAliases(t *testing.T) {
 		}
 	})
 	t.Run("removal first", func(t *testing.T) {
-		release, ae := srv.beginCheckoutRemoval(alias)
+		release, ae := srv.execution.BeginCheckoutRemoval(alias)
 		if ae != nil {
 			t.Fatal(ae)
 		}
@@ -647,17 +648,17 @@ func TestCheckoutReservationsExcludeAliases(t *testing.T) {
 			t.Fatal("claim late start")
 		}
 		defer srv.releaseLifecycle("late")
-		if ae := srv.holdStartCheckout("late", checkout); ae == nil || ae.Code != runtime.CodeConflict {
+		if ae := srv.execution.HoldStartCheckout("late", checkout); ae == nil || ae.Code != runtime.CodeConflict {
 			t.Fatalf("start during aliased removal = %v, want conflict", ae)
 		}
-		if duplicateRelease, ae := srv.beginCheckoutRemoval(checkout); ae == nil || ae.Code != runtime.CodeConflict {
+		if duplicateRelease, ae := srv.execution.BeginCheckoutRemoval(checkout); ae == nil || ae.Code != runtime.CodeConflict {
 			if duplicateRelease != nil {
 				duplicateRelease()
 			}
 			t.Fatalf("second removal through canonical path = %v, want conflict", ae)
 		}
 	})
-	release, ae := srv.beginCheckoutRemoval(checkout)
+	release, ae := srv.execution.BeginCheckoutRemoval(checkout)
 	if ae != nil {
 		t.Fatalf("reservation failed after prior removal released: %v", ae)
 	}
@@ -665,7 +666,7 @@ func TestCheckoutReservationsExcludeAliases(t *testing.T) {
 }
 
 func TestCheckoutReservationsExcludeCaseAliases(t *testing.T) {
-	gate := newLifecycleGate()
+	gate := agentlife.New(agentlife.Dependencies{})
 	checkout := filepath.Join(t.TempDir(), "Checkout")
 	if err := os.Mkdir(checkout, 0o700); err != nil {
 		t.Fatal(err)
@@ -682,35 +683,35 @@ func TestCheckoutReservationsExcludeCaseAliases(t *testing.T) {
 	if err != nil || !os.SameFile(info, aliasInfo) {
 		t.Fatalf("case alias did not identify the checkout: %v", err)
 	}
-	if !gate.claimLifecycle("start") {
+	if !gate.ClaimLifecycle("start") {
 		t.Fatal("claim start")
 	}
-	if ae := gate.holdStartCheckout("start", alias); ae != nil {
+	if ae := gate.HoldStartCheckout("start", alias); ae != nil {
 		t.Fatal(ae)
 	}
-	if release, ae := gate.beginCheckoutRemoval(checkout); ae == nil || ae.Code != runtime.CodeConflict {
+	if release, ae := gate.BeginCheckoutRemoval(checkout); ae == nil || ae.Code != runtime.CodeConflict {
 		if release != nil {
 			release()
 		}
 		t.Errorf("removal during case-aliased start = %v", ae)
 	}
-	gate.releaseLifecycle("start")
-	release, ae := gate.beginCheckoutRemoval(alias)
+	gate.ReleaseLifecycle("start")
+	release, ae := gate.BeginCheckoutRemoval(alias)
 	if ae != nil {
 		t.Fatal(ae)
 	}
 	defer release()
-	if !gate.claimLifecycle("late") {
+	if !gate.ClaimLifecycle("late") {
 		t.Fatal("claim late start")
 	}
-	defer gate.releaseLifecycle("late")
-	if ae := gate.holdStartCheckout("late", checkout); ae == nil || ae.Code != runtime.CodeConflict {
+	defer gate.ReleaseLifecycle("late")
+	if ae := gate.HoldStartCheckout("late", checkout); ae == nil || ae.Code != runtime.CodeConflict {
 		t.Errorf("start during case-aliased removal = %v", ae)
 	}
 	if err := os.Remove(checkout); err != nil {
 		t.Fatal(err)
 	}
-	if ae := gate.holdStartCheckout("late", checkout); ae == nil || ae.Code != runtime.CodeConflict {
+	if ae := gate.HoldStartCheckout("late", checkout); ae == nil || ae.Code != runtime.CodeConflict {
 		t.Errorf("start while removal holds the missing case alias = %v", ae)
 	}
 }
@@ -766,7 +767,7 @@ VALUES (?, '', 'impl', 'repo', 'claude', 'sonnet', 'chat', ?, '', '2026-10-29T00
 	}
 	assertRefused(racing, "start entered first")
 	srv.releaseLifecycle("starter")
-	done, ae := srv.beginCheckoutRemoval(racing.CheckoutPath)
+	done, ae := srv.execution.BeginCheckoutRemoval(racing.CheckoutPath)
 	if ae != nil {
 		t.Fatal(ae.Message)
 	}
@@ -821,20 +822,20 @@ func TestRunCheckoutRemovalUsesPublishedDirectoryAfterAliasChanges(t *testing.T)
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	freshGate := newLifecycleGate()
-	assertBlocked := func(gate *lifecycleGate, store *state.Store) {
+	freshGate := agentlife.New(agentlife.Dependencies{})
+	assertBlocked := func(gate *agentlife.Owner, store *state.Store) {
 		t.Helper()
-		if ae := gate.checkCheckoutUsers(store, ws.CheckoutPath, ws.WorkspaceID); ae == nil || ae.Code != runtime.CodeConflict {
+		if ae := gate.CheckCheckoutUsers(store, ws.CheckoutPath, ws.WorkspaceID); ae == nil || ae.Code != runtime.CodeConflict {
 			t.Errorf("checkout with running ordinary agent was not identified: %v", ae)
 		}
 	}
-	assertBlocked(&srv.lifecycleGate, srv.stateStore)
-	assertBlocked(&freshGate, reopened)
+	assertBlocked(srv.execution, srv.stateStore)
+	assertBlocked(freshGate, reopened)
 	if err := os.Symlink(t.TempDir(), alias); err != nil {
 		t.Fatal(err)
 	}
-	assertBlocked(&freshGate, reopened)
-	if ae := freshGate.checkCheckoutUsers(reopened, alias, ""); ae != nil {
+	assertBlocked(freshGate, reopened)
+	if ae := freshGate.CheckCheckoutUsers(reopened, alias, ""); ae != nil {
 		t.Errorf("agent appeared to move to the symlink's replacement target: %v", ae)
 	}
 	rec := doRequest(t, srv.routes(), http.MethodPost, "/api/pipeline-workspaces/"+ws.WorkspaceID+"/remove",

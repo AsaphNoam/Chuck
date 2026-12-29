@@ -1097,8 +1097,9 @@ Server composes a private lifecycle owner that holds the per-agent gate, registr
 claimed start, resume, stop, replacement, staged Edit candidate and startup recovery operations.
 The owner has no reference to Server. Callers keep the claim, their eligibility checks, spec
 composition, receipts, quota cancellation and HTTP replies. Only the owner starts or stops an
-execution through the registry, apart from Server's shutdown. The owner stays in the server
-package while Edit, Fork, peer Stop and follow-up publication decide under the gate's mutex.
+execution through the registry, apart from Server's shutdown. The first R56 checkpoint kept
+that owner in server while Edit, Fork, peer Stop and Follow-up publication used the gate directly.
+R86 moves it to the agentlife package after encapsulating those operations.
 
 **R57 (planned) — Share chat opening by native operation.** Inside `internal/runtime`,
 `ChatRuntime.Start` and `Resume` select an explicit open operation and publication path.
@@ -1612,7 +1613,7 @@ a dependency, exports mutable coordination state or hands callers a raw mutex. K
 cross-feature policy with its current owner, wired through the existing composition root.
 Do not introduce a new scheduler, protocol, shared service framework or persistence layer.
 
-**R86 (planned) — Extract execution control under the existing claims.** Move the R56
+**R86 (implemented 2026-12-29) — Extract execution control under the existing claims.** Move the R56
 lifecycle owner, archive and lifecycle gates, registration, claimed start, resume, stop,
 replacement, Edit candidate and recovery operations together with their private controls.
 Keep one instance by reference. Replace direct gate access with specific operations for

@@ -621,13 +621,13 @@ func TestAntigravityFollowUpNativePublicationSerializesOrdinaryTurn(t *testing.T
 	defer unblock()
 	published := make(chan bool, 1)
 	go func() {
-		f.srv.lifecycleMu.Lock()
-		defer f.srv.lifecycleMu.Unlock()
-		published <- f.srv.registry.Chat().WithIdleAntigravitySidecarOrigin(f.agent, origin.generation, origin.session, func() bool {
-			close(checked)
-			<-release
-			head, err := refs.TranscriptHead(f.agent)
-			return err == nil && head == frozen
+		published <- f.srv.execution.PublishFollowUpResult(f.agent, func(busy bool) bool {
+			return !busy && f.srv.registry.Chat().WithIdleAntigravitySidecarOrigin(f.agent, origin.generation, origin.session, func() bool {
+				close(checked)
+				<-release
+				head, err := refs.TranscriptHead(f.agent)
+				return err == nil && head == frozen
+			})
 		})
 	}()
 	select {

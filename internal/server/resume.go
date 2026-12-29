@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
@@ -295,18 +296,18 @@ func (s *Server) resumeSessionWithSelection(ctx context.Context, id string, over
 	// Mail commits its non-replayable attempt in authorize, before checkout
 	// preparation and registration. All preceding validation must leave the
 	// claimed opportunity releasable.
-	op := resumeOperation{
-		compose: func() (runtime.LaunchSpec, *runtime.APIError) {
+	op := agentlife.ResumeOperation{
+		Compose: func() (runtime.LaunchSpec, *runtime.APIError) {
 			return s.composeResumeSpecContextWithSource(ctx, resumeAgent, snap, backend, model, override.generation, notice, sourceRevision)
 		},
-		readBack: func() *runtime.APIError { return s.readBackRewindOnStart(ctx, id) },
-		activate: after,
-		stop:     func() *runtime.APIError { return s.stopAgentClaimed(ctx, id) },
+		ReadBack: func() *runtime.APIError { return s.readBackRewindOnStart(ctx, id) },
+		Activate: after,
+		Stop:     func() *runtime.APIError { return s.stopAgentClaimed(ctx, id) },
 	}
 	if before != nil {
-		op.authorize = func() error { return before(backend) }
+		op.Authorize = func() error { return before(backend) }
 	}
-	return s.resumeClaimed(ctx, id, op)
+	return s.execution.ResumeClaimed(ctx, id, op)
 }
 
 // wakeAgent is the shared wake seam for an incoming message (FS-01.R33): it
@@ -417,7 +418,7 @@ func (s *Server) composeResumeSpecContext(ctx context.Context, agent state.Agent
 func (s *Server) composeResumeSpecContextWithSource(ctx context.Context, agent state.Agent, snap state.SessionSnapshot, be config.Backend, model config.Model, generation string, notice *worktreeStartNotice, sourceRevision string) (runtime.LaunchSpec, *runtime.APIError) {
 	driver := ""
 	if agent.Interface == "terminal" {
-		driver = effectiveTerminalDriver(snap.TerminalDriver)
+		driver = agentlife.EffectiveTerminalDriver(snap.TerminalDriver)
 		if ae := s.terminalAdmission(agent.Backend, agent.Model, be.Type, terminal.Resume, driver); ae != nil {
 			return runtime.LaunchSpec{}, ae
 		}

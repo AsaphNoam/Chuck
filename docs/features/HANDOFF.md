@@ -58,6 +58,25 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+- [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)
+  — R86 independently reviewable in the commit titled “Extract the execution lifecycle into agentlife”.
+  `internal/agentlife` owns lifecycle claims and shutdown drain, archive leases and transitions,
+  checkout holds and removal reservations, registration and exit retirement, claimed start,
+  resume, Stop, discard, replacement, staged Edit and recovery. Its boundary also provides
+  Edit and Fork controls, peer Stop claim transfer, and separate guards for sidecar admission
+  and publication. Server composes one owner by reference and retains launch composition,
+  authorization, origin receipts and sequencing, quota cancellation, workspace Git and transport.
+  The original checkout alias, archive cancellation, Edit-to-peer-Stop, delayed exit, failed
+  registration and Switch rollback integration cases characterize the move. Package tests
+  cover archive cancellation, checkout aliases in both orders, Edit handoff with the
+  checkout hold, shutdown drain, Follow-up exclusion and registration retirement on temporary SQLite.
+  The execution control, launch builder, application import and recovery-order inventories
+  include `agentlife`. Verification logs are under `server-package-extraction/r86/` in
+  project resources. Combined Go suites and build are owed on the integration pin.
+  Next is R87 room capture and settlement, followed by progression and teardown, after
+  Think Tank operations settle. R88 tasks follows R87, R89 quota follows the execution,
+  room and task boundaries, and R90 assesses both Follow-ups and submission separately.
+
 - [Agent Think Tank operations](../ready-changes/agent-think-tank-operations.md) —
   TS-14.R34/R36/R37 checkpoint. Migration 111 keeps legacy human and pipeline
   authorship and adds creator and saver snapshots. Room creation and template save
@@ -702,7 +721,9 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-No units awaiting review.
+- **Complete the server package extraction, R86 execution checkpoint** — review the commit
+  titled “Extract the execution lifecycle into agentlife” for TS-01.R85–R86/R91.
+  The active change records the package boundary, verification and next slices.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

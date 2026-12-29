@@ -28,7 +28,7 @@ func (s *Server) prepareArchiveMember(ctx context.Context, id string) *runtime.A
 	if ae := s.projectArchiveGate(agent.Project, "project is archived; restore it first"); ae != nil {
 		return ae
 	}
-	if ae := s.stopForArchiveClaimed(ctx, id); ae != nil {
+	if ae := s.execution.StopForArchiveClaimed(ctx, id); ae != nil {
 		return ae
 	}
 	return nil
@@ -57,11 +57,11 @@ func (s *Server) handleArchiveAgentAction(w http.ResponseWriter, r *http.Request
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
-	if ae := s.beginAgentArchive(r.Context(), agent.Project, id); ae != nil {
+	if ae := s.execution.BeginAgentArchive(r.Context(), agent.Project, id); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
-	defer s.endAgentArchive(agent.Project, id)
+	defer s.execution.EndAgentArchive(agent.Project, id)
 	if !s.claimLifecycle(id) {
 		writeAPIError(w, apiError(runtime.CodeConflict, "a lifecycle transition is already in progress"))
 		return
@@ -98,11 +98,11 @@ func (s *Server) handleRestoreAgentAction(w http.ResponseWriter, r *http.Request
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
-	if ae := s.beginAgentArchive(r.Context(), agent.Project, id); ae != nil {
+	if ae := s.execution.BeginAgentArchive(r.Context(), agent.Project, id); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
-	defer s.endAgentArchive(agent.Project, id)
+	defer s.execution.EndAgentArchive(agent.Project, id)
 	if ae := s.projectArchiveGate(agent.Project, "project is archived; restore it first"); ae != nil {
 		writeAPIError(w, ae)
 		return
@@ -127,11 +127,11 @@ func (s *Server) handleArchiveProjectAction(w http.ResponseWriter, r *http.Reque
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 	}
-	if ae := s.beginProjectArchive(r.Context(), id); ae != nil {
+	if ae := s.execution.BeginProjectArchive(r.Context(), id); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
-	defer s.endProjectArchive(id)
+	defer s.execution.EndProjectArchive(id)
 	project, err := s.configStore.ReadProject(id)
 	if errors.Is(err, config.ErrNotFound) {
 		writeAPIError(w, apiError(runtime.CodeNotFound, "no such project: "+id))
@@ -169,7 +169,7 @@ func (s *Server) handleArchiveProjectAction(w http.ResponseWriter, r *http.Reque
 		}
 	}
 	for _, agentID := range ids {
-		if ae := s.stopForArchiveClaimed(r.Context(), agentID); ae != nil {
+		if ae := s.execution.StopForArchiveClaimed(r.Context(), agentID); ae != nil {
 			writeAPIError(w, ae)
 			return
 		}
@@ -238,11 +238,11 @@ func (s *Server) handleRestoreProjectAction(w http.ResponseWriter, r *http.Reque
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
-	if ae := s.beginProjectArchive(r.Context(), id); ae != nil {
+	if ae := s.execution.BeginProjectArchive(r.Context(), id); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
-	defer s.endProjectArchive(id)
+	defer s.execution.EndProjectArchive(id)
 	project.Archived = false
 	if err := s.commitAntigravityProjectScope(id, func() error { return s.writeProject(id, project) }); err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))

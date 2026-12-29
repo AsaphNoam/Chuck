@@ -975,7 +975,7 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 	ctx, cancel := context.WithTimeout(ctx, runtime.SidecarDefaultTimeout)
 	defer cancel()
 	attempt := f.Generation.Attempt
-	formulation := followUpFormulation{store: s.stateStore, log: s.log, lifecycle: &s.lifecycleGate, item: f}
+	formulation := followUpFormulation{store: s.stateStore, log: s.log, lifecycle: s.execution, item: f}
 	if ctx.Err() != nil {
 		formulation.settle(state.FollowUpGenerationResult{Error: "The formulation was cancelled before it started."})
 		return

@@ -5,7 +5,6 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"testing"
 )
@@ -18,9 +17,13 @@ func TestExecutionControlHasOneOwner(t *testing.T) {
 		"registry.Launch": true, "registry.Resume": true, "registry.Stop": true, "registry.StopGuardedIdle": true,
 		"terminal.Stop": true, "runtime.StopRecordedProcess": true,
 	}
-	files, err := filepath.Glob("*.go")
-	if err != nil {
-		t.Fatal(err)
+	var files []string
+	for _, dir := range []string{".", "../agentlife"} {
+		matches, err := filepath.Glob(filepath.Join(dir, "*.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, matches...)
 	}
 	owned := map[string]bool{}
 	for _, path := range files {
@@ -36,7 +39,7 @@ func TestExecutionControlHasOneOwner(t *testing.T) {
 			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv != nil {
 				if star, ok := fn.Recv.List[0].Type.(*ast.StarExpr); ok {
 					id, ok := star.X.(*ast.Ident)
-					owner = ok && id.Name == "agentLifecycle"
+					owner = ok && id.Name == "Owner" && file.Name.Name == "agentlife"
 				}
 			}
 			ast.Inspect(decl, func(n ast.Node) bool {
@@ -66,12 +69,6 @@ func TestExecutionControlHasOneOwner(t *testing.T) {
 	for control := range controls {
 		if !owned[control] {
 			t.Errorf("agentLifecycle no longer uses %s; update this inventory", control)
-		}
-	}
-	lifecycle := reflect.TypeFor[agentLifecycle]()
-	for i := range lifecycle.NumField() {
-		if field := lifecycle.Field(i); field.Type == reflect.TypeFor[*Server]() {
-			t.Errorf("agentLifecycle.%s gives the owner all of Server", field.Name)
 		}
 	}
 }

@@ -3,6 +3,7 @@ package server
 import (
 	"net/http"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/backend"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
@@ -20,7 +21,7 @@ func (s *Server) setAntigravityTerminalEvidence(e terminal.AntigravityEvidence) 
 }
 
 func (s *Server) antigravityTerminalVerdict(item, model, driver string, operation terminal.Operation) terminal.Verdict {
-	verdict, _ := terminal.Eligibility(s.antigravityTerminal, item, model, effectiveTerminalDriver(driver), operation)
+	verdict, _ := terminal.Eligibility(s.antigravityTerminal, item, model, agentlife.EffectiveTerminalDriver(driver), operation)
 	return verdict
 }
 
@@ -47,7 +48,7 @@ func (s *Server) terminalAdmission(item, model, backendType string, operation te
 		if ae := s.antigravityTerminalRefusal(item, model, driver, operation); ae != nil {
 			return ae
 		}
-		return validateTerminalDriver(effectiveTerminalDriver(driver))
+		return validateTerminalDriver(agentlife.EffectiveTerminalDriver(driver))
 	}
 	if !backend.SupportsTerminal(backendType) {
 		return apiError(runtime.CodeTerminalUnavailable, backendType+" terminal has no verified hook-registration or CLI launch path")
@@ -69,7 +70,7 @@ func (s *Server) admitAntigravityTerminal(spec *runtime.LaunchSpec, fresh bool) 
 	} else if op == "" {
 		op = terminal.Resume
 	}
-	driver := effectiveTerminalDriver(spec.Driver)
+	driver := agentlife.EffectiveTerminalDriver(spec.Driver)
 	verdict, selected := terminal.Eligibility(s.antigravityTerminal, spec.Agent.Backend, spec.Agent.Model, driver, op)
 	if !verdict.Available {
 		return apiError(runtime.CodeTerminalUnavailable, verdict.Reason)
@@ -97,7 +98,7 @@ func (s *Server) antigravitySwitchAdmission(source, target state.Agent, sourceDr
 	}
 	var key string
 	admit := func(item, model, driver string, op terminal.Operation) *runtime.APIError {
-		verdict, selected := terminal.Eligibility(s.antigravityTerminal, item, model, effectiveTerminalDriver(driver), op)
+		verdict, selected := terminal.Eligibility(s.antigravityTerminal, item, model, agentlife.EffectiveTerminalDriver(driver), op)
 		if !verdict.Available {
 			return apiError(runtime.CodeTerminalUnavailable, verdict.Reason)
 		}
@@ -123,20 +124,13 @@ func (s *Server) antigravitySwitchAdmission(source, target state.Agent, sourceDr
 	if sourceTerminal {
 		// A failed cutover restores this source through a terminal Resume.
 		target := key
-		verdict, _ := terminal.Eligibility(s.antigravityTerminal, source.Backend, source.Model, effectiveTerminalDriver(sourceDriver), terminal.Resume)
+		verdict, _ := terminal.Eligibility(s.antigravityTerminal, source.Backend, source.Model, agentlife.EffectiveTerminalDriver(sourceDriver), terminal.Resume)
 		if !verdict.Available {
 			return "", apiError(runtime.CodeTerminalUnavailable, "cannot restore source: "+verdict.Reason)
 		}
 		key = target
 	}
 	return key, nil
-}
-
-func effectiveTerminalDriver(driver string) string {
-	if driver == "" {
-		return "xterm"
-	}
-	return driver
 }
 
 // validateTerminalDriver returns a 422 terminal_unavailable APIError when an

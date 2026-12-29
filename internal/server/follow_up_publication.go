@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strings"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -16,7 +17,7 @@ import (
 type followUpFormulation struct {
 	store     *state.Store
 	log       *slog.Logger
-	lifecycle *lifecycleGate
+	lifecycle *agentlife.Owner
 	item      state.FollowUp
 }
 
@@ -46,51 +47,51 @@ func (p followUpFormulation) publish(ctx context.Context, out runtime.SidecarOut
 	}
 	// Serialize the final identity check and result commit with Edit, rewind
 	// and switch admission. The store independently fences item mutations.
-	p.lifecycle.lifecycleMu.Lock()
-	defer p.lifecycle.lifecycleMu.Unlock()
-	finishExpired := func() {
-		reason := "The formulation was cancelled."
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			reason = "The formulation did not finish within its time bound."
+	return p.lifecycle.PublishFollowUpResult(p.item.OriginAgentID, func(busy bool) bool {
+		finishExpired := func() {
+			reason := "The formulation was cancelled."
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				reason = "The formulation did not finish within its time bound."
+			}
+			p.settle(state.FollowUpGenerationResult{Route: route, Error: reason})
 		}
-		p.settle(state.FollowUpGenerationResult{Route: route, Error: reason})
-	}
-	if ctx.Err() != nil {
-		finishExpired()
-		return false
-	}
-	if _, busy := p.lifecycle.lifecycleBusy[p.item.OriginAgentID]; busy || !matchesOrigin() {
-		p.settle(state.FollowUpGenerationResult{Route: route, Error: "The originating conversation changed. Retry to use its current context."})
-		return false
-	}
-	publish := func() {
 		if ctx.Err() != nil {
 			finishExpired()
-			return
+			return false
 		}
-		title, desc, err := parseFollowUpProse(out.Text)
-		if err != nil {
-			p.settle(state.FollowUpGenerationResult{Route: route, Error: err.Error()})
-			return
+		if busy || !matchesOrigin() {
+			p.settle(state.FollowUpGenerationResult{Route: route, Error: "The originating conversation changed. Retry to use its current context."})
+			return false
 		}
-		result := state.FollowUpGenerationResult{Title: title, Description: desc, Route: route}
-		if antigravity {
-			result.Provenance = &state.FollowUpProvenance{Revision: out.Provenance.Revision, Head: out.Provenance.Head,
-				Backend: out.Backend, ModelID: out.ModelID}
-		}
-		if _, err := p.store.FinishFollowUpGenerationContext(ctx, p.item.ItemID, attempt, result); err != nil {
+		publish := func() {
 			if ctx.Err() != nil {
 				finishExpired()
-			} else {
-				p.log.Error("follow-ups: publish formulation", "item", p.item.ItemID, "err", err)
+				return
+			}
+			title, desc, err := parseFollowUpProse(out.Text)
+			if err != nil {
+				p.settle(state.FollowUpGenerationResult{Route: route, Error: err.Error()})
+				return
+			}
+			result := state.FollowUpGenerationResult{Title: title, Description: desc, Route: route}
+			if antigravity {
+				result.Provenance = &state.FollowUpProvenance{Revision: out.Provenance.Revision, Head: out.Provenance.Head,
+					Backend: out.Backend, ModelID: out.ModelID}
+			}
+			if _, err := p.store.FinishFollowUpGenerationContext(ctx, p.item.ItemID, attempt, result); err != nil {
+				if ctx.Err() != nil {
+					finishExpired()
+				} else {
+					p.log.Error("follow-ups: publish formulation", "item", p.item.ItemID, "err", err)
+				}
 			}
 		}
-	}
-	if antigravity && out.Route == runtime.SidecarRouteNative {
-		return !withNativeOrigin(publish)
-	}
-	publish()
-	return false
+		if antigravity && out.Route == runtime.SidecarRouteNative {
+			return !withNativeOrigin(publish)
+		}
+		publish()
+		return false
+	})
 }
 
 // parseFollowUpProse validates the sidecar's reply as the typed result.

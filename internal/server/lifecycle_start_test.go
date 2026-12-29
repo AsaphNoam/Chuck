@@ -24,9 +24,13 @@ import (
 
 func TestServerLaunchSpecHasOneBuilder(t *testing.T) {
 	_, path, _, _ := goruntime.Caller(0)
-	files, err := filepath.Glob(filepath.Join(filepath.Dir(path), "*.go"))
-	if err != nil {
-		t.Fatal(err)
+	var files []string
+	for _, dir := range []string{".", "../agentlife"} {
+		matches, err := filepath.Glob(filepath.Join(filepath.Dir(path), dir, "*.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, matches...)
 	}
 	var builders []string
 	for _, name := range files {
@@ -43,12 +47,12 @@ func TestServerLaunchSpecHasOneBuilder(t *testing.T) {
 				return true
 			}
 			if typ, ok := lit.Type.(*ast.SelectorExpr); ok && typ.Sel.Name == "LaunchSpec" {
-				builders = append(builders, filepath.Base(name))
+				builders = append(builders, f.Name.Name+"/"+filepath.Base(name))
 			}
 			return true
 		})
 	}
-	if len(builders) != 1 || builders[0] != "lifecycle_start.go" {
+	if len(builders) != 1 || builders[0] != "server/lifecycle_start.go" {
 		t.Fatalf("launch spec builders = %v", builders)
 	}
 }
@@ -97,7 +101,7 @@ func TestBuildLaunchSpecPreservesOriginInputs(t *testing.T) {
 				spec.ProviderExecutable != "/provider" || spec.ProviderSource != "bundled" || len(spec.MCPServers) != 0 {
 				t.Fatalf("spec for %s = %+v", tc.origin, spec)
 			}
-			for _, path := range []string{srv.messagingMCPConfigPath(agent.AgentID), filepath.Join(hooks.Dir(srv.configStore.Home()), "agents", agent.AgentID+".json")} {
+			for _, path := range []string{srv.execution.MessagingMCPConfigPath(agent.AgentID), filepath.Join(hooks.Dir(srv.configStore.Home()), "agents", agent.AgentID+".json")} {
 				if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 					t.Fatalf("composition created registration at %s: %v", path, err)
 				}
@@ -184,19 +188,7 @@ func TestDeleteProjectRechecksAgentAfterStartLease(t *testing.T) {
 		srv.routes().ServeHTTP(rec, newLocalRequest(http.MethodDelete, "/api/projects/"+project+"?delete_checkout=true", nil))
 		done <- rec
 	}()
-	deadline := time.Now().Add(3 * time.Second)
-	for {
-		srv.archiveGate.mu.Lock()
-		claimed := srv.archiveGate.projectArchiving[project]
-		srv.archiveGate.mu.Unlock()
-		if claimed {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("delete never acquired the project claim")
-		}
-		time.Sleep(time.Millisecond)
-	}
+	waitForProjectArchive(t, srv, project)
 	const id = "a_123456"
 	now := time.Now().UTC()
 	if err := srv.stateStore.WriteAgent(state.Agent{AgentID: id, Project: project, Interface: "chat", CreatedAt: now}); err != nil {
@@ -226,7 +218,7 @@ func TestRecoverIncompleteLaunchesCleansRegistration(t *testing.T) {
 	if err := srv.stateStore.WriteAgent(agent); err != nil {
 		t.Fatal(err)
 	}
-	mcp, err := srv.writeMessagingMCPConfig(agent.AgentID, runtime.MCPServerSpec{})
+	mcp, err := srv.execution.WriteMessagingMCPConfig(agent.AgentID, runtime.MCPServerSpec{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +226,7 @@ func TestRecoverIncompleteLaunchesCleansRegistration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.recoverIncompleteLaunches()
+	srv.execution.RecoverIncompleteLaunches()
 	for _, path := range []string{mcp, settings} {
 		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("stat %q after recovery = %v", path, err)
@@ -259,7 +251,7 @@ VALUES (?, 'Before', '', '', 'claude', 'sonnet', 'terminal', 'medium', 1, '', ''
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.recoverIncompleteLaunches()
+	srv.execution.RecoverIncompleteLaunches()
 	got, err := srv.stateStore.ReadAgent(id)
 	if err != nil || got.Name != "Renamed" || got.Backend != "claude" || got.Model != "sonnet" ||
 		got.Interface != "terminal" || got.Effort != "medium" || !got.Fast {

@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/AsaphNoam/Chuck/internal/contextref"
@@ -93,7 +94,7 @@ func (r *sidecarRetrieval) newServer() *mcp.Server {
 // grant binds a new token to one attempt, whose context bounds it, and
 // returns the MCP server entry to offer it plus the release that revokes it.
 func (r *sidecarRetrieval) grant(ctx context.Context, port int, agentID string, prefix int64, ttl time.Duration) (*runtime.SidecarRetrieval, func(), error) {
-	token, err := mintMessagingToken()
+	token, err := agentlife.MintMessagingToken()
 	if err != nil {
 		return nil, nil, err
 	}

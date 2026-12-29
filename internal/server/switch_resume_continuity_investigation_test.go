@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -249,11 +250,11 @@ func TestSwitchRollbackRestoresPreviousBridge(t *testing.T) {
 		t.Fatal("could not claim switch rollback")
 	}
 	defer srv.releaseLifecycle(id)
-	failure := srv.rollbackReplacement(executionReplacement{
-		source: a, previous: state.RunningEntry{SessionID: prior}, snapshot: snap,
-		composeSource: srv.composeSwitchRollback(a, prior, snap),
+	failure := srv.execution.RollbackReplacement(agentlife.ExecutionReplacement{
+		Source: a, Previous: state.RunningEntry{SessionID: prior}, Snapshot: snap,
+		ComposeSource: srv.composeSwitchRollback(a, prior, snap),
 	}, errors.New("target startup failed"))
-	if failure == nil || failure.api.Code != runtime.CodeSwitchFailedRolledBack {
+	if failure == nil || failure.API.Code != runtime.CodeSwitchFailedRolledBack {
 		t.Fatalf("rollback outcome = %+v, want %s", failure, runtime.CodeSwitchFailedRolledBack)
 	}
 	got, err := srv.stateStore.ReadSession(id)

@@ -1,6 +1,6 @@
 # Complete the server package extraction
 
-**State:** Waiting to start
+**State:** In progress. R86 execution is ready for independent review.
 **Why:** Give the existing services private Go package boundaries and independently runnable tests. The operator approved a technical extraction only.
 **Relevant requirements:** [FS-00.A1](../specs/features/FS-00-product-overview.md#32-compatibility-across-service-changes),
 [TS-01.R85–R91](../specs/tech/TS-01-architecture.md#complete-the-server-package-extraction),

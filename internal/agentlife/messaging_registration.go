@@ -1,4 +1,4 @@
-package server
+package agentlife
 
 import (
 	"crypto/rand"
@@ -16,7 +16,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
-const messagingMCPName = "chuck-messaging"
+const MessagingMCPName = "chuck-messaging"
 
 // agentRegistration serializes deferred messaging with retirement of this
 // execution. Lifecycle claims serialize replacement of the per-agent files.
@@ -27,14 +27,14 @@ type agentRegistration struct {
 	revoke     func()
 }
 
-func (l *agentLifecycle) registerStart(spec *runtime.LaunchSpec) *runtime.APIError {
+func (l *Owner) registerStart(spec *runtime.LaunchSpec) *runtime.APIError {
 	agent := spec.Agent
 	id, generation := agent.AgentID, spec.Generation
 	l.hookMu.Lock()
 	previous := l.registrations[id]
 	l.hookMu.Unlock()
 	if previous != nil {
-		l.teardownAgentRegistration(id, previous.generation)
+		l.TeardownAgentRegistration(id, previous.generation)
 	}
 	reg := &agentRegistration{generation: generation}
 	reg.mu.Lock()
@@ -42,7 +42,7 @@ func (l *agentLifecycle) registerStart(spec *runtime.LaunchSpec) *runtime.APIErr
 	if l.registrationClosed {
 		l.hookMu.Unlock()
 		reg.mu.Unlock()
-		return apiError(runtime.CodeTransitionInProgress, "agent execution is shutting down")
+		return runtime.NewAPIError(runtime.CodeTransitionInProgress, "agent execution is shutting down")
 	}
 	l.registrations[id] = reg
 	l.hookTokens[id] = spec.HookToken
@@ -62,7 +62,7 @@ func (l *agentLifecycle) registerStart(spec *runtime.LaunchSpec) *runtime.APIErr
 		reg.mu.Unlock()
 		return nil
 	}
-	args, err := l.composeHookRegistration(agent, spec.BackendType)
+	args, err := l.ComposeHookRegistration(agent, spec.BackendType)
 	if err == nil {
 		var mcp runtime.MCPServerSpec
 		mcp, err = l.registerMessagingIdentity(reg, messaging.SessionIdentity{AgentID: id, Generation: generation})
@@ -73,19 +73,19 @@ func (l *agentLifecycle) registerStart(spec *runtime.LaunchSpec) *runtime.APIErr
 	}
 	reg.mu.Unlock()
 	if err != nil {
-		l.teardownAgentRegistration(id, generation)
-		return apiError(runtime.CodeInternal, err.Error())
+		l.TeardownAgentRegistration(id, generation)
+		return runtime.NewAPIError(runtime.CodeInternal, err.Error())
 	}
 	return nil
 }
 
 // registerMessagingIdentity installs messaging once while the registration is
 // held, including for Antigravity's post-initialize completion.
-func (l *agentLifecycle) registerMessagingIdentity(reg *agentRegistration, identity messaging.SessionIdentity) (runtime.MCPServerSpec, error) {
+func (l *Owner) registerMessagingIdentity(reg *agentRegistration, identity messaging.SessionIdentity) (runtime.MCPServerSpec, error) {
 	if reg.retired || reg.revoke != nil {
 		return runtime.MCPServerSpec{}, fmt.Errorf("messaging registration is retired or already complete")
 	}
-	token, err := mintMessagingToken()
+	token, err := MintMessagingToken()
 	if err != nil {
 		return runtime.MCPServerSpec{}, err
 	}
@@ -100,7 +100,7 @@ func (l *agentLifecycle) registerMessagingIdentity(reg *agentRegistration, ident
 	// live two-CLI acceptance (see HANDOFF "Blocked on human"); it isn't wired
 	// (no such subcommand exists), so we don't emit an unreachable/broken branch.
 	spec := runtime.MCPServerSpec{
-		Name: messagingMCPName,
+		Name: MessagingMCPName,
 		Type: "http",
 		URL:  fmt.Sprintf("http://127.0.0.1:%d/mcp", l.port()),
 		Headers: map[string]string{
@@ -108,7 +108,7 @@ func (l *agentLifecycle) registerMessagingIdentity(reg *agentRegistration, ident
 		},
 	}
 
-	_, err = l.writeMessagingMCPConfig(identity.AgentID, spec)
+	_, err = l.WriteMessagingMCPConfig(identity.AgentID, spec)
 	if err != nil {
 		l.messaging.Revoke(token)
 		return runtime.MCPServerSpec{}, err
@@ -119,12 +119,12 @@ func (l *agentLifecycle) registerMessagingIdentity(reg *agentRegistration, ident
 	return spec, nil
 }
 
-func (l *agentLifecycle) writeMessagingMCPConfig(agentID string, spec runtime.MCPServerSpec) (string, error) {
+func (l *Owner) WriteMessagingMCPConfig(agentID string, spec runtime.MCPServerSpec) (string, error) {
 	dir := filepath.Join(l.home, "mcp")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("write mcp config: mkdir: %w", err)
 	}
-	path := l.messagingMCPConfigPath(agentID)
+	path := l.MessagingMCPConfigPath(agentID)
 	entry := map[string]any{}
 	if spec.Type == "http" {
 		entry["type"] = "http"
@@ -148,11 +148,11 @@ func (l *agentLifecycle) writeMessagingMCPConfig(agentID string, spec runtime.MC
 	return path, nil
 }
 
-func (l *agentLifecycle) messagingMCPConfigPath(agentID string) string {
+func (l *Owner) MessagingMCPConfigPath(agentID string) string {
 	return filepath.Join(l.home, "mcp", agentID+".mcp.json")
 }
 
-func mintMessagingToken() (string, error) {
+func MintMessagingToken() (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
 		return "", fmt.Errorf("mint messaging token: %w", err)
@@ -160,10 +160,10 @@ func mintMessagingToken() (string, error) {
 	return hex.EncodeToString(b[:]), nil
 }
 
-// teardownAgentRegistration takes an exact generation for execution callbacks.
+// TeardownAgentRegistration takes an exact generation for execution callbacks.
 // A claimed caller or startup recovery can retire the current owner with an
 // empty generation, including files left by a previous dashboard process.
-func (l *agentLifecycle) teardownAgentRegistration(agentID, generation string) {
+func (l *Owner) TeardownAgentRegistration(agentID, generation string) {
 	l.hookMu.Lock()
 	reg := l.registrations[agentID]
 	l.hookMu.Unlock()
@@ -191,8 +191,8 @@ func (l *agentLifecycle) teardownAgentRegistration(agentID, generation string) {
 	}
 }
 
-func (l *agentLifecycle) cleanupMessagingMCPFile(agentID string) {
-	path := l.messagingMCPConfigPath(agentID)
+func (l *Owner) cleanupMessagingMCPFile(agentID string) {
+	path := l.MessagingMCPConfigPath(agentID)
 	if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
 		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
 			l.log.Warn("cleanup messaging config", "agent_id", agentID, "err", err)
@@ -202,7 +202,7 @@ func (l *agentLifecycle) cleanupMessagingMCPFile(agentID string) {
 	}
 }
 
-func (l *agentLifecycle) closeAgentRegistrations() {
+func (l *Owner) CloseAgentRegistrations() {
 	l.hookMu.Lock()
 	l.registrationClosed = true
 	registrations := make(map[string]string, len(l.registrations))
@@ -211,16 +211,16 @@ func (l *agentLifecycle) closeAgentRegistrations() {
 	}
 	l.hookMu.Unlock()
 	for id, generation := range registrations {
-		l.teardownAgentRegistration(id, generation)
+		l.TeardownAgentRegistration(id, generation)
 	}
 }
 
-// composeHookRegistration writes the per-agent CLI hook settings artifact that
+// ComposeHookRegistration writes the per-agent CLI hook settings artifact that
 // launch/stop/crash cleanup owns symmetrically. For terminal it also returns the
 // direct interactive CLI's --settings args. Chat runs through claude-agent-acp,
 // which does not accept a per-launch --settings file and already provides status
 // through ACP, so chat keeps the lifecycle artifact but receives no hook args.
-func (l *agentLifecycle) composeHookRegistration(agent state.Agent, backendType string) ([]string, error) {
+func (l *Owner) ComposeHookRegistration(agent state.Agent, backendType string) ([]string, error) {
 	ad, ok := backend.For(backendType)
 	if !ok {
 		return nil, nil // unknown backend fails later at the runtime gate
@@ -238,8 +238,23 @@ func (l *agentLifecycle) composeHookRegistration(agent state.Agent, backendType 
 
 // cleanupHookSettings deletes the per-agent hook settings file on agent
 // teardown, alongside messaging cleanup.
-func (l *agentLifecycle) cleanupHookSettings(agentID string) {
+func (l *Owner) cleanupHookSettings(agentID string) {
 	if err := hooks.RemoveAgentSettings(l.home, agentID); err != nil {
 		l.log.Warn("cleanup hook settings", "agent_id", agentID, "err", err)
 	}
+}
+
+// RegistrationPresent reports which registration artifacts the owner tracks.
+func (l *Owner) RegistrationPresent(agentID string) (hook, messaging bool) {
+	l.hookMu.Lock()
+	defer l.hookMu.Unlock()
+	_, hook = l.hookTokens[agentID]
+	_, messaging = l.registrations[agentID]
+	return hook, messaging
+}
+
+func (l *Owner) HasRegistrations() bool {
+	l.hookMu.Lock()
+	defer l.hookMu.Unlock()
+	return len(l.hookTokens) != 0 || len(l.registrations) != 0
 }

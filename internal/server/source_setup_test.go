@@ -68,7 +68,7 @@ func TestSourceSetupPreflightRefusesUnrealizableBindings(t *testing.T) {
 		if ae == nil || ae.Code != runtime.CodeSourceInvalid {
 			t.Fatalf("%s: want source_invalid, got %v", name, ae)
 		}
-		if len(srv.hookTokens) != 0 {
+		if srv.execution.HasRegistrations() {
 			t.Fatalf("%s: refusal left a registration", name)
 		}
 		if _, err := srv.readConfigSources(); err != nil {
@@ -98,7 +98,7 @@ func TestSourceSetupPreflightRefusesDistinctClaudeRoot(t *testing.T) {
 	if ae == nil || ae.Code != runtime.CodeSourceInvalid {
 		t.Fatalf("want source_invalid, got %v", ae)
 	}
-	if len(srv.hookTokens) != 0 {
+	if srv.execution.HasRegistrations() {
 		t.Fatal("refusal left a registration")
 	}
 }

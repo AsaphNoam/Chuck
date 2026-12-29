@@ -211,7 +211,7 @@ func TestContractLegacySnapshots(t *testing.T) {
 			if ae == nil || ae.Code != runtime.CodeSourceInvalid {
 				t.Fatalf("%s: want source_invalid refusal, got %v", name, ae)
 			}
-			if _, ok := srv.hookTokens[agent.AgentID]; ok {
+			if ok, _ := srv.execution.RegistrationPresent(agent.AgentID); ok {
 				t.Fatalf("%s: refusal left a hook registration", name)
 			}
 			continue
@@ -222,7 +222,7 @@ func TestContractLegacySnapshots(t *testing.T) {
 		if spec.ModelID != tc.want || spec.ExecutionContract == nil {
 			t.Fatalf("%s: ModelID=%q contract=%+v, want %q", name, spec.ModelID, spec.ExecutionContract, tc.want)
 		}
-		srv.teardownAgentRegistration(agent.AgentID, "")
+		srv.execution.TeardownAgentRegistration(agent.AgentID, "")
 	}
 }
 
@@ -251,7 +251,7 @@ func TestLegacyProfileRefusesBeforeRegistration(t *testing.T) {
 	if ae == nil || ae.Code != runtime.CodeSourceInvalid {
 		t.Fatalf("resume error = %v, want source_invalid", ae)
 	}
-	if _, ok := srv.hookTokens[agent.AgentID]; ok {
+	if ok, _ := srv.execution.RegistrationPresent(agent.AgentID); ok {
 		t.Fatal("refusal left a hook registration")
 	}
 }

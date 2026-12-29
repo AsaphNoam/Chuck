@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -46,7 +45,7 @@ func checkCancelledProjectArchive(t *testing.T, drain bool) {
 		cancel()
 		<-finished
 	})
-	waitForArchiveGate(t, srv, func() bool { return srv.archiveGate.projectArchiving[project] })
+	waitForProjectArchive(t, srv, project)
 	if drain {
 		srv.releaseProjectStart("other")
 	}
@@ -75,52 +74,18 @@ func checkCancelledProjectArchive(t *testing.T, drain bool) {
 	}
 }
 
-func TestCancelledAgentArchiveReleasesProjectTransition(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		g := newArchiveGate()
-		const project, agent = "project", "a_resume"
-		if ae := g.acquireAgentStart(project, agent); ae != nil {
-			t.Fatal(ae)
-		}
-		if ae := g.acquireProjectStart("other"); ae != nil {
-			t.Fatal(ae)
-		}
-		ctx, cancel := context.WithCancel(t.Context())
-		defer cancel()
-		finished := make(chan *runtime.APIError, 1)
-		go func() { finished <- g.beginAgentArchive(ctx, project, agent) }()
-		synctest.Wait()
-
-		g.releaseProjectStart("other")
-		cancel()
-		g.releaseAgentStart(project, agent)
-		if ae := <-finished; ae == nil || ae.Code != runtime.CodeConflict {
-			t.Fatalf("cancelled agent archive = %v, want conflict", ae)
-		}
-		if ae := g.acquireAgentStart(project, agent); ae != nil {
-			t.Fatalf("start after archive cancellation: %v", ae)
-		}
-		g.releaseAgentStart(project, agent)
-
-		projectCtx, stop := context.WithTimeout(t.Context(), time.Second)
-		defer stop()
-		if ae := g.beginProjectArchive(projectCtx, project); ae != nil {
-			t.Fatalf("agent cancellation left a transition blocking project archive: %v", ae)
-		}
-		g.endProjectArchive(project)
-	})
-}
-
-func waitForArchiveGate(t *testing.T, srv *Server, predicate func() bool) {
+func waitForArchiveGate(t *testing.T, acquire func() *runtime.APIError, release func(), code string) {
 	t.Helper()
 	deadline := time.Now().Add(2 * time.Second)
 	for time.Now().Before(deadline) {
-		srv.archiveGate.mu.Lock()
-		ready := predicate()
-		srv.archiveGate.mu.Unlock()
-		if ready {
+		ae := acquire()
+		if ae != nil {
+			if ae.Code != code {
+				t.Fatalf("archive barrier refused start with %v, want %s", ae, code)
+			}
 			return
 		}
+		release()
 		time.Sleep(time.Millisecond)
 	}
 	t.Fatal("archive gate did not reach the expected barrier")
@@ -134,8 +99,8 @@ func TestProjectArchiveReservesClaimBeforeWaitingForStart(t *testing.T) {
 		t.Fatal(ae)
 	}
 	finished := make(chan *runtime.APIError, 1)
-	go func() { finished <- srv.beginProjectArchive(context.Background(), "my-app") }()
-	waitForArchiveGate(t, srv, func() bool { return srv.archiveGate.projectArchiving["my-app"] })
+	go func() { finished <- srv.execution.BeginProjectArchive(context.Background(), "my-app") }()
+	waitForProjectArchive(t, srv, "my-app")
 	if ae := srv.acquireProjectStart("my-app"); ae == nil || ae.Code != runtime.CodeProjectArchiving {
 		t.Fatalf("start during reserved archive = %+v, want project_archiving", ae)
 	}
@@ -143,7 +108,7 @@ func TestProjectArchiveReservesClaimBeforeWaitingForStart(t *testing.T) {
 	if ae := <-finished; ae != nil {
 		t.Fatalf("archive did not continue after earlier start released: %v", ae)
 	}
-	srv.endProjectArchive("my-app")
+	srv.execution.EndProjectArchive("my-app")
 }
 
 // TS-01.R13 / TS-02.R20: an individual agent archive claim blocks a Resume
@@ -155,8 +120,9 @@ func TestAgentArchiveClaimBlocksConcurrentResume(t *testing.T) {
 		t.Fatal(ae)
 	}
 	finished := make(chan *runtime.APIError, 1)
-	go func() { finished <- srv.beginAgentArchive(context.Background(), "my-app", "a_resume") }()
-	waitForArchiveGate(t, srv, func() bool { return srv.archiveGate.agentArchiving["a_resume"] })
+	go func() { finished <- srv.execution.BeginAgentArchive(context.Background(), "my-app", "a_resume") }()
+	waitForArchiveGate(t, func() *runtime.APIError { return srv.acquireAgentStart("my-app", "a_resume") },
+		func() { srv.releaseAgentStart("my-app", "a_resume") }, runtime.CodeAgentArchiving)
 	if ae := srv.acquireAgentStart("my-app", "a_resume"); ae == nil || ae.Code != runtime.CodeAgentArchiving {
 		t.Fatalf("resume during archive = %+v, want agent_archiving", ae)
 	}
@@ -164,30 +130,36 @@ func TestAgentArchiveClaimBlocksConcurrentResume(t *testing.T) {
 	if ae := <-finished; ae != nil {
 		t.Fatalf("archive did not continue after resume lease released: %v", ae)
 	}
-	srv.endAgentArchive("my-app", "a_resume")
+	srv.execution.EndAgentArchive("my-app", "a_resume")
 }
 
 // TS-01.R13: project archive waits for an in-flight Restore transition, then
 // excludes every later agent transition until its archive commit is complete.
 func TestProjectArchiveWaitsForAgentRestoreTransition(t *testing.T) {
 	srv := testServer(t, true)
-	if ae := srv.beginAgentArchive(context.Background(), "my-app", "a_restore"); ae != nil {
+	if ae := srv.execution.BeginAgentArchive(context.Background(), "my-app", "a_restore"); ae != nil {
 		t.Fatal(ae)
 	}
 	finished := make(chan *runtime.APIError, 1)
-	go func() { finished <- srv.beginProjectArchive(context.Background(), "my-app") }()
-	waitForArchiveGate(t, srv, func() bool { return srv.archiveGate.projectArchiving["my-app"] })
+	go func() { finished <- srv.execution.BeginProjectArchive(context.Background(), "my-app") }()
+	waitForProjectArchive(t, srv, "my-app")
 	select {
 	case ae := <-finished:
 		t.Fatalf("project archive finished before restore transition: %v", ae)
 	default:
 	}
-	srv.endAgentArchive("my-app", "a_restore")
+	srv.execution.EndAgentArchive("my-app", "a_restore")
 	if ae := <-finished; ae != nil {
 		t.Fatal(ae)
 	}
-	if ae := srv.beginAgentArchive(context.Background(), "my-app", "a_later_restore"); ae == nil || ae.Code != runtime.CodeProjectArchiving {
+	if ae := srv.execution.BeginAgentArchive(context.Background(), "my-app", "a_later_restore"); ae == nil || ae.Code != runtime.CodeProjectArchiving {
 		t.Fatalf("restore during project archive = %+v, want project_archiving", ae)
 	}
-	srv.endProjectArchive("my-app")
+	srv.execution.EndProjectArchive("my-app")
+}
+
+func waitForProjectArchive(t *testing.T, srv *Server, project string) {
+	t.Helper()
+	waitForArchiveGate(t, func() *runtime.APIError { return srv.acquireProjectStart(project) },
+		func() { srv.releaseProjectStart(project) }, runtime.CodeProjectArchiving)
 }

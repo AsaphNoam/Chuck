@@ -775,7 +775,7 @@ func TestAntigravityHistoryRewindOutcomes(t *testing.T) {
 
 func waitHistoryEditReleased(t *testing.T, s *Server, id string) {
 	t.Helper()
-	for deadline := time.Now().Add(5 * time.Second); s.editRunning(id) || s.registry.Chat().OwnsWork(id); {
+	for deadline := time.Now().Add(5 * time.Second); s.execution.EditRunning(id) || s.registry.Chat().OwnsWork(id); {
 		if time.Now().After(deadline) {
 			t.Fatal("history edit still owns work")
 		}
@@ -858,7 +858,7 @@ func (f antigravityHistoryFixture) reopen(t *testing.T) *Server {
 func (f antigravityHistoryFixture) restart(t *testing.T) antigravityHistoryFixture {
 	t.Helper()
 	srv := f.reopen(t)
-	srv.recoverIncompleteLaunches()
+	srv.execution.RecoverIncompleteLaunches()
 	srv.recoverEdits()
 	ts := httptest.NewServer(srv.routes())
 	t.Cleanup(ts.Close)

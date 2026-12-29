@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
@@ -78,22 +79,20 @@ func rewindRefusalReason(kind string) string {
 
 // runRewindEdit sends the durable rewind and dispatches the replacement on
 // the same provider session once the provider confirms it.
-func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent state.Agent, snap state.SessionSnapshot, rec state.EditTransition, plan editPlan, msg runtime.Message) {
+func (s *Server) runRewindEdit(ctx context.Context, ctl *agentlife.EditControl, agent state.Agent, snap state.SessionSnapshot, rec state.EditTransition, plan editPlan, msg runtime.Message) {
 	id, requestID := agent.AgentID, rec.RequestID
 	wasRunning := s.registry.Owns(id)
 	// abort ends the edit before or after a definite refusal, restoring the
 	// agent's prior stopped condition when Edit started it.
 	abort := func(reason string) {
-		ctl.mu.Lock()
-		stopped := ctl.stop
-		ctl.mu.Unlock()
+		stopped := ctl.StopRequested()
 		switch {
 		case stopped:
 			reason = "the agent was stopped before the edit was applied."
 		case errors.Is(ctx.Err(), context.Canceled):
 			reason = "the edit was cancelled before it was applied."
 		}
-		s.log.Warn("rewind edit aborted", "agent", id, "request_id", requestID, "reason", clipDetail(reason))
+		s.log.Warn("rewind edit aborted", "agent", id, "request_id", requestID, "reason", agentlife.ClipDetail(reason))
 		if !wasRunning && !stopped {
 			s.stopEditRuntime(id)
 		}
@@ -114,26 +113,21 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 	}
 	// Persist rewinding before the rewind leaves Chuck (INV §15); from here
 	// Cancel cannot withdraw it and only the answer or read-back decides.
-	ctl.mu.Lock()
-	if ctx.Err() != nil {
-		ctl.mu.Unlock()
-		abort(ctx.Err().Error())
+	cancelled, beginErr := ctl.BeginRewind(ctx, func() error {
+		if plan.rewindHistory != nil {
+			raw, _ := json.Marshal(plan.rewindHistory)
+			return s.stateStore.BeginRewindWithHistory(id, requestID, plan.rewind.CursorID, plan.from, plan.through, string(raw), wasRunning)
+		}
+		return s.stateStore.BeginRewind(id, requestID, plan.rewind.CursorID, plan.from, plan.through)
+	})
+	if cancelled {
+		abort(beginErr.Error())
 		return
 	}
-	var beginErr error
-	if plan.rewindHistory != nil {
-		raw, _ := json.Marshal(plan.rewindHistory)
-		beginErr = s.stateStore.BeginRewindWithHistory(id, requestID, plan.rewind.CursorID, plan.from, plan.through, string(raw), wasRunning)
-	} else {
-		beginErr = s.stateStore.BeginRewind(id, requestID, plan.rewind.CursorID, plan.from, plan.through)
-	}
 	if beginErr != nil {
-		ctl.mu.Unlock()
 		abort("record the rewind: " + beginErr.Error())
 		return
 	}
-	ctl.sent = true
-	ctl.mu.Unlock()
 	s.log.Info("edit rewinding", "agent", id, "request_id", requestID)
 	s.touchState(id)
 	chat := s.registry.Chat()
@@ -153,20 +147,14 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 		abort(reason)
 		return
 	}
-	stoppedWhileRewinding := func() bool {
-		if !ctl.stop || plan.rewindHistory == nil {
-			return false
-		}
+	deferToResume := func() {
 		_ = s.stateStore.DeferRewindToResume(id, requestID)
 		_ = s.stateStore.SetEditReason(id, requestID, editReasonRewindStopped)
-		return true
 	}
+	hasHistory := plan.rewindHistory != nil
 	switch result.Outcome {
 	case runtime.RewindRefused:
-		ctl.mu.Lock()
-		stopped := stoppedWhileRewinding()
-		ctl.mu.Unlock()
-		if stopped {
+		if ctl.DeferStoppedRewind(hasHistory, deferToResume) {
 			s.touchState(id)
 			return
 		}
@@ -174,11 +162,7 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 		return
 	case runtime.RewindUnknown:
 		s.log.Warn("rewind answer unknown", "agent", id, "request_id", requestID, "detail", result.Detail)
-		ctl.mu.Lock()
-		stopped := ctl.stop
-		ctl.readingBack = !stopped
-		ctl.mu.Unlock()
-		if stopped {
+		if !ctl.BeginRewindReadBack() {
 			if plan.rewindHistory != nil {
 				_ = s.stateStore.DeferRewindToResume(id, requestID)
 			}
@@ -197,15 +181,14 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 			s.touchState(id)
 			return
 		}
-		ctl.mu.Lock()
-		if stoppedWhileRewinding() {
-			ctl.mu.Unlock()
+		var phase string
+		if !ctl.SettleRewind(hasHistory, deferToResume, func() bool {
+			phase = s.decideRewindFromReplay(id, requestID)
+			return phase == state.EditCommitted
+		}) {
 			s.touchState(id)
 			return
 		}
-		phase := s.decideRewindFromReplay(id, requestID)
-		ctl.decided = phase == state.EditCommitted
-		ctl.mu.Unlock()
 		switch phase {
 		case state.EditCommitted:
 		case state.EditAborted:
@@ -221,15 +204,15 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 			return
 		}
 	default:
-		ctl.mu.Lock()
-		if stoppedWhileRewinding() {
-			ctl.mu.Unlock()
+		var revision int64
+		var err error
+		if !ctl.SettleRewind(hasHistory, deferToResume, func() bool {
+			revision, err = s.stateStore.DecideEdit(id, requestID, plan.from, plan.through, plan.rewind.SessionID)
+			return err == nil
+		}) {
 			s.touchState(id)
 			return
 		}
-		revision, err := s.stateStore.DecideEdit(id, requestID, plan.from, plan.through, plan.rewind.SessionID)
-		ctl.decided = err == nil
-		ctl.mu.Unlock()
 		if err != nil {
 			// The provider already rewound; read-back on the next start decides.
 			s.log.Error("record rewind decision", "agent", id, "request_id", requestID, "err", err)
@@ -240,9 +223,7 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 		}
 		s.log.Info("edit committing", "agent", id, "request_id", requestID, "revision", revision)
 	}
-	ctl.mu.Lock()
-	ctl.decided = true
-	ctl.mu.Unlock()
+	ctl.FinishRewindDecision()
 	if editAfterDecision != nil {
 		editAfterDecision(id)
 	}
@@ -265,9 +246,7 @@ func (s *Server) runRewindEdit(ctx context.Context, ctl *editControl, agent stat
 		s.touchState(id)
 		return
 	}
-	ctl.mu.Lock()
-	stopped := ctl.stop
-	ctl.mu.Unlock()
+	stopped := ctl.StopRequested()
 	if stopped {
 		if rec, err := s.stateStore.ReadEdit(id, requestID); err == nil {
 			s.releaseUndispatchedEdit(rec)
@@ -286,7 +265,7 @@ func (s *Server) startEditRuntime(ctx context.Context, agent state.Agent, snap s
 		return errors.New(ae.Message)
 	}
 	defer s.releaseAgentStart(agent.Project, id)
-	ae, stopErr := s.startRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
+	ae, stopErr := s.execution.StartRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
 		return s.composeSwitchSpecFrom(ctx, agent, snap.LastSessionID, snap, nil)
 	}, nil)
 	if stopErr != nil {
@@ -302,7 +281,7 @@ func (s *Server) startEditRuntime(ctx context.Context, agent state.Agent, snap s
 func (s *Server) stopEditRuntime(id string) {
 	ctx, cancel := context.WithTimeout(context.Background(), editStartTimeout)
 	defer cancel()
-	s.stopEditExecutionClaimed(ctx, id)
+	s.execution.StopEditExecutionClaimed(ctx, id)
 }
 
 // decideRewindFromReplay resolves a rewinding edit from the running

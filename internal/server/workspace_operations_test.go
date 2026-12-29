@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/pipeline"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -17,7 +18,7 @@ import (
 
 // These tests use the workspace owner with SQLite, real Git, and the production
 // lifecycle gate. They require neither a Server nor a provider.
-func workspaceOperationsFixture(t *testing.T) (*workspaceOperations, *lifecycleGate) {
+func workspaceOperationsFixture(t *testing.T) (*workspaceOperations, *agentlife.Owner) {
 	t.Helper()
 	cfg := config.NewWithHome(t.TempDir())
 	if err := cfg.EnsureLayout(); err != nil {
@@ -32,17 +33,17 @@ func workspaceOperationsFixture(t *testing.T) (*workspaceOperations, *lifecycleG
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	gate := newLifecycleGate()
+	gate := agentlife.New(agentlife.Dependencies{})
 	return &workspaceOperations{
 		configStore: cfg, stateStore: store, log: slog.Default(),
-		holdStartCheckout: gate.holdStartCheckout, beginCheckoutRemoval: gate.beginCheckoutRemoval,
-		readyStartCheckout: gate.readyStartCheckout,
+		holdStartCheckout: gate.HoldStartCheckout, beginCheckoutRemoval: gate.BeginCheckoutRemoval,
+		readyStartCheckout: gate.ReadyStartCheckout,
 		checkCheckoutUsers: func(path, id string) *runtime.APIError {
-			return gate.checkCheckoutUsers(store, path, id)
+			return gate.CheckCheckoutUsers(store, path, id)
 		},
 		publishWorkspace: func(state.PipelineWorkspace) {},
 		worktreeLocks:    map[string]*worktreeLock{},
-	}, &gate
+	}, gate
 }
 
 func prepareEndedWorkspace(t *testing.T, ops *workspaceOperations, id string) state.PipelineWorkspace {
@@ -144,11 +145,11 @@ func TestRunCheckoutRemovalRefusesDuringAliasedReadiness(t *testing.T) {
 	if err := os.Symlink(ws.CheckoutPath, alias); err != nil {
 		t.Fatal(err)
 	}
-	if !gate.claimLifecycle("starter") {
+	if !gate.ClaimLifecycle("starter") {
 		t.Fatal("claim start")
 	}
-	defer gate.releaseLifecycle("starter")
-	if ae := gate.holdStartCheckout("starter", alias); ae != nil {
+	defer gate.ReleaseLifecycle("starter")
+	if ae := gate.HoldStartCheckout("starter", alias); ae != nil {
 		t.Fatal(ae)
 	}
 	_, release, err := ops.claimWorktreeRecreate(t.Context(), runWorkspaceClaimKey(ws.WorkspaceID))
@@ -214,10 +215,10 @@ VALUES ('legacy', '', 'impl', 'other', 'claude', 'sonnet', 'chat', ?, '', '2026-
 	}
 	t.Cleanup(func() { _ = reopened.Close() })
 	ops.stateStore = reopened
-	freshGate := newLifecycleGate()
-	ops.beginCheckoutRemoval = freshGate.beginCheckoutRemoval
+	freshGate := agentlife.New(agentlife.Dependencies{})
+	ops.beginCheckoutRemoval = freshGate.BeginCheckoutRemoval
 	ops.checkCheckoutUsers = func(path, id string) *runtime.APIError {
-		return freshGate.checkCheckoutUsers(reopened, path, id)
+		return freshGate.CheckCheckoutUsers(reopened, path, id)
 	}
 	ops.reconcileRemovingWorkspaces()
 	removed, err := reopened.ReadPipelineWorkspace(absent.WorkspaceID)

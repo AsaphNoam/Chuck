@@ -190,10 +190,7 @@ func TestPromptWakeFailureReturnsResumeErrorAndTearsDown(t *testing.T) {
 	if _, err := os.Stat(settingsPath); !os.IsNotExist(err) {
 		t.Fatalf("hook-settings file leaked after failed wake: stat err = %v (%s)", err, settingsPath)
 	}
-	srv.hookMu.Lock()
-	_, tokenLeft := srv.hookTokens[id]
-	_, mcpLeft := srv.registrations[id]
-	srv.hookMu.Unlock()
+	tokenLeft, mcpLeft := srv.execution.RegistrationPresent(id)
 	if tokenLeft || mcpLeft {
 		t.Fatalf("registration leaked after failed wake: token=%v mcp=%v", tokenLeft, mcpLeft)
 	}
@@ -264,12 +261,9 @@ func TestConcurrentWakesResumeOnceAndKeepWinnerRegistration(t *testing.T) {
 	waitRunning(t, srv, id, true)
 
 	// The winner's three registration artifacts must all still be in place.
-	srv.hookMu.Lock()
-	token := srv.hookTokens[id]
-	_, mcpOK := srv.registrations[id]
-	srv.hookMu.Unlock()
-	if token == "" || !mcpOK {
-		t.Fatalf("winner registration incomplete: hook token=%q mcp=%v", token, mcpOK)
+	tokenOK, mcpOK := srv.execution.RegistrationPresent(id)
+	if !tokenOK || !mcpOK {
+		t.Fatalf("winner registration incomplete: hook token=%v mcp=%v", tokenOK, mcpOK)
 	}
 	// The MCP config the woken child reads must name a session token that is
 	// still registered — a loser's teardown would have revoked it.
@@ -564,12 +558,9 @@ func TestStopDuringWakeConflictsAndKeepsRegistration(t *testing.T) {
 	// One coherent final state: the agent is running, and the resume's own
 	// registration artifacts are all intact and usable.
 	waitRunning(t, srv, id, true)
-	srv.hookMu.Lock()
-	token := srv.hookTokens[id]
-	_, mcpOK := srv.registrations[id]
-	srv.hookMu.Unlock()
-	if token == "" || !mcpOK {
-		t.Fatalf("resume registration torn down by the racing stop: token=%q mcp=%v", token, mcpOK)
+	tokenOK, mcpOK := srv.execution.RegistrationPresent(id)
+	if !tokenOK || !mcpOK {
+		t.Fatalf("resume registration torn down by the racing stop: token=%v mcp=%v", tokenOK, mcpOK)
 	}
 	settingsPath := filepath.Join(hooks.Dir(srv.configStore.Home()), "agents", id+".json")
 	if _, err := os.Stat(settingsPath); err != nil {
@@ -629,12 +620,9 @@ func TestReleaseGroupDuringWakeKeepsRegistration(t *testing.T) {
 		t.Fatalf("resume status = %d, want 200", got)
 	}
 	waitRunning(t, srv, id, true)
-	srv.hookMu.Lock()
-	token := srv.hookTokens[id]
-	_, mcpOK := srv.registrations[id]
-	srv.hookMu.Unlock()
-	if token == "" || !mcpOK {
-		t.Fatalf("wake registration torn down by the racing release: token=%q mcp=%v", token, mcpOK)
+	tokenOK, mcpOK := srv.execution.RegistrationPresent(id)
+	if !tokenOK || !mcpOK {
+		t.Fatalf("wake registration torn down by the racing release: token=%v mcp=%v", tokenOK, mcpOK)
 	}
 	settingsPath := filepath.Join(hooks.Dir(srv.configStore.Home()), "agents", id+".json")
 	if _, err := os.Stat(settingsPath); err != nil {
@@ -886,12 +874,9 @@ func TestReleaseGroupRespectsLifecycleClaim(t *testing.T) {
 
 	// Neither the claimed member nor its peer was stopped, and the registration the
 	// held transition owns is intact.
-	srv.hookMu.Lock()
-	token := srv.hookTokens[id]
-	_, mcpOK := srv.registrations[id]
-	srv.hookMu.Unlock()
-	if token == "" || !mcpOK {
-		t.Fatalf("release tore down a claimed agent's registration: token=%q mcp=%v", token, mcpOK)
+	tokenOK, mcpOK := srv.execution.RegistrationPresent(id)
+	if !tokenOK || !mcpOK {
+		t.Fatalf("release tore down a claimed agent's registration: token=%v mcp=%v", tokenOK, mcpOK)
 	}
 	waitRunning(t, srv, id, true)
 	waitRunning(t, srv, otherID, true)

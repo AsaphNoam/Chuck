@@ -136,35 +136,47 @@ func TestProjectGroupRenameValidation(t *testing.T) {
 	}
 }
 
-// pauseAfterSelection holds every rename between membership selection and its
-// store write (the start gate blocks on the archive gate mutex) until each agent in claimed
-// carries a lifecycle claim, then runs during and releases the gate.
+// pauseAfterSelection holds every rename after the lifecycle claims and before
+// the revalidation for its store write.
 func pauseAfterSelection(t *testing.T, srv *Server, claimed []string, requests []string, during func()) []*httptest.ResponseRecorder {
 	t.Helper()
 	results := make([]chan *httptest.ResponseRecorder, len(requests))
-	srv.archiveGate.mu.Lock()
+	reached := make(chan struct{}, len(requests))
+	release := make(chan struct{})
+	srv.beforeGroupRenameLeases = func() {
+		reached <- struct{}{}
+		<-release
+	}
+	defer func() { srv.beforeGroupRenameLeases = nil }()
 	for i, raw := range requests {
 		results[i] = make(chan *httptest.ResponseRecorder, 1)
 		go func(out chan *httptest.ResponseRecorder, raw string) { out <- renameGroupRequest(t, srv, raw) }(results[i], raw)
 	}
-	reached := false
-	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline) && !reached; time.Sleep(time.Millisecond) {
-		srv.lifecycleMu.Lock()
-		reached = true
-		for _, id := range claimed {
-			reached = reached && srv.lifecycleBusy[id] != nil
+	timer := time.NewTimer(5 * time.Second)
+	defer timer.Stop()
+	atBarrier := true
+	for range requests {
+		select {
+		case <-reached:
+		case <-timer.C:
+			atBarrier = false
 		}
-		srv.lifecycleMu.Unlock()
+		if !atBarrier {
+			break
+		}
 	}
-	if reached && during != nil {
+	for _, id := range claimed {
+		atBarrier = atBarrier && srv.lifecycleInFlight(id)
+	}
+	if atBarrier && during != nil {
 		during()
 	}
-	srv.archiveGate.mu.Unlock()
+	close(release)
 	recs := make([]*httptest.ResponseRecorder, len(requests))
 	for i := range results {
 		recs[i] = <-results[i]
 	}
-	if !reached {
+	if !atBarrier {
 		t.Fatalf("renames did not reach the store write together: %v", recs)
 	}
 	return recs

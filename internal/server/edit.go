@@ -9,9 +9,9 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"sync"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -149,20 +149,12 @@ func (s *Server) handleEditLast(w http.ResponseWriter, r *http.Request) {
 	// The control is registered with the claim, under the same lock, so Stop
 	// and Cancel reach the edit from its first instant (TS-01.R51).
 	ctx, cancel := context.WithTimeout(context.Background(), editStartTimeout)
-	ctl := &editControl{cancel: cancel, done: make(chan struct{})}
-	s.lifecycleMu.Lock()
-	if !s.claimLifecycleLocked(id) {
-		s.lifecycleMu.Unlock()
+	ctl, ok := s.execution.BeginEdit(id, cancel)
+	if !ok {
 		cancel()
 		writeAPIError(w, apiError(runtime.CodeTransitionInProgress, "another lifecycle change is in progress for this agent"))
 		return
 	}
-	// A staged candidate can replace the live generation before the
-	// decision. Peer Stop approvals belong to the source execution.
-	source, stopped, err := s.peerExecution(id)
-	ctl.source, ctl.sourceKnown = source, err == nil && !stopped
-	s.editControls[id] = ctl
-	s.lifecycleMu.Unlock()
 	chat := s.registry.Chat()
 	reserveErr := chat.ReserveEdit(id, req.RequestID)
 	reserved := reserveErr == nil
@@ -171,13 +163,7 @@ func (s *Server) handleEditLast(w http.ResponseWriter, r *http.Request) {
 		if reserved {
 			chat.ReleaseEdit(id, req.RequestID)
 		}
-		s.lifecycleMu.Lock()
-		delete(s.editControls, id)
-		if !ctl.handoffToPeerStop {
-			s.releaseLifecycleLocked(id)
-		}
-		s.lifecycleMu.Unlock()
-		close(ctl.done)
+		s.execution.FinishEdit(id, ctl)
 	}
 	if !reserved {
 		release()
@@ -221,99 +207,6 @@ func (s *Server) handleEditLast(w http.ResponseWriter, r *http.Request) {
 		}
 		s.runEdit(ctx, ctl, agent, snap, accepted, plan, msg)
 	}()
-}
-
-// editControl lets Stop and turn Cancel reach a running Edit, serialized
-// against its commit decision (TS-01.R51).
-type editControl struct {
-	source            peerExecution
-	sourceKnown       bool
-	handoffToPeerStop bool // protected by lifecycleMu
-
-	mu      sync.Mutex
-	cancel  context.CancelFunc
-	decided bool
-	// sent: a rewind left Chuck; Cancel cannot withdraw it and Stop leaves
-	// it to read-back (TS-04.R127).
-	sent        bool
-	readingBack bool
-	stop        bool
-	done        chan struct{}
-}
-
-// editInterrupt is how a lifecycle action reaches a running Edit.
-type editInterrupt int
-
-const (
-	// editCancel is turn Cancel: abort before the decision and restore the
-	// source's running/stopped condition.
-	editCancel editInterrupt = iota
-	// editStop is Stop and group release: abort before the decision and
-	// leave the agent stopped; after it, release the undispatched replacement.
-	editStop
-	// editStopBeforeDecision is an approved peer Stop: it aborts like Stop
-	// before the decision, but the revised run it was not approved for is
-	// left to finish its handoff.
-	editStopBeforeDecision
-)
-
-// interrupt asks the edit to stop and reports whether the decision was still
-// ahead.
-func (c *editControl) interrupt(mode editInterrupt) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.interruptLocked(mode)
-}
-
-func (c *editControl) interruptLocked(mode editInterrupt) bool {
-	if c.decided {
-		if mode == editStop {
-			c.stop = true
-		}
-		return false
-	}
-	// A sent rewind is never aborted: Stop leaves it to read-back and reports
-	// that it arrived before the decision; Cancel cannot withdraw it.
-	if c.sent {
-		if mode == editCancel {
-			return false
-		}
-		c.stop = true
-		c.cancel()
-		return true
-	}
-	if mode != editCancel {
-		c.stop = true
-	}
-	c.cancel()
-	return true
-}
-
-// editRunning reports whether an Edit holds the agent's lifecycle claim.
-func (s *Server) editRunning(id string) bool {
-	s.lifecycleMu.Lock()
-	defer s.lifecycleMu.Unlock()
-	return s.editControls[id] != nil
-}
-
-// interruptEdit interrupts the agent's running Edit, if any, and waits for
-// its worker to release the lifecycle claim. handled is false when no edit
-// runs; beforeDecision reports whether the edit was aborted.
-func (s *Server) interruptEdit(ctx context.Context, id string, mode editInterrupt) (handled, beforeDecision bool, ae *runtime.APIError) {
-	s.lifecycleMu.Lock()
-	ctl := s.editControls[id]
-	s.lifecycleMu.Unlock()
-	if ctl == nil {
-		return false, false, nil
-	}
-	beforeDecision = ctl.interrupt(mode)
-	s.log.Info("edit interrupted", "agent", id, "mode", int(mode), "before_decision", beforeDecision)
-	select {
-	case <-ctl.done:
-		return true, beforeDecision, nil
-	case <-ctx.Done():
-		return true, beforeDecision, apiError(runtime.CodeTransitionInProgress, "the edit is still finishing; try again")
-	}
 }
 
 // editPlan is the validated replacement: the superseded range and, for a
@@ -520,13 +413,11 @@ func (s *Server) validateEdit(agent state.Agent, req editRequest) (editPlan, run
 
 // runEdit prepares the replacement session, commits the revision and hands
 // the replacement input to ordinary prompt admission exactly once.
-func (s *Server) runEdit(ctx context.Context, ctl *editControl, agent state.Agent, snap state.SessionSnapshot, rec state.EditTransition, plan editPlan, msg runtime.Message) {
+func (s *Server) runEdit(ctx context.Context, ctl *agentlife.EditControl, agent state.Agent, snap state.SessionSnapshot, rec state.EditTransition, plan editPlan, msg runtime.Message) {
 	id, requestID := agent.AgentID, rec.RequestID
 	wasRunning := s.registry.Owns(id)
 	abort := func(reason string) {
-		ctl.mu.Lock()
-		stopped := ctl.stop
-		ctl.mu.Unlock()
+		stopped := ctl.StopRequested()
 		switch {
 		case stopped:
 			reason = "the agent was stopped before the edit was applied."
@@ -545,25 +436,22 @@ func (s *Server) runEdit(ctx context.Context, ctl *editControl, agent state.Agen
 	}
 	// The irreversible decision, serialized against Stop and Cancel: from
 	// here recovery completes the revision.
-	ctl.mu.Lock()
-	if ctx.Err() != nil {
-		ctl.mu.Unlock()
-		abort(ctx.Err().Error())
+	var revision int64
+	cancelled, err := ctl.Decide(ctx, func() error {
+		decide := func() error {
+			var err error
+			revision, err = s.stateStore.DecideEdit(id, requestID, plan.from, plan.through, candidateSession)
+			return err
+		}
+		if plan.antigravityFirst != nil {
+			return s.registry.Chat().DecideAntigravityFirstEdit(id, candidateSession, *plan.antigravityFirst, decide)
+		}
+		return decide()
+	})
+	if cancelled {
+		abort(err.Error())
 		return
 	}
-	var revision int64
-	decide := func() error {
-		var err error
-		revision, err = s.stateStore.DecideEdit(id, requestID, plan.from, plan.through, candidateSession)
-		return err
-	}
-	if plan.antigravityFirst != nil {
-		err = s.registry.Chat().DecideAntigravityFirstEdit(id, candidateSession, *plan.antigravityFirst, decide)
-	} else {
-		err = decide()
-	}
-	ctl.decided = err == nil
-	ctl.mu.Unlock()
 	if err != nil {
 		abort("record the edit decision: " + err.Error())
 		return
@@ -578,7 +466,7 @@ func (s *Server) runEdit(ctx context.Context, ctl *editControl, agent state.Agen
 		// unseen, then complete the decision as a restart would (TS-02.R69).
 		if _, staged := s.registry.StagedSession(id); staged {
 			stopCtx, stopCancel := context.WithTimeout(context.Background(), editStartTimeout)
-			s.stopEditExecutionClaimed(stopCtx, id)
+			s.execution.StopEditExecutionClaimed(stopCtx, id)
 			stopCancel()
 		}
 		if rec, err := s.stateStore.ReadEdit(id, requestID); err == nil {
@@ -590,9 +478,7 @@ func (s *Server) runEdit(ctx context.Context, ctl *editControl, agent state.Agen
 		s.touchState(id)
 		return
 	}
-	ctl.mu.Lock()
-	stopped := ctl.stop
-	ctl.mu.Unlock()
+	stopped := ctl.StopRequested()
 	if stopped {
 		// Stop after the decision: the revised conversation stays, and the
 		// undispatched replacement goes to explicit recovery.
@@ -616,7 +502,7 @@ func (s *Server) prepareEditCandidate(ctx context.Context, agent state.Agent, sn
 		return "", errors.New(ae.Message)
 	}
 	defer s.releaseAgentStart(agent.Project, id)
-	return s.startEditCandidateClaimed(ctx, id, func() (runtime.LaunchSpec, *runtime.APIError) {
+	return s.execution.StartEditCandidateClaimed(ctx, id, func() (runtime.LaunchSpec, *runtime.APIError) {
 		spec, ae := s.composeSwitchSpecFrom(ctx, agent, "", snap, nil)
 		if ae != nil {
 			return runtime.LaunchSpec{}, ae
@@ -638,10 +524,10 @@ func (s *Server) abortEdit(agent state.Agent, snap state.SessionSnapshot, reques
 	ctx, cancel := context.WithTimeout(context.Background(), editStartTimeout)
 	defer cancel()
 	id := agent.AgentID
-	s.log.Warn("edit aborted", "agent", id, "request_id", requestID, "reason", clipDetail(reason))
+	s.log.Warn("edit aborted", "agent", id, "request_id", requestID, "reason", agentlife.ClipDetail(reason))
 	if s.registry.Owns(id) {
 		s.registry.Chat().DiscardAntigravityFirstEdit(id)
-		s.stopEditExecutionClaimed(ctx, id)
+		s.execution.StopEditExecutionClaimed(ctx, id)
 	}
 	// A failed candidate start can have written its applied agent identity.
 	if err := s.stateStore.RestoreSwitchSource(agent, snap); err != nil {
@@ -657,7 +543,7 @@ func (s *Server) abortEdit(agent state.Agent, snap state.SessionSnapshot, reques
 		return
 	}
 	if restart {
-		ae, stopErr := s.startRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
+		ae, stopErr := s.execution.StartRuntimeClaimed(ctx, id, false, func() (runtime.LaunchSpec, *runtime.APIError) {
 			return s.composeSwitchSpecFrom(ctx, agent, snap.LastSessionID, snap, nil)
 		}, nil)
 		if ae != nil || stopErr != nil {
@@ -711,7 +597,7 @@ func (s *Server) completeEditRevision(id, requestID string) error {
 				return err
 			}
 			snap.LastSessionID = rec.CandidateSession
-			if err := s.appendRestoredSessionMeta(agent, snap); err != nil {
+			if err := s.execution.AppendRestoredSessionMeta(agent, snap); err != nil {
 				return fmt.Errorf("record the edited session: %w", err)
 			}
 		}

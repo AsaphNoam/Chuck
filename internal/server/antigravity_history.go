@@ -3,7 +3,6 @@ package server
 import (
 	"context"
 	"errors"
-	"sync"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -12,46 +11,6 @@ import (
 
 const antigravityHistoryBackend = "antigravity-acp"
 const freshEditCleanupPending = "Chuck could not confirm cleanup of the staged Antigravity conversation. Restore the original Antigravity setup and restart Chuck to retry. Your original conversation and replacement text are kept."
-
-type forkControl struct {
-	mu         sync.Mutex
-	cancel     context.CancelFunc
-	done       chan struct{}
-	committed  bool
-	generation string
-}
-
-func (f *forkControl) publish(ctx context.Context, fn func() error) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	err := fn()
-	f.committed = err == nil
-	return err
-}
-
-func (s *Server) interruptFork(ctx context.Context, id, generation string) (bool, *runtime.APIError) {
-	s.lifecycleMu.Lock()
-	ctl := s.forkControls[id]
-	s.lifecycleMu.Unlock()
-	if ctl == nil || generation != "" && ctl.generation != generation {
-		return false, nil
-	}
-	ctl.mu.Lock()
-	cancelled := !ctl.committed
-	if cancelled {
-		ctl.cancel()
-	}
-	ctl.mu.Unlock()
-	select {
-	case <-ctl.done:
-		return cancelled, nil
-	case <-ctx.Done():
-		return cancelled, apiError(runtime.CodeTransitionInProgress, "The Antigravity fork is still settling.")
-	}
-}
 
 func (s *Server) antigravityHistoryRoutes(snap state.SessionSnapshot, backend, model, generation string) *state.AntigravityHistoryRoutes {
 	backends, _ := s.configStore.ReadBackends()
@@ -179,7 +138,7 @@ func (s *Server) recoverRunningAntigravityRewind(rec state.EditTransition) {
 	id := rec.AgentID
 	ctx, cancel := context.WithTimeout(context.Background(), editStartTimeout)
 	defer cancel()
-	if err := s.reapOrphanRuntime(id); err != nil {
+	if err := s.execution.ReapOrphanRuntime(id); err != nil {
 		s.log.Warn("reap interrupted Antigravity rewind", "agent", id, "request_id", rec.RequestID, "err", err)
 		return
 	}
@@ -217,7 +176,7 @@ func (s *Server) cleanupInterruptedFreshEdit(rec state.EditTransition) bool {
 		}
 		return false
 	}
-	s.teardownAgentRegistration(rec.AgentID, "")
+	s.execution.TeardownAgentRegistration(rec.AgentID, "")
 	return true
 }
 

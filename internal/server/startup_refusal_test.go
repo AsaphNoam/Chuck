@@ -24,10 +24,7 @@ func TestResumeAPIRedactsStartupRefusal(t *testing.T) {
 		t.Fatalf("resume body = %s, want bounded session/load guidance without the peer's text", body)
 	}
 	waitRunning(t, srv, id, false)
-	srv.hookMu.Lock()
-	_, tokenLeft := srv.hookTokens[id]
-	_, mcpLeft := srv.registrations[id]
-	srv.hookMu.Unlock()
+	tokenLeft, mcpLeft := srv.execution.RegistrationPresent(id)
 	if srv.registry.Owns(id) || tokenLeft || mcpLeft {
 		t.Fatalf("failed resume left a registration: owned=%v token=%v mcp=%v", srv.registry.Owns(id), tokenLeft, mcpLeft)
 	}

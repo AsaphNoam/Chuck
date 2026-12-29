@@ -346,7 +346,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 
 func (s *Server) stopInvalidatedQuotaResume(agentID, generation string) {
 	if generation != "" {
-		_ = s.stopFailedStartGeneration(agentID, generation)
+		_ = s.execution.StopFailedStartGeneration(agentID, generation)
 	}
 }
 

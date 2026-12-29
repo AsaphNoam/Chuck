@@ -339,7 +339,7 @@ func TestPendingTerminalCleanupIsRecoverableThroughStop(t *testing.T) {
 		t.Fatalf("pending cleanup not projected: %+v", pending)
 	}
 	// Restart reconciliation retains ownership while the view stays open.
-	srv.recoverTerminalStarts()
+	srv.execution.RecoverTerminalStarts()
 	if recovery(id) == nil {
 		t.Fatal("restart dropped unresolved ownership")
 	}

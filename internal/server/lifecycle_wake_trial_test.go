@@ -70,7 +70,7 @@ func TestStoppedMailSpendsOpportunityBeforeCheckoutRefusal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	release, ae := srv.beginCheckoutRemoval(snapshot.Cwd)
+	release, ae := srv.execution.BeginCheckoutRemoval(snapshot.Cwd)
 	if ae != nil {
 		t.Fatal(ae)
 	}
@@ -203,7 +203,7 @@ func TestSupersededQuotaResumeDiscardsOnlyItsGeneration(t *testing.T) {
 	if _, err := srv.stateStore.ReadRunning(id); !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("discard left a running row: %v", err)
 	}
-	if _, err := os.Stat(srv.messagingMCPConfigPath(id)); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(srv.execution.MessagingMCPConfigPath(id)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("discard left messaging registration: %v", err)
 	}
 	got, err := srv.stateStore.GetQuota(id)

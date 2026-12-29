@@ -616,10 +616,7 @@ func TestPostResumeActivationFailureLeavesNoRegistration(t *testing.T) {
 	if srv.registry.Owns(id) {
 		t.Fatal("registry still owns a runtime after a failed post-resume activation")
 	}
-	srv.hookMu.Lock()
-	_, tokenLeft := srv.hookTokens[id]
-	_, mcpLeft := srv.registrations[id]
-	srv.hookMu.Unlock()
+	tokenLeft, mcpLeft := srv.execution.RegistrationPresent(id)
 	if tokenLeft || mcpLeft {
 		t.Fatalf("registration leaked: token=%v mcp=%v", tokenLeft, mcpLeft)
 	}

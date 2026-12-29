@@ -154,7 +154,7 @@ func TestComposeHookRegistration(t *testing.T) {
 	// Chat status comes from ACP. The official adapter does not accept a
 	// per-launch --settings file, so the lifecycle-owned artifact is written for
 	// symmetric cleanup but no argv points the adapter at it.
-	args, err := srv.composeHookRegistration(agent, "claude-acp")
+	args, err := srv.execution.ComposeHookRegistration(agent, "claude-acp")
 	if err != nil {
 		t.Fatalf("composeHookRegistration: %v", err)
 	}
@@ -168,7 +168,7 @@ func TestComposeHookRegistration(t *testing.T) {
 
 	// The retired opt-in flag cannot re-enable an unsupported adapter argv.
 	t.Setenv("CHUCK_HOOK_REGISTRATION", "1")
-	args, err = srv.composeHookRegistration(agent, "claude-acp")
+	args, err = srv.execution.ComposeHookRegistration(agent, "claude-acp")
 	if err != nil {
 		t.Fatalf("composeHookRegistration (on): %v", err)
 	}
@@ -184,7 +184,7 @@ func TestComposeHookRegistrationTerminalDefault(t *testing.T) {
 	// Terminal registers hooks by DEFAULT (no CHUCK_HOOK_REGISTRATION): the
 	// terminal runtime runs the real CLI under a PTY where --settings is
 	// known-good and hooks are the only status producer.
-	args, err := srv.composeHookRegistration(agent, "claude-acp")
+	args, err := srv.execution.ComposeHookRegistration(agent, "claude-acp")
 	if err != nil {
 		t.Fatalf("composeHookRegistration: %v", err)
 	}

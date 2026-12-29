@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/attachment"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -905,7 +906,7 @@ func parseInt64Query(r *http.Request, key string) (int64, error) {
 // handleCancel implements POST /api/sessions/{id}/cancel (techspec §7.4).
 func (s *Server) handleCancel(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if cancelled, ae := s.interruptFork(r.Context(), id, ""); ae != nil {
+	if cancelled, ae := s.execution.InterruptFork(r.Context(), id, ""); ae != nil {
 		writeAPIError(w, ae)
 		return
 	} else if cancelled {
@@ -961,7 +962,7 @@ func (s *Server) handleCancel(w http.ResponseWriter, r *http.Request) {
 	// Before an Edit's decision, turn Cancel aborts it and restores the
 	// source's running/stopped condition; afterwards it cancels the revised
 	// turn normally (TS-01.R51).
-	if handled, aborted, ae := s.interruptEdit(r.Context(), id, editCancel); ae != nil {
+	if handled, aborted, ae := s.execution.InterruptEdit(r.Context(), id, agentlife.EditCancel); ae != nil {
 		writeAPIError(w, ae)
 		return
 	} else if handled && aborted {
@@ -1013,7 +1014,7 @@ func (s *Server) stopAgent(ctx context.Context, id string) *runtime.APIError {
 }
 
 func (s *Server) stopAgentExecution(ctx context.Context, id, generation string) *runtime.APIError {
-	if _, ae := s.interruptFork(ctx, id, generation); ae != nil {
+	if _, ae := s.execution.InterruptFork(ctx, id, generation); ae != nil {
 		return ae
 	}
 	// A running Edit owns the lifecycle claim: Stop first ends it, then stops
@@ -1021,7 +1022,7 @@ func (s *Server) stopAgentExecution(ctx context.Context, id, generation string) 
 	// Stop must instead acquire the claim before any side effect, so it
 	// cannot interrupt an Edit that may replace the confirmed execution.
 	if generation == "" {
-		if _, _, ae := s.interruptEdit(ctx, id, editStop); ae != nil {
+		if _, _, ae := s.execution.InterruptEdit(ctx, id, agentlife.EditStop); ae != nil {
 			return ae
 		}
 	}
@@ -1061,7 +1062,7 @@ func (s *Server) stopAgentClaimed(ctx context.Context, id string) *runtime.APIEr
 		return apiError(runtime.CodeInternal, "quota owner could not be read")
 	}
 	// A failed stop keeps the agent and its schedule.
-	journalPending, ae := s.stopManuallyClaimed(ctx, id)
+	journalPending, ae := s.execution.StopManuallyClaimed(ctx, id)
 	if ae != nil {
 		return ae
 	}

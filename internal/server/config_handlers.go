@@ -543,11 +543,11 @@ func (s *Server) handleDeleteProject(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Keep the project definition stable while a launch is in progress.
-	if ae := s.beginProjectArchive(r.Context(), id); ae != nil {
+	if ae := s.execution.BeginProjectArchive(r.Context(), id); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
-	defer s.endProjectArchive(id)
+	defer s.execution.EndProjectArchive(id)
 	if (!force || deleteCheckout) && !checkRunning() {
 		return
 	}

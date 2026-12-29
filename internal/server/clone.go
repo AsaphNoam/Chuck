@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/strutil"
@@ -61,16 +62,7 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 	if !s.claimLifecycle(sourceID) {
 		return cloneResponse{}, apiError(runtime.CodeTransitionInProgress, "another lifecycle change is in progress for this agent")
 	}
-	var ctl *forkControl
-	defer func() {
-		s.lifecycleMu.Lock()
-		delete(s.forkControls, sourceID)
-		s.releaseLifecycleLocked(sourceID)
-		if ctl != nil {
-			close(ctl.done)
-		}
-		s.lifecycleMu.Unlock()
-	}()
+	defer s.execution.ReleaseFork(sourceID)
 	if ae := s.rewindingGate(sourceID); ae != nil {
 		return cloneResponse{}, ae
 	}
@@ -97,16 +89,14 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 	if aff := state.CloneAvailability(source.Interface, source.Archived, caps, snap.LastSessionID, busy); !aff.Available {
 		return cloneResponse{}, cloneUnavailable(aff.Reason)
 	}
+	var ctl *agentlife.ForkControl
 	if routes != nil {
 		if s.registry == nil {
 			return cloneResponse{}, cloneUnavailable(state.AntigravityHeadUnavailable)
 		}
 		forkCtx, cancel := context.WithCancel(ctx)
 		defer cancel()
-		ctl = &forkControl{cancel: cancel, done: make(chan struct{}), generation: running.Generation}
-		s.lifecycleMu.Lock()
-		s.forkControls[sourceID] = ctl
-		s.lifecycleMu.Unlock()
+		ctl = s.execution.AttachFork(sourceID, running.Generation, cancel)
 		ctx = forkCtx
 		reservation := mintHookToken()
 		chat := s.registry.Chat()
@@ -146,7 +136,7 @@ func (s *Server) cloneAgent(ctx context.Context, sourceID string, req cloneReque
 		if ae := s.forkAntigravityHistory(source, snap, routes, running.Generation, boundary, plan); ae != nil {
 			return cloneResponse{}, ae
 		}
-		plan.Antigravity.Publish = ctl.publish
+		plan.Antigravity.Publish = ctl.Publish
 	}
 	composeText := ""
 	if req.ThroughSeq != 0 {

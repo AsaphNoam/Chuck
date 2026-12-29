@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -15,17 +15,6 @@ import (
 // maxPeerStops bounds outstanding peer Stop requests server-wide; each
 // requester may hold one (TS-04.R94, INV §16).
 const maxPeerStops = 32
-
-// peerExecution is the target execution a peer Stop approval is bound to. It
-// is read from the durable running row and the conversation's history
-// revision, never from tool arguments. An in-place rewind Edit keeps the
-// process but advances the revision (TS-04.R127).
-type peerExecution struct {
-	generation string
-	pid        int
-	startedAt  time.Time
-	revision   int64
-}
 
 // StopPeer implements messaging.PeerControl: an agent-requested Stop of one
 // other agent that only a specific operator decision can authorize, executed
@@ -36,15 +25,15 @@ func (s *Server) StopPeer(ctx context.Context, requester messaging.SessionIdenti
 		return messaging.PeerStopResult{Code: "agent_not_found", Message: "No Chuck agent has that agent_id."}
 	}
 	if err != nil {
-		return peerStopUnchanged("", "Chuck could not read the target agent.")
+		return agentlife.PeerStopUnchanged("", "Chuck could not read the target agent.")
 	}
 	from, err := s.stateStore.ReadAgent(requester.AgentID)
 	if err != nil {
-		return peerStopUnchanged("", "Chuck could not read your agent identity.")
+		return agentlife.PeerStopUnchanged("", "Chuck could not read your agent identity.")
 	}
-	exec, stopped, err := s.peerExecution(targetID)
+	exec, stopped, err := s.execution.PeerExecution(targetID)
 	if err != nil {
-		return peerStopUnchanged("", "The target's running state could not be verified, so nothing was stopped.")
+		return agentlife.PeerStopUnchanged("", "The target's running state could not be verified, so nothing was stopped.")
 	}
 	if stopped {
 		return messaging.PeerStopResult{Outcome: "already_stopped"}
@@ -57,7 +46,7 @@ func (s *Server) StopPeer(ctx context.Context, requester messaging.SessionIdenti
 
 	chat := s.registry.Chat()
 	if chat == nil {
-		return peerStopUnchanged("", "Peer Stop is unavailable.")
+		return agentlife.PeerStopUnchanged("", "Peer Stop is unavailable.")
 	}
 	args, _ := json.Marshal(map[string]string{"agent_id": targetID, "reason": reason})
 	hp, err := chat.RequestHostPermission(requester.AgentID, runtime.HostPermissionRequest{
@@ -89,25 +78,25 @@ func (s *Server) StopPeer(ctx context.Context, requester messaging.SessionIdenti
 	return s.executePeerStop(context.WithoutCancel(ctx), hp.ID, from, target, exec)
 }
 
-func (s *Server) executePeerStop(ctx context.Context, requestID string, from state.Agent, target state.HistoryAgent, exec peerExecution) messaging.PeerStopResult {
+func (s *Server) executePeerStop(ctx context.Context, requestID string, from state.Agent, target state.HistoryAgent, exec agentlife.PeerExecution) messaging.PeerStopResult {
 	release, ok := s.claimQuotaActions(quotaAgentKeys([]string{target.AgentID}))
 	if !ok {
-		return peerStopUnchanged(requestID, "Another lifecycle action on the target is in progress. Nothing was stopped.")
+		return agentlife.PeerStopUnchanged(requestID, "Another lifecycle action on the target is in progress. Nothing was stopped.")
 	}
 	defer release()
-	if claimed, result := s.claimPeerStop(target.AgentID, requestID, exec); !claimed {
+	if claimed, result := s.execution.ClaimPeerStop(target.AgentID, requestID, exec); !claimed {
 		return result
 	}
 	defer s.releaseLifecycle(target.AgentID)
 
-	now, stopped, err := s.peerExecution(target.AgentID)
+	now, stopped, err := s.execution.PeerExecution(target.AgentID)
 	switch {
 	case err != nil:
-		return peerStopUnchanged(requestID, "The target's running state could not be verified, so nothing was stopped.")
+		return agentlife.PeerStopUnchanged(requestID, "The target's running state could not be verified, so nothing was stopped.")
 	case stopped:
 		return messaging.PeerStopResult{Outcome: "already_stopped", RequestID: requestID}
-	case !now.matches(exec):
-		return peerStopMismatch(requestID, now, exec)
+	case !now.Matches(exec):
+		return agentlife.PeerStopMismatch(requestID, now, exec)
 	}
 
 	notice := func(phase, title, description string) runtime.NoticeData {
@@ -117,9 +106,9 @@ func (s *Server) executePeerStop(ctx context.Context, requestID string, from sta
 	approved := notice("approved", "The user approved a Stop requested by another agent",
 		fmt.Sprintf("%s (%s, %s) asked to stop this agent and the user approved it once.",
 			clipPreview(from.Name, 80), from.Project, from.AgentID))
-	if err := s.appendPeerNotice(target.AgentID, exec.generation, approved); err != nil {
+	if err := s.appendPeerNotice(target.AgentID, exec.Generation, approved); err != nil {
 		s.log.Warn("peer stop approval notice", "target", target.AgentID, "err", err)
-		return peerStopUnchanged(requestID, "Chuck could not record the approval on the target, so nothing was stopped.")
+		return agentlife.PeerStopUnchanged(requestID, "Chuck could not record the approval on the target, so nothing was stopped.")
 	}
 	if ae := s.stopAgentClaimed(ctx, target.AgentID); ae != nil {
 		s.log.Warn("peer stop", "target", target.AgentID, "err", ae.Message)
@@ -141,87 +130,6 @@ func (s *Server) executePeerStop(ctx context.Context, requestID string, from sta
 			Message: "The target stopped, but Chuck could not record the completion. Do not ask again."}
 	}
 	return messaging.PeerStopResult{Outcome: "stopped", RequestID: requestID}
-}
-
-// claimPeerStop either takes an idle lifecycle claim or inherits it from an
-// Edit of the approved source. Keep control lookup and handoff under the
-// lifecycle lock, with the interruption serialized against the Edit decision.
-func (s *Server) claimPeerStop(id, requestID string, approved peerExecution) (bool, messaging.PeerStopResult) {
-	s.lifecycleMu.Lock()
-	if s.claimLifecycleLocked(id) {
-		s.lifecycleMu.Unlock()
-		return true, messaging.PeerStopResult{}
-	}
-	ctl := s.editControls[id]
-	if s.lifecycleClosed || ctl == nil || ctl.handoffToPeerStop || !ctl.sourceKnown {
-		s.lifecycleMu.Unlock()
-		return false, peerStopUnchanged(requestID, "Another lifecycle action on the target is in progress. Nothing was stopped.")
-	}
-	if !ctl.source.matches(approved) {
-		s.lifecycleMu.Unlock()
-		return false, peerStopMismatch(requestID, ctl.source, approved)
-	}
-	ctl.mu.Lock()
-	switch {
-	case ctl.decided:
-		ctl.mu.Unlock()
-		s.lifecycleMu.Unlock()
-		<-ctl.done
-		return false, peerStopRevised(requestID)
-	case ctl.readingBack:
-		ctl.mu.Unlock()
-		s.lifecycleMu.Unlock()
-		return false, peerStopUnchanged(requestID, "The target is verifying the rewind. Nothing was stopped.")
-	}
-	ctl.handoffToPeerStop = true
-	ctl.interruptLocked(editStopBeforeDecision)
-	ctl.mu.Unlock()
-	s.lifecycleMu.Unlock()
-	<-ctl.done
-	return true, messaging.PeerStopResult{}
-}
-
-func (exec peerExecution) matches(other peerExecution) bool {
-	return exec.revision == other.revision && exec.generation == other.generation &&
-		exec.pid == other.pid && exec.startedAt.Equal(other.startedAt)
-}
-
-func peerStopMismatch(requestID string, now, approved peerExecution) messaging.PeerStopResult {
-	if now.revision != approved.revision {
-		return peerStopRevised(requestID)
-	}
-	return messaging.PeerStopResult{Code: "peer_stop_stale", RequestID: requestID,
-		Message: "The target restarted after the request; the approval does not cover the new run. Nothing was stopped."}
-}
-
-// peerExecution resolves the target's current execution identity. A missing
-// running row with no owned runtime is stopped; an owned runtime without a
-// matching row is conflicting state that refuses rather than kills.
-func (s *Server) peerExecution(agentID string) (peerExecution, bool, error) {
-	live := s.registry.Generation(agentID)
-	row, err := s.stateStore.ReadRunning(agentID)
-	if errors.Is(err, state.ErrNotFound) {
-		if live != "" {
-			return peerExecution{}, false, fmt.Errorf("owned runtime has no running row")
-		}
-		return peerExecution{}, true, nil
-	}
-	if err != nil {
-		return peerExecution{}, false, err
-	}
-	if live != "" && live != row.Generation {
-		return peerExecution{}, false, fmt.Errorf("owned generation differs from running row")
-	}
-	// An orphan's PID alone may name a later, unrelated process: Stop would
-	// kill it, so it must carry the recorded birth (TS-04.R94, FS-01.R54).
-	if live == "" && runtime.ClassifyProcess(row.PID, row.ProcessBirth) == runtime.ProcessUnverified {
-		return peerExecution{}, false, fmt.Errorf("orphan process identity is unverifiable")
-	}
-	revision, err := s.stateStore.HistoryRevision(agentID)
-	if err != nil {
-		return peerExecution{}, false, err
-	}
-	return peerExecution{generation: row.Generation, pid: row.PID, startedAt: row.StartedAt, revision: revision}, false, nil
 }
 
 // appendPeerNotice records a peer Stop notice on the target before any effect.
@@ -258,15 +166,4 @@ func (s *Server) releasePeerStop(requesterID string) {
 	s.peerStopMu.Lock()
 	delete(s.peerStopRequesters, requesterID)
 	s.peerStopMu.Unlock()
-}
-
-func peerStopUnchanged(requestID, message string) messaging.PeerStopResult {
-	return messaging.PeerStopResult{Code: "peer_stop_failed", RequestID: requestID, Effect: "unchanged", Message: message}
-}
-
-// peerStopRevised refuses an approval whose target conversation was edited
-// after the request (TS-04.R127).
-func peerStopRevised(requestID string) messaging.PeerStopResult {
-	return messaging.PeerStopResult{Code: "peer_stop_stale", RequestID: requestID,
-		Message: "The target's conversation was edited after the request; the approval does not cover the revised run. Nothing was stopped."}
 }

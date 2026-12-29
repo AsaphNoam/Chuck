@@ -55,11 +55,11 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 - [Use installed provider CLIs only](installed-provider-clis-only.md) — remove bundled
   executables and source choices, verify compatibility and the first smaller release upgrade.
 
-- [Complete the server package extraction](complete-server-package-extraction.md) — move
-  agent lifecycle, Think Tanks, tasks and quota into separate Go packages. Assess
-  Follow-ups and submission independently. Preserve existing behavior.
-
 ## Changes in progress
+
+- [Complete the server package extraction](complete-server-package-extraction.md) — R86
+  execution checkpoint ready for independent review. Rooms follow the Think Tank operations
+  change. Tasks follow rooms, then quota. Assess Follow-ups and submission independently.
 
 - [Agent Think Tank operations](agent-think-tank-operations.md) — room and template
   attribution and replay checkpoint. Agent tools and desktop attribution follow.

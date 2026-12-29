@@ -1,4 +1,4 @@
-package server
+package agentlife
 
 import (
 	"context"
@@ -18,43 +18,43 @@ type lifecycleGate struct {
 	lifecycleBusy   map[string]chan struct{}
 	lifecycleClosed bool
 	lifecycleWG     sync.WaitGroup
-	editControls    map[string]*editControl
-	forkControls    map[string]*forkControl
+	editControls    map[string]*EditControl
+	forkControls    map[string]*ForkControl
 
 	// A checkout hold lasts through durable registration and claim release.
-	startCheckouts    map[string]checkoutLocation
-	removingCheckouts map[checkoutLocation]bool
+	startCheckouts    map[string]CheckoutLocation
+	removingCheckouts map[CheckoutLocation]bool
 }
 
 func newLifecycleGate() lifecycleGate {
 	return lifecycleGate{
 		lifecycleBusy:     map[string]chan struct{}{},
-		editControls:      map[string]*editControl{},
-		forkControls:      map[string]*forkControl{},
-		startCheckouts:    map[string]checkoutLocation{},
-		removingCheckouts: map[checkoutLocation]bool{},
+		editControls:      map[string]*EditControl{},
+		forkControls:      map[string]*ForkControl{},
+		startCheckouts:    map[string]CheckoutLocation{},
+		removingCheckouts: map[CheckoutLocation]bool{},
 	}
 }
 
-// claimLifecycle takes the exclusive per-agent lifecycle claim (TS-01.R16,
+// ClaimLifecycle takes the exclusive per-agent lifecycle claim (TS-01.R16,
 // INV §5). It is taken before any registration side effect because the artifacts
 // minted during composition are keyed by agent_id alone: two concurrent composers
 // would leave the second one's token/MCP/hook-settings in place of the first's,
 // and the loser's teardown would then revoke the winner's (INV §4).
-// acquireAgentStart is a counting archive lease and cannot serve this purpose.
+// AcquireAgentStart is a counting archive lease and cannot serve this purpose.
 //
 // Stop takes the same claim, so start and stop are one exclusive transition per
 // agent rather than two that can interleave: `Registry.Stop` cannot tell an
 // in-progress resume's nil sentinel from "no handle", so an unclaimed Stop
 // landing mid-wake tore down the wake's registration and reported success while
 // the resume ran on.
-func (g *lifecycleGate) claimLifecycle(agentID string) bool {
+func (g *lifecycleGate) ClaimLifecycle(agentID string) bool {
 	g.lifecycleMu.Lock()
 	defer g.lifecycleMu.Unlock()
 	return g.claimLifecycleLocked(agentID)
 }
 
-// claimLifecycleLocked is claimLifecycle with lifecycleMu already held.
+// claimLifecycleLocked is ClaimLifecycle with lifecycleMu already held.
 func (g *lifecycleGate) claimLifecycleLocked(agentID string) bool {
 	if _, busy := g.lifecycleBusy[agentID]; g.lifecycleClosed || busy {
 		return false
@@ -64,7 +64,7 @@ func (g *lifecycleGate) claimLifecycleLocked(agentID string) bool {
 	return true
 }
 
-// waitLifecycle takes the same per-agent claim as claimLifecycle, but waits for
+// waitLifecycle takes the same per-agent claim as ClaimLifecycle, but waits for
 // its current owner. Unsolicited exit teardown uses this form because dropping
 // cleanup when a short-lived activation owns the claim would leak registration
 // artifacts, while racing a resume would delete the resumed generation's state.
@@ -87,17 +87,17 @@ func (g *lifecycleGate) waitLifecycle(agentID string) bool {
 	}
 }
 
-// lifecycleInFlight reports whether an exclusive lifecycle transition currently
+// LifecycleInFlight reports whether an exclusive lifecycle transition currently
 // owns this agent. It is a hint for callers that must not block on one (the
-// nudger), never a substitute for claimLifecycle.
-func (g *lifecycleGate) lifecycleInFlight(agentID string) bool {
+// nudger), never a substitute for ClaimLifecycle.
+func (g *lifecycleGate) LifecycleInFlight(agentID string) bool {
 	g.lifecycleMu.Lock()
 	defer g.lifecycleMu.Unlock()
 	_, busy := g.lifecycleBusy[agentID]
 	return busy
 }
 
-func (g *lifecycleGate) releaseLifecycle(agentID string) {
+func (g *lifecycleGate) ReleaseLifecycle(agentID string) {
 	g.lifecycleMu.Lock()
 	defer g.lifecycleMu.Unlock()
 	g.releaseLifecycleLocked(agentID)
@@ -113,8 +113,8 @@ func (g *lifecycleGate) releaseLifecycleLocked(agentID string) {
 	g.lifecycleWG.Done()
 }
 
-// quiesce closes admission before waiting for every granted claim to leave.
-func (g *lifecycleGate) quiesce(ctx context.Context) bool {
+// Quiesce closes admission before waiting for every granted claim to leave.
+func (g *lifecycleGate) Quiesce(ctx context.Context) bool {
 	g.lifecycleMu.Lock()
 	g.lifecycleClosed = true
 	g.lifecycleMu.Unlock()
@@ -131,18 +131,10 @@ func (g *lifecycleGate) quiesce(ctx context.Context) bool {
 	}
 }
 
-// quiesceLifecycle drains the server's transitions before Registry.Shutdown
-// can snapshot the running agents (INV §4/§9).
-func (s *Server) quiesceLifecycle(ctx context.Context) {
-	if !s.lifecycleGate.quiesce(ctx) {
-		s.log.Warn("shutdown timed out waiting for lifecycle transitions")
-	}
-}
-
-// holdStartCheckout records the checkout agentID's claimed start enters,
+// HoldStartCheckout records the checkout agentID's claimed start enters,
 // refusing it while that checkout is being removed. A caller without a claimed
 // agent id (composition tests) records nothing.
-func (g *lifecycleGate) holdStartCheckout(agentID, cwd string) *runtime.APIError {
+func (g *lifecycleGate) HoldStartCheckout(agentID, cwd string) *runtime.APIError {
 	if agentID == "" || cwd == "" {
 		return nil
 	}
@@ -150,29 +142,29 @@ func (g *lifecycleGate) holdStartCheckout(agentID, cwd string) *runtime.APIError
 	g.lifecycleMu.Lock()
 	defer g.lifecycleMu.Unlock()
 	if g.removingCheckoutLocked(location) {
-		return apiError(runtime.CodeConflict, "this checkout is being removed; start the agent again once removal finishes")
+		return runtime.NewAPIError(runtime.CodeConflict, "this checkout is being removed; start the agent again once removal finishes")
 	}
 	g.startCheckouts[agentID] = location
 	return nil
 }
 
-// readyStartCheckout captures the actual directory after readiness, which may
+// ReadyStartCheckout captures the actual directory after readiness, which may
 // have recreated a missing checkout. The pre-readiness path claim stays in
 // force until this replacement is made under the same mutex.
-func (g *lifecycleGate) readyStartCheckout(agentID, cwd string) (checkoutLocation, *runtime.APIError) {
+func (g *lifecycleGate) ReadyStartCheckout(agentID, cwd string) (CheckoutLocation, *runtime.APIError) {
 	location := locateCheckout(cwd)
-	if location.identity == "" {
-		return checkoutLocation{}, apiError(runtime.CodeConflict, "the checkout could not be verified after preparation; try again")
+	if location.Identity == "" {
+		return CheckoutLocation{}, runtime.NewAPIError(runtime.CodeConflict, "the checkout could not be verified after preparation; try again")
 	}
 	g.lifecycleMu.Lock()
 	defer g.lifecycleMu.Unlock()
 	if held, ok := g.startCheckouts[agentID]; ok {
-		if !held.matches(location) || (held.identity != "" && held.identity != location.identity) {
-			return checkoutLocation{}, apiError(runtime.CodeConflict, "the checkout changed during preparation; try again")
+		if !held.matches(location) || (held.Identity != "" && held.Identity != location.Identity) {
+			return CheckoutLocation{}, runtime.NewAPIError(runtime.CodeConflict, "the checkout changed during preparation; try again")
 		}
 	}
 	if g.removingCheckoutLocked(location) {
-		return checkoutLocation{}, apiError(runtime.CodeConflict, "this checkout is being removed; start the agent again once removal finishes")
+		return CheckoutLocation{}, runtime.NewAPIError(runtime.CodeConflict, "this checkout is being removed; start the agent again once removal finishes")
 	}
 	if agentID != "" {
 		g.startCheckouts[agentID] = location
@@ -180,31 +172,31 @@ func (g *lifecycleGate) readyStartCheckout(agentID, cwd string) (checkoutLocatio
 	return location, nil
 }
 
-// checkCheckoutUsers also serves the advisory detail read. A mutation calls
+// CheckCheckoutUsers also serves the advisory detail read. A mutation calls
 // it with a removal reservation so no start can enter between read and remove.
-func (g *lifecycleGate) checkCheckoutUsers(store *state.Store, path, workspaceID string) *runtime.APIError {
+func (g *lifecycleGate) CheckCheckoutUsers(store *state.Store, path, workspaceID string) *runtime.APIError {
 	location := locateCheckout(path)
 	g.lifecycleMu.Lock()
 	inUse := g.startsInCheckoutLocked(location)
 	g.lifecycleMu.Unlock()
 	running, err := store.RunningCheckouts()
 	if err != nil {
-		return apiError(runtime.CodeInternal, err.Error())
+		return runtime.NewAPIError(runtime.CodeInternal, err.Error())
 	}
 	for _, row := range running {
-		owner := checkoutLocation{path: row.CheckoutPath, identity: row.CheckoutIdentity}
+		owner := CheckoutLocation{Path: row.CheckoutPath, Identity: row.CheckoutIdentity}
 		if (workspaceID != "" && row.WorkspaceID == workspaceID) || owner.matches(location) ||
-			(owner.identity == "" && row.Cwd != "" && locateCheckout(row.Cwd).matches(location)) {
+			(owner.Identity == "" && row.Cwd != "" && locateCheckout(row.Cwd).matches(location)) {
 			// Durable owners remain blockers until lifecycle settlement, including
 			// terminal cleanup and orphans that the live registry cannot see.
 			inUse++
 			continue
 		}
-		if (owner.identity == "" || location.identity == "") &&
+		if (owner.Identity == "" || location.Identity == "") &&
 			(row.Interface == "terminal" || row.PID <= 0 ||
 				runtime.ClassifyProcess(row.PID, row.Birth) != runtime.ProcessExited ||
 				runtime.LeaderlessGroup(row.PID)) {
-			return apiError(runtime.CodeConflict, "a running agent's checkout could not be verified; stop the agent before removing this checkout")
+			return runtime.NewAPIError(runtime.CodeConflict, "a running agent's checkout could not be verified; stop the agent before removing this checkout")
 		}
 	}
 	if inUse > 0 {
@@ -213,14 +205,14 @@ func (g *lifecycleGate) checkCheckoutUsers(store *state.Store, path, workspaceID
 	return nil
 }
 
-func (g *lifecycleGate) checkoutRemovalInFlight(path string) bool {
+func (g *lifecycleGate) CheckoutRemovalInFlight(path string) bool {
 	location := locateCheckout(path)
 	g.lifecycleMu.Lock()
 	defer g.lifecycleMu.Unlock()
 	return g.removingCheckoutLocked(location)
 }
 
-func (g *lifecycleGate) removingCheckoutLocked(location checkoutLocation) bool {
+func (g *lifecycleGate) removingCheckoutLocked(location CheckoutLocation) bool {
 	for held := range g.removingCheckouts {
 		if held.matches(location) {
 			return true
@@ -229,7 +221,7 @@ func (g *lifecycleGate) removingCheckoutLocked(location checkoutLocation) bool {
 	return false
 }
 
-func (g *lifecycleGate) startsInCheckoutLocked(location checkoutLocation) int {
+func (g *lifecycleGate) startsInCheckoutLocked(location CheckoutLocation) int {
 	n := 0
 	for _, held := range g.startCheckouts {
 		if held.matches(location) {
@@ -239,9 +231,9 @@ func (g *lifecycleGate) startsInCheckoutLocked(location checkoutLocation) int {
 	return n
 }
 
-// beginCheckoutRemoval refuses new starts in path until the returned release,
+// BeginCheckoutRemoval refuses new starts in path until the returned release,
 // unless a claimed start or another removal already entered it.
-func (g *lifecycleGate) beginCheckoutRemoval(path string) (func(), *runtime.APIError) {
+func (g *lifecycleGate) BeginCheckoutRemoval(path string) (func(), *runtime.APIError) {
 	location := locateCheckout(path)
 	g.lifecycleMu.Lock()
 	defer g.lifecycleMu.Unlock()
@@ -249,7 +241,7 @@ func (g *lifecycleGate) beginCheckoutRemoval(path string) (func(), *runtime.APIE
 		return nil, checkoutInUse(n)
 	}
 	if g.removingCheckoutLocked(location) {
-		return nil, apiError(runtime.CodeConflict, "this checkout is already being removed")
+		return nil, runtime.NewAPIError(runtime.CodeConflict, "this checkout is already being removed")
 	}
 	g.removingCheckouts[location] = true
 	return func() {
@@ -259,27 +251,27 @@ func (g *lifecycleGate) beginCheckoutRemoval(path string) (func(), *runtime.APIE
 	}, nil
 }
 
-type checkoutLocation struct {
-	path     string
-	identity string
+type CheckoutLocation struct {
+	Path     string
+	Identity string
 }
 
-func (c checkoutLocation) matches(other checkoutLocation) bool {
-	if c.identity != "" && c.identity == other.identity {
+func (c CheckoutLocation) matches(other CheckoutLocation) bool {
+	if c.Identity != "" && c.Identity == other.Identity {
 		return true
 	}
 	// A missing path has no inode. Retain a conservative name reservation
 	// across recreation, including case aliases on case-insensitive volumes.
-	return c.path != "" && other.path != "" &&
-		(c.path == other.path || ((c.identity == "" || other.identity == "") && strings.EqualFold(c.path, other.path)))
+	return c.Path != "" && other.Path != "" &&
+		(c.Path == other.Path || ((c.Identity == "" || other.Identity == "") && strings.EqualFold(c.Path, other.Path)))
 }
 
-func locateCheckout(path string) checkoutLocation {
+func locateCheckout(path string) CheckoutLocation {
 	if path == "" {
-		return checkoutLocation{}
+		return CheckoutLocation{}
 	}
-	location := checkoutLocation{path: canonicalCheckoutPath(path)}
-	location.identity = runtime.CheckoutIdentity(location.path)
+	location := CheckoutLocation{Path: canonicalCheckoutPath(path)}
+	location.Identity = runtime.CheckoutIdentity(location.Path)
 	return location
 }
 
@@ -296,5 +288,5 @@ func canonicalCheckoutPath(path string) string {
 }
 
 func checkoutInUse(n int) *runtime.APIError {
-	return apiError(runtime.CodeConflict, fmt.Sprintf("%d agent(s) are still running in this checkout; stop them first", n))
+	return runtime.NewAPIError(runtime.CodeConflict, fmt.Sprintf("%d agent(s) are still running in this checkout; stop them first", n))
 }

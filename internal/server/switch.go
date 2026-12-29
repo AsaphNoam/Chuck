@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/backend"
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
@@ -18,7 +19,6 @@ import (
 // switchCancelTimeout bounds the wait for an in-flight turn to settle before the
 // switch stops the old runtime (techspec §9; config plumbing deferred).
 const switchCancelTimeout = 5 * time.Second
-const switchRollbackTimeout = 30 * time.Second
 
 // switchRuntimeRequest is the POST body (techspec §8.1); any subset, ≥1 field
 // must differ from current.
@@ -148,14 +148,14 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	}
 	sourceDriver, targetDriver := "", ""
 	if agent.Interface == "terminal" {
-		sourceDriver = effectiveTerminalDriver(prev.Driver)
+		sourceDriver = agentlife.EffectiveTerminalDriver(prev.Driver)
 	}
 	if target.Interface == "terminal" {
 		targetDriver = req.Driver
 		if targetDriver == "" {
 			targetDriver = sourceDriver
 		}
-		targetDriver = effectiveTerminalDriver(targetDriver)
+		targetDriver = agentlife.EffectiveTerminalDriver(targetDriver)
 	}
 	if target.Interface == agent.Interface && target.Backend == agent.Backend && target.Model == agent.Model &&
 		target.Effort == agent.Effort && sourceDriver == targetDriver {
@@ -218,7 +218,8 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 	}
 	boundRollback := previousSnapshot.ExecutionContract != nil && previousSnapshot.ExecutionContract.Setup.Provider == "antigravity"
 	sourceProvider := frozenSwitchRuntime(previousSnapshot)
-	if sourceDriver != "" || targetDriver != "" || boundRollback || sourceProvider.source != "" {
+	confirmSource := sourceProvider.source != ""
+	if sourceDriver != "" || targetDriver != "" || boundRollback || confirmSource {
 		if prev.SessionID == "" {
 			writeAPIError(w, apiError(runtime.CodeTerminalUnavailable, "source has no native conversation to restore"))
 			return
@@ -240,7 +241,7 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		_, selected := terminal.Eligibility(s.antigravityTerminal, check.agent.Backend, check.agent.Model,
-			effectiveTerminalDriver(check.driver), terminal.Resume)
+			agentlife.EffectiveTerminalDriver(check.driver), terminal.Resume)
 		if selected.Executable != check.provider.path || selected.Source != check.provider.source {
 			writeAPIError(w, apiError(runtime.CodeTerminalUnavailable, "The Antigravity terminal receipt does not cover the executable required for this switch. Restore that source in Settings and retry."))
 			return
@@ -292,16 +293,17 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		checkCtx = s.lifetime
 	}
 	var worktreeNotice worktreeStartNotice
-	replacement := executionReplacement{
-		source: agent, previous: prev, snapshot: previousSnapshot,
-		target: target, resumeID: resumeID,
-		terminalCutover: sourceDriver != "" || targetDriver != "",
-		checks:          []func(context.Context) error{targetSetup, rollbackSetup},
-		lockChecks:      s.lockAntigravityStartAuthority,
-		composeTarget: func(ctx context.Context) (runtime.LaunchSpec, *runtime.APIError) {
+	replacement := agentlife.ExecutionReplacement{
+		Source: agent, Previous: prev, Snapshot: previousSnapshot,
+		Target: target, ResumeID: resumeID,
+		TerminalCutover: sourceDriver != "" || targetDriver != "",
+		ConfirmSource:   confirmSource,
+		Checks:          []func(context.Context) error{targetSetup, rollbackSetup},
+		LockChecks:      s.lockAntigravityStartAuthority,
+		ComposeTarget: func(ctx context.Context) (runtime.LaunchSpec, *runtime.APIError) {
 			return s.composeSwitchSpecContext(ctx, target, resumeID, &worktreeNotice, targetProvider)
 		},
-		prepareTarget: func(ctx context.Context, spec *runtime.LaunchSpec) *runtime.APIError {
+		PrepareTarget: func(ctx context.Context, spec *runtime.LaunchSpec) *runtime.APIError {
 			spec.Driver = targetDriver
 			if agent.Interface == "chat" && target.Interface == "terminal" {
 				spec.TerminalOperation = string(terminal.ChatToTerminal)
@@ -326,11 +328,11 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 			}
 			return nil
 		},
-		composeSource: s.composeSwitchRollback(agent, prev.SessionID, previousSnapshot),
+		ComposeSource: s.composeSwitchRollback(agent, prev.SessionID, previousSnapshot),
 	}
-	if f := s.replaceClaimed(checkCtx, stopCtx, replacement); f != nil {
-		s.logSwitchFailure(id, f.api.Code, f.reason)
-		writeAPIError(w, f.api)
+	if f := s.execution.ReplaceClaimed(checkCtx, stopCtx, replacement); f != nil {
+		s.logSwitchFailure(id, f.API.Code, f.Reason)
+		writeAPIError(w, f.API)
 		return
 	}
 	if usePrimer {
@@ -371,7 +373,7 @@ func (s *Server) composeSwitchRollback(source state.Agent, sessionID string, sna
 // logSwitchFailure writes the one correlated record for a switch that answers
 // with a server-side failure (INV 22): agent, operation, typed code, bounded reason.
 func (s *Server) logSwitchFailure(agentID, code, reason string) {
-	s.log.Warn("switch runtime failed", "agent_id", agentID, "operation", "switch-runtime", "code", code, "reason", clipDetail(reason))
+	s.log.Warn("switch runtime failed", "agent_id", agentID, "operation", "switch-runtime", "code", code, "reason", agentlife.ClipDetail(reason))
 }
 
 // validateSwitchTarget checks the target identity is launchable — the frozen
@@ -664,11 +666,4 @@ func ptrRunning(r state.RunningEntry) *state.RunningEntry {
 		return nil
 	}
 	return &r
-}
-
-func clipDetail(s string) string {
-	if len(s) <= 120 {
-		return s
-	}
-	return s[:120]
 }

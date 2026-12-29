@@ -156,7 +156,7 @@ func (s *Server) launchAgent(ctx context.Context, req launchRequest, options lau
 	var notice worktreeStartNotice
 	options.Notice = &notice
 	var id string
-	ae, _ := s.startRuntimeClaimed(ctx, options.AgentID, true, func() (runtime.LaunchSpec, *runtime.APIError) {
+	ae, _ := s.execution.StartRuntimeClaimed(ctx, options.AgentID, true, func() (runtime.LaunchSpec, *runtime.APIError) {
 		spec, agent, ae := s.composeLaunchWithOptions(ctx, req, options)
 		id = agent.AgentID
 		return spec, ae

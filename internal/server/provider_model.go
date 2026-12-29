@@ -5,6 +5,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -79,7 +80,7 @@ func (s *Server) recordProviderModel(obs runtime.ModelObservation) {
 	}
 	key, model, ok := catalogModelFor(be, obs.Value)
 	if !ok {
-		s.log.Warn("provider model change not recorded: model not in catalogue", "agent", obs.AgentID, "backend", agent.Backend, "value", clipDetail(obs.Value))
+		s.log.Warn("provider model change not recorded: model not in catalogue", "agent", obs.AgentID, "backend", agent.Backend, "value", agentlife.ClipDetail(obs.Value))
 		return
 	}
 	snap, err := s.stateStore.ReadSession(obs.AgentID)

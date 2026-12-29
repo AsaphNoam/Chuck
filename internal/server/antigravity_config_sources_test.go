@@ -389,9 +389,7 @@ func TestAntigravityConfigAdmittedAbruptExitRetainsArchive(t *testing.T) {
 	agyAPI(t, h, http.MethodPost, "/api/sessions/"+id+"/prompt", `{"text":"exercise detached fixture output"}`, 202)
 	waitFor(t, func() bool {
 		_, err := f.server.stateStore.ReadRunning(id)
-		f.server.hookMu.Lock()
-		_, registered := f.server.hookTokens[id]
-		f.server.hookMu.Unlock()
+		registered, _ := f.server.execution.RegistrationPresent(id)
 		return errors.Is(err, state.ErrNotFound) && f.server.registry.Generation(id) == "" && !registered
 	})
 	select {

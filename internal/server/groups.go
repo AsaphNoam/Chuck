@@ -12,6 +12,7 @@ import (
 	"sync"
 	"unicode/utf8"
 
+	"github.com/AsaphNoam/Chuck/internal/agentlife"
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -120,9 +121,9 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 	if archive {
 		for _, id := range ids {
 			agent, err := s.stateStore.ReadAgent(id)
-			if err != nil || agent.Archived || s.beginAgentArchive(ctx, agent.Project, id) != nil {
+			if err != nil || agent.Archived || s.execution.BeginAgentArchive(ctx, agent.Project, id) != nil {
 				for _, claimed := range archiveClaimed {
-					s.endAgentArchive(projects[claimed], claimed)
+					s.execution.EndAgentArchive(projects[claimed], claimed)
 				}
 				return nil, errGroupLifecycleBusy
 			}
@@ -137,7 +138,7 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 			s.releaseLifecycle(claimedID)
 		}
 		for _, archivedID := range archiveClaimed {
-			s.endAgentArchive(projects[archivedID], archivedID)
+			s.execution.EndAgentArchive(projects[archivedID], archivedID)
 		}
 		return nil, errGroupLifecycleBusy
 	}
@@ -148,14 +149,14 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 	for _, id := range ids {
 		if s.claimLifecycle(id) {
 			claimed = append(claimed, id)
-		} else if s.editRunning(id) {
+		} else if s.execution.EditRunning(id) {
 			editing = append(editing, id)
 		} else {
 			return busy()
 		}
 	}
 	for _, id := range editing {
-		if _, _, ae := s.interruptEdit(ctx, id, editStop); ae != nil || !s.claimLifecycle(id) {
+		if _, _, ae := s.execution.InterruptEdit(ctx, id, agentlife.EditStop); ae != nil || !s.claimLifecycle(id) {
 			return busy()
 		}
 		claimed = append(claimed, id)
@@ -195,7 +196,7 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 				s.releaseLifecycle(claimedID)
 			}
 			for _, archivedID := range archiveClaimed {
-				s.endAgentArchive(projects[archivedID], archivedID)
+				s.execution.EndAgentArchive(projects[archivedID], archivedID)
 			}
 			return nil, errGroupLifecycleBusy
 		}
@@ -212,7 +213,7 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 				s.releaseLifecycle(claimedID)
 			}
 			for _, archivedID := range archiveClaimed {
-				s.endAgentArchive(projects[archivedID], archivedID)
+				s.execution.EndAgentArchive(projects[archivedID], archivedID)
 			}
 			return nil, errGroupLifecycleBusy
 		}
@@ -225,7 +226,7 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 			s.releaseLifecycle(id)
 		}
 		for _, id := range archiveClaimed {
-			s.endAgentArchive(projects[id], id)
+			s.execution.EndAgentArchive(projects[id], id)
 		}
 	}()
 	results := make([]groupActionResult, len(ids))
@@ -394,6 +395,9 @@ func (s *Server) handleProjectGroupRename(w http.ResponseWriter, r *http.Request
 			return
 		}
 		claimed = append(claimed, id)
+	}
+	if s.beforeGroupRenameLeases != nil {
+		s.beforeGroupRenameLeases()
 	}
 	for _, id := range ids {
 		if ae := s.acquireAgentStart(project, id); ae != nil {

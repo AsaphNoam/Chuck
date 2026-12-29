@@ -38,11 +38,11 @@ func (s *Server) antigravityFollowUpPlan(ctx context.Context, f state.FollowUp, 
 		// may supersede an admitted effect, then cancel its context without
 		// releasing allocation ownership. Native compare-and-fork additionally
 		// checks the exact provider head after these local locks are released.
-		s.lifecycleMu.Lock()
-		defer s.lifecycleMu.Unlock()
-		return generation.admitSidecar(f, func() bool {
-			return s.lifecycleBusy[f.OriginAgentID] == nil && matchesOrigin() && (!native || nativeHeadCurrent())
-		}, effect)
+		return s.execution.AdmitFollowUpSidecar(f.OriginAgentID, func(busy bool) error {
+			return generation.admitSidecar(f, func() bool {
+				return !busy && matchesOrigin() && (!native || nativeHeadCurrent())
+			}, effect)
+		})
 	}
 	return plan
 }

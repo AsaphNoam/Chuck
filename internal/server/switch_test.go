@@ -151,12 +151,9 @@ func TestSwitchTakesLifecycleClaim(t *testing.T) {
 		t.Fatalf("switch status = %d, want 200: %s", got.status, got.body)
 	}
 	waitRunning(t, srv, id, true)
-	srv.hookMu.Lock()
-	token := srv.hookTokens[id]
-	_, mcpOK := srv.registrations[id]
-	srv.hookMu.Unlock()
-	if token == "" || !mcpOK {
-		t.Fatalf("switch registration torn down by the racing stop: token=%q mcp=%v", token, mcpOK)
+	tokenOK, mcpOK := srv.execution.RegistrationPresent(id)
+	if !tokenOK || !mcpOK {
+		t.Fatalf("switch registration torn down by the racing stop: token=%v mcp=%v", tokenOK, mcpOK)
 	}
 	settingsPath := filepath.Join(hooks.Dir(srv.configStore.Home()), "agents", id+".json")
 	if _, err := os.Stat(settingsPath); err != nil {
@@ -592,9 +589,11 @@ func TestTerminalSessionStartSurvivesStopForResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	id := launched.Agent.AgentID
-	srv.hookMu.Lock()
-	token := srv.hookTokens[id]
-	srv.hookMu.Unlock()
+	row, err := srv.stateStore.ReadRunning(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := row.HookToken
 
 	if rec := postHook(t, srv.routes(), `{"agent_id":"`+id+`","event":"SessionStart","state":"idle","session_id":"native-sentinel"}`, token); rec.Code != http.StatusNoContent {
 		t.Fatalf("SessionStart = %d %s", rec.Code, rec.Body)
@@ -962,9 +961,7 @@ func TestStopDuringLaunchHandshakeKeepsRegistration(t *testing.T) {
 	if code := <-launched; code != http.StatusCreated {
 		t.Fatalf("launch = %d, want 201", code)
 	}
-	srv.hookMu.Lock()
-	_, tokenKept := srv.hookTokens[id]
-	srv.hookMu.Unlock()
+	tokenKept, _ := srv.execution.RegistrationPresent(id)
 	if !tokenKept || !srv.registry.Owns(id) {
 		t.Fatalf("launch registration lost: token=%v owned=%v", tokenKept, srv.registry.Owns(id))
 	}
@@ -1004,9 +1001,7 @@ func TestRoomLaunchHandshakeFencesStopAndArchive(t *testing.T) {
 			if msg := <-done; msg != "" {
 				t.Fatalf("room launch: %s", msg)
 			}
-			srv.hookMu.Lock()
-			_, tokenKept := srv.hookTokens[id]
-			srv.hookMu.Unlock()
+			tokenKept, _ := srv.execution.RegistrationPresent(id)
 			if !tokenKept || !srv.registry.Owns(id) {
 				t.Fatalf("registration lost: token=%v owned=%v", tokenKept, srv.registry.Owns(id))
 			}
@@ -1256,7 +1251,7 @@ func TestRecoverInterruptedTerminalSwitchRestoresFrozenSourceWithoutWake(t *test
 	if err := srv.stateStore.SaveTerminalSwitch(checkpoint); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.recoverTerminalSwitch(id); err != nil {
+	if err := srv.execution.RecoverTerminalSwitch(id); err != nil {
 		t.Fatal(err)
 	}
 	if running, err := srv.stateStore.ReadRunning(id); err != nil || running.PID != previous.PID {
@@ -1276,7 +1271,7 @@ func TestRecoverInterruptedTerminalSwitchRestoresFrozenSourceWithoutWake(t *test
 	if resp, body := post(t, url+"/resume", nil); resp.StatusCode != http.StatusConflict {
 		t.Fatalf("Resume passed pending switch recovery: %d %s", resp.StatusCode, body)
 	}
-	srv.recoverIncompleteLaunches()
+	srv.execution.RecoverIncompleteLaunches()
 	restored, err := srv.stateStore.ReadSession(id)
 	if err != nil || restored.Interface != "chat" || restored.TerminalDriver != "" || restored.LastSessionID != snap.LastSessionID {
 		t.Fatalf("interrupted cutover lost source history: %+v %v", restored, err)
@@ -1365,13 +1360,13 @@ func TestFailedSwitchRollbackKeepsPreviousNativeSession(t *testing.T) {
 		}
 	}
 	assertSelection("after failed rollback")
-	srv.recoverIncompleteLaunches()
+	srv.execution.RecoverIncompleteLaunches()
 	assertSelection("after restart recovery")
 	// The transcript rebuilds the row; its newest session record must agree.
 	if err := persistindex.Reindex(srv.configStore.Home(), srv.stateStore.DB()); err != nil {
 		t.Fatalf("reindex: %v", err)
 	}
-	srv.recoverIncompleteLaunches()
+	srv.execution.RecoverIncompleteLaunches()
 	assertSelection("after reindex and restart recovery")
 }
 
@@ -1534,10 +1529,7 @@ func assertNoStartRegistration(t *testing.T, srv *Server, id string) {
 			t.Fatalf("registration artifact %s survived failed start: %v", path, err)
 		}
 	}
-	srv.hookMu.Lock()
-	_, tokenLeft := srv.hookTokens[id]
-	_, mcpLeft := srv.registrations[id]
-	srv.hookMu.Unlock()
+	tokenLeft, mcpLeft := srv.execution.RegistrationPresent(id)
 	if tokenLeft || mcpLeft {
 		t.Fatalf("registration survived failed start: hook=%v mcp=%v", tokenLeft, mcpLeft)
 	}
