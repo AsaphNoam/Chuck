@@ -76,10 +76,15 @@ Follow the selected skill. Archives are not live queues.
   checks passed, including intent recovery before staging and rollback/forward
   writer ownership in a simulated Linux target.
   Assembly now builds the provider-free layout and the asset gate requires it.
-  The pinned adapter patches, external fixture startup and missing executable
-  checks passed with local Node 22.23.1. Packaged checks on pinned Node 22.22.0,
-  predecessor installs and archive size comparisons are owed. The installed
-  resolver now rejects absolute overrides into the managed runtime, including
+  Mac assembly, asset verification and both Go suites with spec checks passed
+  on isolated `c045b7ff` with matching embed and pinned Node 22.22.0.
+  Published v0.31.0 refused the candidate without changing selection.
+  The new installer took over and its writer retained ownership through
+  rollback and forward install. The archive shrank from 446,280,075
+  to 96,214,241 bytes (78.4%). The expanded tree shrank from 1,147,408 to
+  341,340 KiB (70.3%). Evidence is under `installed-clis/c045b7ff/` in project
+  resources. Both Ubuntu targets still need packaged verification.
+  The installed resolver rejects absolute overrides into the managed runtime, including
   symlink launchers. Provider resolver tests passed. The chat and isolated ACP
   child builder requires the resolved absolute launcher and reapplies it after
   all adapter environment layers. Focused plain and FTS5 runtime checks passed.
@@ -111,9 +116,12 @@ Follow the selected skill. Archives are not live queues.
   Shell and JavaScript syntax checked, target execution owed.
   Focused launch composition, missing-provider and phone redaction checks
   passed with loopback. All ten UPDATE-QUOTA-1 command regressions passed.
-  Next, qualify the remaining downstream adapter operations under TS-04.R149.
-  Rendered setup and Settings recovery evidence and packaged upgrade checks
-  are owed.
+  Chromium on the packaged candidate verified the missing-provider install
+  link, external installation and recheck with the project folder retained,
+  native chat registration, and the Settings path, version and override.
+  A fixture without the required effort option exposed INSTALL-CLI-SETTING-1.
+  Next, qualify the remaining downstream adapter operations under TS-04.R149
+  and complete Ubuntu and signed-in provider acceptance.
 
 - [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)
   — R86 review of `8a4e2a21` closed with the EXEC-PACKAGE-1 repair in `7edcd7ac`
@@ -1737,6 +1745,19 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### INSTALL-CLI-SETTING-1 — installed-provider-clis-only (`c045b7ff`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** (medium) — An installed-Claude fixture signed in successfully
+  and opened with a model that omitted the required effort option. Chuck
+  correctly refused the configured effort before starting work, but
+  `launchStartError` returned a generic 502 and First Chat described an
+  unknown launch outcome instead of exposing the backend repair. The
+  reproducible receipt is `installed-clis/c045b7ff/browser-missing-effort.log`.
+  Preserve the distinct, deterministic setting refusal through launch,
+  Resume and automatic starts. Verify the affected setting and backend
+  guidance, preservation of the project and conversation, and explicit retry
+  after repair. FS-09.R104–R105 and TS-04.R149 govern the change.
 
 ### THINK-TANK-ACCESS — agent-think-tank-operations (`980909ea`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
