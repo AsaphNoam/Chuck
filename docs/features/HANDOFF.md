@@ -172,9 +172,15 @@ Follow the selected skill. Archives are not live queues.
   with this checkpoint applied. Spec checks, TypeScript checking and all 73
   Think Tank UI tests passed. Logs are in project resources under
   `think-tank-agent-access/`.
-  Independent review of agent access (`980909ea`) closed through `a3b79d14`.
-  Its full plain and FTS5 Go suites, isolated embed and build, and the affected
-  UI checks are recorded under `think-tank-access-fix/` in project resources.
+  Independent Astra 6.3 medium review of agent access (`980909ea`) closed
+  THINK-TANK-ACCESS after `e6690ece` and `089e643e` repaired effort presence
+  and replay, refusal codes, launch inspection and installed guidance.
+  The final pin `a3b79d14` removes the test-only store writer and passed both
+  full Go variants, spec checks, 139 affected UI tests and the build with a
+  matching isolated embed. The built desktop preserved an explicitly empty
+  effort through a live template save. LOAD-GUIDANCE-FIXTURE-1 records the
+  initial FTS5 timeout separately. Evidence is under `think-tank-access-fix/`
+  in project resources.
   Next are controls including judge repair, queued shared messages, annotations,
   desktop attribution display and the remaining acceptance checks. R87 can move
   room ownership after this checkpoint. Coordinate full suites and embed with
@@ -1799,23 +1805,6 @@ stays with the active change.
   Resume and automatic starts. Verify the affected setting and backend
   guidance, preservation of the project and conversation, and explicit retry
   after repair. FS-09.R104–R105 and TS-04.R149 govern the change.
-
-### THINK-TANK-ACCESS — agent-think-tank-operations (`980909ea`, 2026-12-29) — closed
-
-`e6690ece` repairs template effort presence and replay, refusal codes,
-requested and confirmed launch inspection, and installed guidance.
-`089e643e` includes the repair for missing projects and retired chat choices
-found in the independent check. Astra 6.3 medium verified the registered MCP
-boundary, the desktop draft consumer, installed guidance and pre-repair
-regression failures (FS-17.R23/A14, FS-18.R24/A20, FS-21.R68–R70/R73,
-TS-14.R30–R31/R35–R38, INV §§2/7/10/11/17/19–21/24).
-
-The final pin `a3b79d14` removes the test-only store writer and passes the full
-plain suite, the full FTS5 retry, spec checks, 139 affected UI tests and
-`make build` with a matching isolated embed. The built desktop preserved an
-explicitly empty effort through a live template save. The initial FTS5 timeout
-remains separate under LOAD-GUIDANCE-FIXTURE-1. Evidence is in
-`think-tank-access-fix/` in project resources.
 
 ### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
