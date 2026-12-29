@@ -1432,10 +1432,36 @@ func TestResumeLoadTransportFailureKeepsStartupGuidance(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c, spec := newChatTest(t, "stream_text")
-			c.startupCallTimeout = 500 * time.Millisecond
-			spec.Env = append(spec.Env, tc.env)
-			if _, err := c.Resume(t.Context(), spec, "prior-session-id"); err == nil || !strings.Contains(err.Error(), tc.want) {
+			const sessionID = "prior-session-id"
+			loadDump := filepath.Join(t.TempDir(), "load.json")
+			spec.Env = append(spec.Env, tc.env, "FAKEACP_LOAD_DUMP="+loadDump)
+
+			var err error
+			if tc.name == "timeout" {
+				// Initialize with the normal budget, then shorten only the Load call.
+				as, _, prepareErr := c.prepareChatProcess(t.Context(), &spec, contextReading{}, true)
+				if prepareErr != nil {
+					t.Fatalf("prepare chat: %v", prepareErr)
+				}
+				t.Cleanup(as.shutdown)
+				loadCtx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+				defer cancel()
+				_, _, err = c.openLoadedChat(loadCtx, as, spec, sessionID)
+			} else {
+				_, err = c.Resume(t.Context(), spec, sessionID)
+			}
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("Load error = %v, want guidance containing %q", err, tc.want)
+			}
+			raw, err := os.ReadFile(loadDump)
+			if err != nil {
+				t.Fatalf("read peer Load receipt: %v", err)
+			}
+			var request struct {
+				SessionID string `json:"sessionId"`
+			}
+			if err := json.Unmarshal(raw, &request); err != nil || request.SessionID != sessionID {
+				t.Fatalf("peer Load receipt = %s, error = %v, want session %q", raw, err, sessionID)
 			}
 		})
 	}
