@@ -1746,9 +1746,37 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### INSTALL-CLI-SETTING-1 — installed-provider-clis-only (`c045b7ff`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### Installed CLIs — installed-provider-clis-only (`c045b7ff`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Must fix** (medium) — An installed-Claude fixture signed in successfully
+Review of the implementation checkpoint and onboarding test `bc5fdf31` routes
+these findings together to `/fix`. Remaining adapter and target qualification
+stays with the active change.
+
+- **Must fix** (medium) — **INSTALL-CLI-RETAINED-1** (FS-09.R102,
+  TS-04.R75/R148, TS-06.R35, INV §§12/17). In providerexec, `managedPrefixes`
+  excludes only the running runtime. A PATH entry or launcher symlink into a
+  retained release lets discovery run its private CLI after upgrade.
+  `TestPredecessorLayoutDoesNotSupplyInstalledProviders` sets the running
+  root to the predecessor itself. In an isolated copy, using sibling
+  `versions/chuck-2.0.0-<target>/runtime` as the active root while keeping
+  1.0.0 on PATH made both Claude and Codex resolve as available. Exclude
+  managed sibling runtimes in discovery and test direct and symlink paths
+  with a genuine external executable later on PATH and with none.
+- **Must fix** (medium) — **INSTALL-CLI-READINESS-1** (FS-09.R104/A70,
+  INV §§2/8/12/20). A Claude fixture reporting 1.0.0 and exiting 2 with
+  `error: unknown option status` produced update advice in First Chat,
+  “sign-in not checked” in Settings after Refresh provider, and “needs
+  sign-in” from `chuck auth claude --check` (exit 1). Chromium at 1024×740
+  and the isolated CLI reproduced this on the pin. `BackendStep.credentialGuidance`
+  directs the user to update the adapter even though the CLI rejected status.
+  Preserve the readiness distinction in `BackendsEditor.refreshSummary`,
+  the wizard and `runAuthCheck`. Verify the same fixture, unknown status and
+  real sign-out separately. Also distinguish a missing override from failed
+  discovery in the wizard. `credcheck.selectedExecutable` returns
+  `cli_not_installed` for both, so a stale configured path gets install advice
+  even when the CLI is installed. Exercise both sources in BackendStep tests.
+- **Must fix** (medium) — **INSTALL-CLI-SETTING-1** (INV §§8/11/19/22).
+  An installed-Claude fixture signed in successfully
   and opened with a model that omitted the required effort option. Chuck
   correctly refused the configured effort before starting work, but
   `launchStartError` returned a generic 502 and First Chat described an
