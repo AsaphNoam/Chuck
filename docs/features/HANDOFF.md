@@ -39,7 +39,7 @@ Follow the selected skill. Archives are not live queues.
   - Physical Finder folder drag and live-provider ZIP extraction for folder attachments.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
-- **Open findings.** SKILL-PICK-IME-1 and UPDATE-QUOTA-1 block release.
+- **Open findings.** SKILL-PICK-IME-1 blocks release.
   See [Review findings](#review-findings). Older reports under
   **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. Its tracked files are unchanged since v0.30.0. The untracked
@@ -1721,28 +1721,18 @@ loader confirmed both failures. The 52,000-line citation with loaded fonts
 and selection across blocks passed. Shared resources hold `limits-review.cjs`
 (run from ui) and `limits-review-*.png`.
 
-### UPDATE-QUOTA-1 — [GitHub #12](https://github.com/AsaphNoam/Chuck/issues/12) (2026-12-26) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### UPDATE-QUOTA-1 — [GitHub #12](https://github.com/AsaphNoam/Chuck/issues/12) — closed
 
-**Must fix · confirmed** (FS-10.R7/R14/R30, TS-06.R19/R40, INV §§8/10/22).
-On Chuck 0.31.0 linux-amd64 in WSL2, `chuck update` printed
-`Error: resolve latest release: GET https://api.github.com/repos/AsaphNoam/Chuck/releases/latest: 403 Forbidden`.
-The reporter saw `API rate limit exceeded` in the body. Shared IP quota exhaustion is
-**probable**. No incident headers or other logs were attached. Remaining quota zero
-on that response would confirm the primary limit and the reset header would give retry time.
-
-`internal/release/github.go` calls the API anonymously in `Latest`. On 403, `get`
-discards the reason and headers. `internal/cli/update.go` returns the error unchanged.
-`scripts/release/install.sh` lines 373–375 blame the network on any failed latest lookup.
-All three paths match v0.31.0 at `ed054ef6`. On Darwin arm64 with a temporary installation,
-the CLI overlay in shared resources under `issue12/` injected quota and plain 403 responses
-for default, `--check` and `--yes`. All six returned the same error after one request
-and retained 0.31.0. A stub curl exiting 22 reproduced the installer advice.
-`--version 0.31.0` skipped lookup and reached manifest download. WSL2 was unavailable.
-
-**Next for /fix** — Give both callers a retry action. Test 403/429 with zero remaining,
-valid and missing reset times, and unrelated denials. Preserve missing-asset handling
-and tag/manifest checks. Keep raw bodies private. R14 requires actionable recovery.
-Bypassing API quota via redirects or adding token support are separate proposals.
+The updater and installer now explain exhausted GitHub API quota and when to retry
+(FS-10.R7/R14/R30, TS-06.R19/R35/R40, INV §§8/10/17/22). Unrelated denials retain
+their HTTP status and give retry guidance. The installer also offers `--version`.
+Independent Astra 6.3 Medium check `tk_1747abfb7e849b67` passed. All ten regression
+cases failed before the repair. Focused FTS5 checks covered the two entry points,
+explicit-version selection, tag validation and missing assets. Both full Go variants,
+spec checks and `make build` passed on isolated `86b3beb0` plus the quota repair and
+its committed embed. The pin and logs are under `issue12/` in shared resources.
+Verification used injected responses on Darwin arm64. WSL2 and live GitHub were unavailable
+for this check.
 
 ### ARCH-POST031 — combined architecture through `99d93c93` — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

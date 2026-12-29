@@ -250,6 +250,11 @@ person's provider credentials or Chuck configuration.
 - **R14** — A missing network connection, unavailable GitHub release, unsupported
   provider login flow, or unavailable browser is reported separately from integrity failures. The
   command gives a retryable action and retains the working installation where one exists.
+  When GitHub denies the latest-release lookup with HTTP 403 or 429 and reports zero remaining
+  requests, the installer and updater identify exhausted API quota. They give a future reset time
+  in UTC when GitHub supplies a valid one, and advise retrying later otherwise. Other denials
+  report their HTTP status and a retry action. The installer also offers `--version` with a
+  link to published releases. Keep the error response body private.
 
 ## 5. Acceptance criteria
 

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -53,14 +54,22 @@ func (g *GitHubFetcher) Latest(ctx context.Context) (ReleaseManifest, error) {
 	}
 	apiURL := fmt.Sprintf("%s/repos/%s/releases/latest", githubAPI, g.Repo)
 	latest, err := g.getMetadata(ctx, apiURL)
-	if err == nil {
-		err = decodeMetadata(latest, &rel)
-	}
 	if err != nil {
-		return ReleaseManifest{}, fmt.Errorf("resolve latest release: %w", err)
+		var status *releaseHTTPError
+		if errors.As(err, &status) && status.quotaExhausted {
+			retry := "retry the update command later"
+			if status.reset.After(time.Now()) {
+				retry = "retry the update command after " + status.reset.UTC().Format("2006-01-02 15:04:05 UTC")
+			}
+			return ReleaseManifest{}, fmt.Errorf("resolve latest release: %w; GitHub API quota exhausted; %s", err, retry)
+		}
+		return ReleaseManifest{}, fmt.Errorf("resolve latest release: %w; retry the update command", err)
+	}
+	if err := decodeMetadata(latest, &rel); err != nil {
+		return ReleaseManifest{}, fmt.Errorf("resolve latest release: %w; retry the update command", err)
 	}
 	if rel.TagName == "" {
-		return ReleaseManifest{}, fmt.Errorf("latest release has no tag")
+		return ReleaseManifest{}, fmt.Errorf("latest release has no tag; retry the update command")
 	}
 	manifestURL := fmt.Sprintf("%s/%s/releases/download/%s/%s", githubWeb, g.Repo, rel.TagName, hostTarget.Manifest)
 	data, err := g.getMetadata(ctx, manifestURL)
@@ -125,6 +134,17 @@ func (g *GitHubFetcher) getFile(ctx context.Context, url, dest string) error {
 	return f.Close()
 }
 
+type releaseHTTPError struct {
+	url            string
+	code           int
+	quotaExhausted bool
+	reset          time.Time
+}
+
+func (e *releaseHTTPError) Error() string {
+	return fmt.Sprintf("GET %s: %d %s", e.url, e.code, http.StatusText(e.code))
+}
+
 func (g *GitHubFetcher) get(ctx context.Context, url string) (io.ReadCloser, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -140,7 +160,20 @@ func (g *GitHubFetcher) get(ctx context.Context, url string) (io.ReadCloser, err
 		if resp.StatusCode == http.StatusNotFound {
 			return nil, fmt.Errorf("GET %s: %w", url, errNotFound)
 		}
-		return nil, fmt.Errorf("GET %s: %s", url, resp.Status)
+		status := &releaseHTTPError{url: url, code: resp.StatusCode}
+		remaining := resp.Header.Values("X-RateLimit-Remaining")
+		if (status.code == http.StatusForbidden || status.code == http.StatusTooManyRequests) &&
+			len(remaining) == 1 && remaining[0] == "0" {
+			status.quotaExhausted = true
+			reset := resp.Header.Values("X-RateLimit-Reset")
+			if len(reset) == 1 && len(reset[0]) <= 12 {
+				seconds, err := strconv.ParseUint(reset[0], 10, 64)
+				if err == nil && seconds <= 253402300799 { // Last second of year 9999.
+					status.reset = time.Unix(int64(seconds), 0)
+				}
+			}
+		}
+		return nil, status
 	}
 	return resp.Body, nil
 }

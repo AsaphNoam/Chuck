@@ -347,6 +347,7 @@ fi
 # bootstrap path is accepted only when it matches the name this script's own
 # mktemp produces, so a real `bash install.sh` can never delete its own input.
 staging=""
+latest_headers=""
 bootstrap_file=""
 case "${CHUCK_BOOTSTRAP_FILE:-}" in
   */chuck-bootstrap.??????)
@@ -356,6 +357,9 @@ case "${CHUCK_BOOTSTRAP_FILE:-}" in
     ;;
 esac
 cleanup() {
+  if [ -n "$latest_headers" ]; then
+    rm -f "$latest_headers"
+  fi
   if [ -n "$staging" ]; then
     rm -rf "$staging"
   fi
@@ -371,8 +375,43 @@ dl="https://github.com/${REPO}/releases/download"
 # --- Resolve version -------------------------------------------------------
 if [ -z "$VERSION" ]; then
   echo "==> Resolving latest release"
-  latest="$(curl -fsSL "${api}/releases/latest")" \
-    || die "could not reach GitHub to resolve the latest release (check your network)"
+  latest_headers="$(mktemp "${TMPDIR:-/tmp}/chuck-latest.XXXXXX")"
+  if latest="$(curl -fsSL --proto '=https' -D "$latest_headers" "${api}/releases/latest" 2>/dev/null)"; then
+    rm -f "$latest_headers"
+    latest_headers=""
+  else
+    # curl follows redirects. Only the final response can describe this failure.
+    read -r status remaining reset < <(LC_ALL=C awk '
+      /^HTTP\// {
+        status = $2; sub(/\r$/, "", status)
+        remaining = reset = "-"; nr = nt = 0
+      }
+      tolower($0) ~ /^x-ratelimit-remaining:/ {
+        sub(/^[^:]*:[ \t]*/, ""); sub(/[ \t\r]+$/, "")
+        remaining = (++nr == 1 && $0 == "0") ? "0" : "-"
+      }
+      tolower($0) ~ /^x-ratelimit-reset:/ {
+        sub(/^[^:]*:[ \t]*/, ""); sub(/[ \t\r]+$/, "")
+        reset = (++nt == 1 && $0 ~ /^[0-9]+$/ && length($0) <= 12) ? $0 : "-"
+      }
+      END { printf "%s %s %s\n", status, remaining, reset }
+    ' "$latest_headers")
+    choose="Choose a release at https://github.com/${REPO}/releases and pass it with --version."
+    if [[ "$status" =~ ^(403|429)$ ]] && [ "$remaining" = 0 ]; then
+      retry="retry later"
+      if [[ "$reset" =~ ^[0-9]+$ ]] && (( 10#$reset <= 253402300799 && 10#$reset > $(date +%s) )); then
+        if reset_utc="$(date -u -d "@$reset" '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null ||
+          date -u -r "$reset" '+%Y-%m-%d %H:%M:%S UTC' 2>/dev/null)"; then
+          retry="retry after $reset_utc"
+        fi
+      fi
+      die "could not resolve the latest release (HTTP $status): GitHub API quota exhausted; $retry. $choose"
+    fi
+    if [[ "$status" =~ ^[45][0-9]{2}$ ]]; then
+      die "could not resolve the latest release (HTTP $status); retry the installer. $choose"
+    fi
+    die "could not reach GitHub to resolve the latest release (check your network and retry). $choose"
+  fi
   tags="$(grep -Eio '"tag_name"[[:space:]]*:[[:space:]]*("[^"]*")?' <<<"$latest")" \
     || die "no published release found for ${REPO}"
   [ "$(wc -l <<<"$tags" | tr -d ' ')" = 1 ] || die "GitHub's latest release names more than one version; choose one with --version"
