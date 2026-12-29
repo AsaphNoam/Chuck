@@ -93,7 +93,6 @@ type ListThinkTanks ThinkTankProjectPage
 type ListThinkTankOptions ThinkTankProjectPage
 
 var ErrThinkTankSession = errors.New("Think Tank caller session is no longer current")
-var ErrThinkTankLaunchChoice = errors.New("Think Tank launch choice is unavailable")
 
 func (s *Server) SetThinkTankAccess(access ThinkTankAccess) {
 	s.mu.Lock()
@@ -166,15 +165,19 @@ func (s *Server) thinkTankAccessResult(out map[string]any, err error) (*mcp.Call
 		code, message = "room_not_found", "No Think Tank room or template matches that ID."
 	case errors.Is(err, state.ErrThinkTankConflict):
 		code, message = "room_command_conflict", strings.TrimPrefix(err.Error(), state.ErrThinkTankConflict.Error()+": ")
-	case errors.Is(err, ErrThinkTankLaunchChoice):
-		code, message = "validation_failed", strings.TrimPrefix(err.Error(), ErrThinkTankLaunchChoice.Error()+": ")
+	case errors.Is(err, state.ErrThinkTankLaunchChoice):
+		reason := strings.TrimPrefix(err.Error(), state.ErrThinkTankLaunchChoice.Error()+": ")
+		code, message = "validation_failed", strings.TrimSuffix(reason, ".")+". Use list_think_tank_options to choose available settings."
 	case errors.Is(err, state.ErrThinkTankInvalid):
 		code, message = "validation", strings.TrimPrefix(err.Error(), state.ErrThinkTankInvalid.Error()+": ")
 	case errors.As(err, &api):
-		code, message = "validation", api.Message
 		switch api.Code {
 		case runtime.CodeProjectArchived, runtime.CodeProjectArchiving, runtime.CodeAgentArchiving, runtime.CodeInvalidField:
-			code, message = "validation_failed", message+" Refresh list_think_tank_options and choose eligible settings."
+			code, message = "validation_failed", strings.TrimSuffix(api.Message, ".")+". Use list_think_tank_options to choose available settings."
+		case runtime.CodeValidation:
+			code, message = "validation", api.Message
+		default:
+			s.log.Warn("Think Tank supervision failed", "code", api.Code)
 		}
 	default:
 		s.log.Warn("Think Tank supervision failed", "err", err)

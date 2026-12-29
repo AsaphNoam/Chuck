@@ -3,6 +3,7 @@ package server
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -229,38 +230,49 @@ func (s *Server) retainThinkTankFiles(room state.ThinkTank) {
 }
 
 func (s *Server) resolveThinkTankCreate(req thinkTankCreateRequest, actor state.ThinkTankActor, files []attachment.Descriptor) (state.ThinkTankCreate, *runtime.APIError) {
+	choiceError := func(label string, ae *runtime.APIError) *runtime.APIError {
+		if actor.Kind == state.ThinkTankActorAgent {
+			return apiError(runtime.CodeInvalidField, label+": "+ae.Message)
+		}
+		return ae
+	}
 	if ae := s.requireLiveProject(req.OriginProject, "origin"); ae != nil {
-		return state.ThinkTankCreate{}, ae
+		return state.ThinkTankCreate{}, choiceError("origin_project", ae)
 	}
 	create := state.ThinkTankCreate{CommandID: req.CommandID, Actor: actor, Title: req.Title, Goal: req.Goal, OriginProject: req.OriginProject,
 		Openings: req.Openings, JudgeInstructions: strings.TrimSpace(req.JudgeInstructions), JudgeBriefSource: req.JudgeBriefSource, Attachments: files}
 	if req.Judge != nil {
 		config, ae := s.thinkTankLaunchConfig(req.Judge, "the judge")
 		if ae != nil {
-			return state.ThinkTankCreate{}, ae
+			return state.ThinkTankCreate{}, choiceError("judge", ae)
 		}
 		create.JudgeConfig = config
 	}
-	for _, p := range req.Participants {
+	for i, p := range req.Participants {
+		label := fmt.Sprintf("participant %d", i+1)
 		m := state.ThinkTankMember{Cap: p.Limit, MayLeave: p.MayLeave == nil || *p.MayLeave,
 			Instructions: strings.TrimSpace(p.Instructions), BriefSource: p.BriefSource}
 		switch {
 		case p.AgentID != "" && p.New == nil:
 			agent, err := s.stateStore.ReadAgent(p.AgentID)
 			if err != nil {
-				return state.ThinkTankCreate{}, apiError(runtime.CodeValidation, "participant "+p.AgentID+" does not exist")
+				if actor.Kind == state.ThinkTankActorAgent && !errors.Is(err, state.ErrNotFound) {
+					s.log.Warn("read Think Tank participant", "err", err)
+					return state.ThinkTankCreate{}, apiError(runtime.CodeInternal, "Could not read the selected participant.")
+				}
+				return state.ThinkTankCreate{}, choiceError(label, apiError(runtime.CodeValidation, "participant "+p.AgentID+" does not exist"))
 			}
 			if agent.Archived || agent.Interface != "chat" {
-				return state.ThinkTankCreate{}, apiError(runtime.CodeValidation, agent.Name+" must be a non-archived chat agent")
+				return state.ThinkTankCreate{}, choiceError(label, apiError(runtime.CodeValidation, agent.Name+" must be a non-archived chat agent"))
 			}
 			if ae := s.requireLiveProject(agent.Project, agent.Name+"'s"); ae != nil {
-				return state.ThinkTankCreate{}, ae
+				return state.ThinkTankCreate{}, choiceError(label, ae)
 			}
 			m.AgentID, m.AgentName, m.Project = agent.AgentID, agent.Name, agent.Project
 		case p.AgentID == "" && p.New != nil:
 			config, ae := s.thinkTankLaunchConfig(p.New, "a new participant")
 			if ae != nil {
-				return state.ThinkTankCreate{}, ae
+				return state.ThinkTankCreate{}, choiceError(label, ae)
 			}
 			name := strings.TrimSpace(p.New.Name)
 			if name == "" {

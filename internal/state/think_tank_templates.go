@@ -212,7 +212,8 @@ func templateSetupFromDraftTx(tx *sql.Tx, d ThinkTankTemplateDraft, actor ThinkT
 		case r.AgentID != "" && r.Launch == nil:
 			c, err := agentLaunchChoiceTx(tx, r.AgentID, true)
 			if errors.Is(err, ErrNotFound) {
-				return ThinkTankTemplateSetup{}, thinkTankInvalid("participant %d's launch choices cannot be recovered; replace or remove it", i+1)
+				return ThinkTankTemplateSetup{}, fmt.Errorf("%w: participant %d's launch choices cannot be recovered; replace or remove it",
+					ErrThinkTankLaunchChoice, i+1)
 			} else if err != nil {
 				return ThinkTankTemplateSetup{}, err
 			}

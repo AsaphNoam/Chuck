@@ -127,6 +127,8 @@ const (
 var (
 	// ErrThinkTankInvalid is a refused request shape; the wrapped text names why.
 	ErrThinkTankInvalid = errors.New("state: invalid think tank request")
+	// ErrThinkTankLaunchChoice names a setup choice that requires repair.
+	ErrThinkTankLaunchChoice = fmt.Errorf("%w: launch choice unavailable", ErrThinkTankInvalid)
 	// ErrThinkTankConflict is a state-dependent refusal: stale revision, active
 	// attempt, wrong phase, or a conflicting replay.
 	ErrThinkTankConflict = errors.New("state: think tank conflict")
@@ -734,7 +736,7 @@ WHERE agent_id = ? AND project = ? AND interface = 'chat' AND archived = 0)`, m.
 				return ThinkTankDetail{}, err
 			}
 			if !eligible {
-				return ThinkTankDetail{}, thinkTankInvalid("participant %d is no longer an eligible chat; choose another", i+1)
+				return ThinkTankDetail{}, fmt.Errorf("%w: participant %d is no longer an eligible chat", ErrThinkTankLaunchChoice, i+1)
 			}
 		}
 	}

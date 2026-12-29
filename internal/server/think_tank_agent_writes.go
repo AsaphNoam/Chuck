@@ -79,8 +79,7 @@ func normalizeAgentThinkTankSetup(setup *messaging.ThinkTankSetup) {
 
 func checkAgentThinkTankLaunch(catalog config.BackendsConfig, roles map[string]config.Role, launch *launchRequest, label string) error {
 	refuse := func(reason string) error {
-		return fmt.Errorf("%w: %s: %s. Use list_think_tank_options to choose available settings",
-			messaging.ErrThinkTankLaunchChoice, label, strings.TrimSuffix(reason, "."))
+		return fmt.Errorf("%w: %s: %s", state.ErrThinkTankLaunchChoice, label, reason)
 	}
 	if launch.Role == "" {
 		role, exists := roles["default"]
@@ -114,7 +113,7 @@ func checkAgentThinkTankLaunch(catalog config.BackendsConfig, roles map[string]c
 		return refuse(err.Error())
 	}
 	if _, ae := normalizeAgentName(launch.Name, true); ae != nil {
-		return invalidThinkTank(label + ": " + ae.Message)
+		return refuse("name: " + ae.Message)
 	}
 	// Freeze the concrete choices checked here. A later catalog default
 	// change must not substitute a different model for this reservation.
@@ -263,26 +262,29 @@ func (s *Server) CreateAgentThinkTank(caller messaging.SessionIdentity, in messa
 // Hold the ordinary archive gates only across final validation and admission.
 // Setup progression acquires its own launch claims later.
 func (s *Server) withThinkTankSetupLeases(create state.ThinkTankCreate, req thinkTankCreateRequest, commit func() error) error {
-	projects := map[string]bool{create.OriginProject: true}
-	if req.Judge != nil {
-		projects[req.Judge.Project] = true
+	projects := map[string]string{create.OriginProject: "origin"}
+	if req.Judge != nil && req.Judge.Project != create.OriginProject {
+		projects[req.Judge.Project] = "judge"
 	}
-	for _, m := range create.Members {
+	for i, m := range create.Members {
+		label := fmt.Sprintf("participant %d", i+1)
 		if m.SetupConfig == "" {
 			if ae := s.execution.AcquireAgentStart(m.Project, m.AgentID); ae != nil {
-				return ae
+				return fmt.Errorf("%w: %s: %s", state.ErrThinkTankLaunchChoice, label, ae.Message)
 			}
 			defer s.execution.ReleaseAgentStart(m.Project, m.AgentID)
 		}
-		projects[m.Project] = true
+		if _, seen := projects[m.Project]; !seen {
+			projects[m.Project] = label
+		}
 	}
-	for project := range projects {
+	for project, label := range projects {
 		if ae := s.execution.AcquireProjectStart(project); ae != nil {
-			return ae
+			return fmt.Errorf("%w: %s: %s", state.ErrThinkTankLaunchChoice, label, ae.Message)
 		}
 		defer s.execution.ReleaseProjectStart(project)
-		if ae := s.requireLiveProject(project, "selected"); ae != nil {
-			return ae
+		if ae := s.requireLiveProject(project, label); ae != nil {
+			return fmt.Errorf("%w: %s", state.ErrThinkTankLaunchChoice, ae.Message)
 		}
 	}
 	catalog, err := s.readBackendsOrDefault()

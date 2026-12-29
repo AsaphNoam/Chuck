@@ -116,13 +116,39 @@ func TestThinkTankSetupRefusalUsesRoomRecoveryVocabulary(t *testing.T) {
 	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	srv.messaging.RegisterSession("caller", id, srv.registry.Generation(id))
 	cs := connectContextMCP(t, ts, "caller")
+	if err := srv.stateStore.WriteAgent(state.Agent{AgentID: "archived-chat", Name: "Archived", Project: "tmpproj",
+		Interface: "chat", Archived: true}); err != nil {
+		t.Fatal(err)
+	}
+	good := map[string]any{"role": "impl", "backend": "claude"}
+	for _, row := range []map[string]any{
+		{"limit": 1, "new": map[string]any{"role": "impl", "backend": "claude", "project": "gone"}},
+		{"limit": 1, "new": map[string]any{"role": "impl", "backend": "claude", "name": strings.Repeat("x", 300)}},
+		{"limit": 1, "agent_id": "gone"},
+		{"limit": 1, "agent_id": "archived-chat"},
+	} {
+		out, failed := callContextTool(t, cs, "create_think_tank", map[string]any{
+			"request_id": "unavailable-row", "origin_project": "tmpproj", "goal": "Decide",
+			"setup": map[string]any{"participants": []map[string]any{{"limit": 1, "new": good}, row}},
+		})
+		if !failed || out["error"] != "validation_failed" || out["retry"].(map[string]any)["class"] != "after_change" ||
+			!strings.Contains(out["message"].(string), "participant 2") || !strings.Contains(out["message"].(string), "list_think_tank_options") {
+			t.Errorf("unavailable row %v = %v", row, out)
+		}
+	}
+	out, failed := callContextTool(t, cs, "save_think_tank_template", map[string]any{"request_id": "unavailable-source", "name": "Save",
+		"setup": map[string]any{"participants": []map[string]any{{"limit": 1, "new": good}, {"limit": 1, "agent_id": "gone"}}}})
+	if !failed || out["error"] != "validation_failed" || out["retry"].(map[string]any)["class"] != "after_change" ||
+		!strings.Contains(out["message"].(string), "participant 2") || !strings.Contains(out["message"].(string), "list_think_tank_options") {
+		t.Errorf("unavailable template source = %v", out)
+	}
 	newChat := map[string]any{"role": "impl", "backend": "claude", "model": "unavailable-model"}
 	in := map[string]any{
 		"request_id": "restore", "origin_project": "tmpproj", "goal": "Decide", "setup": map[string]any{
 			"participants": []map[string]any{{"limit": 1, "new": newChat}, {"limit": 1, "new": newChat}},
 		},
 	}
-	out, failed := callContextTool(t, cs, "create_think_tank", in)
+	out, failed = callContextTool(t, cs, "create_think_tank", in)
 	if !failed || out["error"] != "validation_failed" || out["retry"].(map[string]any)["class"] != "after_change" ||
 		!strings.Contains(out["message"].(string), "participant 1") || !strings.Contains(out["message"].(string), "list_think_tank_options") {
 		t.Errorf("unavailable choice = %v", out)
