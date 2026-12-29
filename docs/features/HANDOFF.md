@@ -95,9 +95,11 @@ Follow the selected skill. Archives are not live queues.
   The external Codex fixture
   reproduced the ambiguous response before the patch and verified the typed
   refusal afterwards. An explicit missing app-server subcommand is reported
-  as provider incompatibility without inferring a minimum version. The Ubuntu journey now covers
-  missing CLI, external installation, refresh, and replacement on the next
-  launch. Shell and JavaScript syntax checked, target execution owed.
+  as provider incompatibility without inferring a minimum version. The pinned
+  Claude adapter also refused a fixture CLI lacking stdin settings support.
+  The Ubuntu journey now checks the observed version after external install
+  and update, and proves the next agent starts the replacement executable.
+  Shell and JavaScript syntax checked, target execution owed.
   Focused launch composition, missing-provider and phone redaction checks
   passed with loopback. All ten UPDATE-QUOTA-1 command regressions passed.
   Next, qualify the remaining downstream adapter operations under TS-04.R149.

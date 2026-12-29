@@ -168,7 +168,9 @@ try {
         assert.equal((await refreshProvider(provider)).runtime.state, "missing");
         await assert.rejects(launch(provider), /provider_executable_missing/);
         installFixture(provider);
-        assert.equal((await refreshProvider(provider)).runtime.state, "available");
+        const { runtime } = await refreshProvider(provider);
+        assert.equal(runtime.state, "available");
+        assert.equal(runtime.version, provider === "claude" ? "2.1.400" : "0.1.0");
     }
     const [claude, codex] = await Promise.all(providers.map((provider) => chat(provider, "installed")));
     await terminal();
@@ -177,7 +179,9 @@ try {
     await dependentTasks(claude, codex);
     for (const [provider, agent] of [["claude", claude], ["codex", codex]]) {
         installFixture(provider, ".updated");
-        assert.equal((await refreshProvider(provider)).runtime.state, "available");
+        const { runtime } = await refreshProvider(provider);
+        assert.equal(runtime.state, "available");
+        assert.equal(runtime.version, provider === "claude" ? "2.1.401" : "0.1.1");
         await ask("agent", "send", agent, "--text", "still running");
         await replied(agent, `${provider} installed resumed heard: still running`);
         await chat(provider, "updated");

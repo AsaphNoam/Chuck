@@ -17,6 +17,8 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 
 const [provider, label, ...args] = process.argv.slice(2);
+const versions = label === "updated" ? { claude: "2.1.401", codex: "0.1.1" } : { claude: "2.1.400", codex: "0.1.0" };
+const version = label === "unsupported-settings" ? "2.1.327" : versions[provider];
 const lines = createInterface({ input: process.stdin });
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 
@@ -75,6 +77,10 @@ const textOf = (content) => (typeof content === "string" ? content
     : content.filter((block) => block.type === "text").map((block) => block.text).join("\n"));
 
 function claude() {
+    if (label === "unsupported-settings") {
+        process.stderr.write("error: unknown option '--initialize-fields=settings'\n");
+        process.exit(2);
+    }
     const option = (name) => {
         const at = args.findIndex((arg) => arg === name || arg.startsWith(`${name}=`));
         if (at < 0) return undefined;
@@ -112,7 +118,7 @@ function claude() {
         } else if (message.type === "user") {
             turns = turns.then(async () => {
                 remember(session_id);
-                emit({ type: "system", subtype: "init", cwd: process.cwd(), tools: [], mcp_servers: [], model, permissionMode: "default", slash_commands: [], apiKeySource: "user", output_style: "default", skills: [], plugins: [], claude_code_version: "0.0.0" });
+                emit({ type: "system", subtype: "init", cwd: process.cwd(), tools: [], mcp_servers: [], model, permissionMode: "default", slash_commands: [], apiKeySource: "user", output_style: "default", skills: [], plugins: [], claude_code_version: version });
                 emit({ type: "system", subtype: "session_state_changed", state: "running" });
                 emit({ ...message, isReplay: true, uuid: message.uuid });
                 const text = await answer(textOf(message.message.content), server, resumed !== undefined, process.cwd());
@@ -128,7 +134,7 @@ function claude() {
 
 function codex() {
     if (args[0] !== "app-server") {
-        process.stdout.write(`codex-cli 0.0.0-${label}\n`);
+        process.stdout.write(`codex-cli ${version}\n`);
         return;
     }
     if (label === "missing-app-server") {
@@ -143,7 +149,7 @@ function codex() {
         threads.set(id, { server: server && { url: server.url, headers: server.http_headers }, resumed, cwd: params.cwd });
         remember(id);
         return {
-            thread: { id, preview: "", ephemeral: false, modelProvider: "openai", createdAt: 0, updatedAt: 0, status: { type: "idle" }, path: null, cwd: params.cwd ?? process.cwd(), cliVersion: "0.0.0", source: "appServer", turns: [] },
+            thread: { id, preview: "", ephemeral: false, modelProvider: "openai", createdAt: 0, updatedAt: 0, status: { type: "idle" }, path: null, cwd: params.cwd ?? process.cwd(), cliVersion: version, source: "appServer", turns: [] },
             model, modelProvider: "openai", serviceTier: null, cwd: params.cwd ?? process.cwd(), approvalPolicy: "never", approvalsReviewer: "user", sandbox: { type: "dangerFullAccess" }, reasoningEffort: "medium",
         };
     };
@@ -208,6 +214,10 @@ function codex() {
     lines.on("close", () => process.exit(0));
 }
 
-if (args.includes("--version")) process.stdout.write(provider === "claude" ? "0.0.0 (Claude Code)\n" : "codex-cli 0.0.0\n");
-else if (provider === "claude") claude();
-else codex();
+if (args.includes("--version")) {
+    process.stdout.write(provider === "claude" ? `${version} (Claude Code)\n` : `codex-cli ${version}\n`);
+} else if (provider === "claude") {
+    claude();
+} else {
+    codex();
+}

@@ -105,6 +105,8 @@ try {
     await start("codex-acp", { CODEX_PATH: await launcher("codex", "unsupported-steering"), CODEX_HOME: path.join(home, "codex") }, true);
     await assert.rejects(start("claude-agent-acp", { CLAUDE_CODE_EXECUTABLE: path.join(home, "missing-claude"), CLAUDE_CONFIG_DIR: path.join(home, "claude") }),
         /Claude Code native binary not found at .*missing-claude/);
+    await assert.rejects(start("claude-agent-acp", { CLAUDE_CODE_EXECUTABLE: await launcher("claude", "unsupported-settings"), CLAUDE_CONFIG_DIR: path.join(home, "claude") }),
+        /too old: it cannot take a session's MCP servers and settings over stdin/);
     await assert.rejects(start("codex-acp", { CODEX_PATH: path.join(home, "missing-codex"), CODEX_HOME: path.join(home, "codex") }),
         /spawn .*missing-codex ENOENT/);
     await assert.rejects(start("codex-acp", { CODEX_PATH: await launcher("codex", "missing-app-server"), CODEX_HOME: path.join(home, "codex") }),
