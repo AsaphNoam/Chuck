@@ -172,7 +172,8 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
    *  this dialog's project, keeping title, goal and files (FS-21.R61). */
   const applyTemplate = (t: ThinkTankTemplate | null) => {
     const launchOf = (l: ThinkTankTemplate["setup"]["participants"][number]["launch"]): ThinkTankLaunch =>
-      ({ role: l.role, project: originProject, backend: l.backend, model: l.model, effort: l.effort, fast: l.fast, name: l.name || undefined });
+      ({ role: l.role, project: originProject, backend: l.backend, model: l.model, effort: l.effort || undefined,
+        room_explicit_effort: l.effort_explicit ? "" : undefined, fast: l.fast, name: l.name || undefined });
     const nextRows: Row[] = (t?.setup.participants ?? []).map((p, row) => ({
       key: newCommandID(), launch: launchOf(p.launch), label: p.launch.name || "New agent", project: originProject,
       runtime: runtimeLabel(p.launch.model, p.launch.effort), limit: p.limit, mayLeave: p.may_leave, instructions: p.instructions,
@@ -446,7 +447,7 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
         initialProject={originProject}
         onClose={() => setLaunchFor("")}
         onConfigure={(params) => {
-          const launch: ThinkTankLaunch = { role: params.role, project: params.project, backend: params.backend, model: params.model, effort: params.effort, fast: params.fast, name: params.name };
+          const launch: ThinkTankLaunch = { role: params.role, project: params.project, backend: params.backend, model: params.model, effort: params.effort, room_explicit_effort: params.room_explicit_effort, fast: params.fast, name: params.name };
           if (launchFor === "judge") setJudge(launch);
           else setRows((current) => [...current, { key: newCommandID(), launch, label: params.name || "New agent", project: params.project, runtime: runtimeLabel(params.model, params.effort), limit: DEFAULT_LIMIT, mayLeave: true, instructions: "" }]);
           setCommandID(newCommandID());
@@ -532,7 +533,7 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
           initialLaunch={editRow.launch}
           onClose={() => setEditLaunch(false)}
           onConfigure={(params) => {
-            const launch: ThinkTankLaunch = { role: params.role, project: params.project, backend: params.backend, model: params.model, effort: params.effort, fast: params.fast, name: params.name };
+            const launch: ThinkTankLaunch = { role: params.role, project: params.project, backend: params.backend, model: params.model, effort: params.effort, room_explicit_effort: params.room_explicit_effort, fast: params.fast, name: params.name };
             edit({ launch, label: params.name || "New agent", project: params.project, runtime: runtimeLabel(params.model, params.effort) });
           }}
         />

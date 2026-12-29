@@ -522,6 +522,11 @@ The setup, save and inspection checkpoint uses `setup` for the complete roster a
 judge settings. Template-only creation places fresh launches in `origin_project`.
 Edited setups carry `brief_source` on a participant or `judge_brief_source` on the judge.
 A source names `template_id` and either a zero-based `row` or `judge: true`.
+Omitting effort uses ordinary launch defaults. An explicitly empty effort selects
+no effort for that launch. Portable setups with an empty `effort` carry
+`effort_explicit: true` only for that explicit choice. Legacy empty values use
+ordinary defaults. Desktop room drafts use `room_explicit_effort` to carry an
+explicitly empty choice through save or launch.
 Creation returns `room_id`, `accepted` and the separate `current` setup state.
 The portable library returns template list summaries and paged template details.
 Discovery and inspection return `items`, `complete` and, when needed, `next_cursor`.
@@ -529,7 +534,10 @@ Each item has a `position` and `kind`. A large `value` uses ordered UTF-8
 `json_fragment` pieces at that position, with byte `offset` and `continues`.
 Concatenate those pieces before decoding the value. Room listings keep their initial
 high-water position across deletion and new insertion. Detail continuations refuse
-a changed revision or projection. A synthesis view sets `available` only when
+a changed revision or projection. Inspection projects `requested_launch` and
+`confirmed_launch` separately, each with its project. A slot without a successful
+launch has no confirmed settings. A failed settings read reports
+`launch_read_error`. A synthesis view sets `available` only when
 the published entry exists.
 
 R22–R28 extend the initial interface inventory additively; the existing v1 fields and actions remain.

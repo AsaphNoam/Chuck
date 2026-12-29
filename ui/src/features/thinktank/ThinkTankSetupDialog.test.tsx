@@ -146,6 +146,50 @@ function templateServer() {
 
 // FS-21.A43–A45 (R60–R63): templates load into this project's editable draft.
 describe("ThinkTankSetupDialog templates", () => {
+  it("retains explicit empty effort through a desktop edit and inherits a legacy empty judge effort", async () => {
+    templateServer();
+    const participants = savedTemplate.setup.participants.map((p, index) => ({
+      ...p, launch: { ...p.launch, role: "critic", effort: "", effort_explicit: index === 0 },
+    }));
+    let submitted: Record<string, unknown> | null = null;
+    server.use(
+      http.get("/api/backends", () => HttpResponse.json({
+        version: 2,
+        backends: { claude: { name: "Claude", type: "claude-acp", default_model: "opus", models: {
+          opus: { name: "Opus", model: "opus", efforts: ["high"], default_effort: "high" },
+        } } },
+        backend_support: { "claude-acp": { chat: { available: true, effort: true, fast: false }, terminal: { available: false, effort: false, fast: false } } },
+      })),
+      http.get("/api/think-tank-templates/ttt_1", () => HttpResponse.json({
+        ...savedTemplate, setup: { ...savedTemplate.setup, participants },
+      })),
+      http.post("/api/think-tanks", async ({ request }) => {
+        submitted = await request.json() as Record<string, unknown>;
+        return HttpResponse.json(fixture.room, { status: 201 });
+      }),
+    );
+    renderDialog();
+    await screen.findByRole("option", { name: "Storage team" });
+    fireEvent.change(screen.getByLabelText("Template"), { target: { value: "ttt_1" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Edit Cy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Launch settings…" }));
+    expect(await screen.findByRole("radio", { name: "No effort setting" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Apply changes" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Apply participant settings" }));
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Cache" } });
+    fireEvent.change(screen.getByLabelText("Goal"), { target: { value: "Pick a cache" } });
+    fireEvent.click(screen.getByRole("button", { name: "Start Think Tank" }));
+    await waitFor(() => expect(submitted).not.toBeNull());
+    const sent = submitted as unknown as {
+      judge: { room_explicit_effort?: string; effort?: string };
+      participants: { new: { room_explicit_effort?: string; effort?: string } }[];
+    };
+    expect(sent.participants[0].new.room_explicit_effort).toBe("");
+    expect(sent.participants[1].new.room_explicit_effort).toBeUndefined();
+    expect(sent.judge.room_explicit_effort).toBeUndefined();
+    expect(sent.judge.effort).toBeUndefined();
+  });
+
   it("keeps replacement and re-added chat settings independent through save and start", async () => {
     templateServer();
     let saved: unknown;

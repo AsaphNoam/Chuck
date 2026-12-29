@@ -33,6 +33,16 @@ type ThinkTankLaunchChoice struct {
 	Effort  string `json:"effort"`
 	Fast    bool   `json:"fast"`
 	Name    string `json:"name,omitempty"`
+	// Legacy empty effort means inherit launch defaults. This flag retains
+	// a deliberate empty selection without changing legacy JSON or receipts.
+	EffortExplicit bool `json:"effort_explicit,omitempty"`
+}
+
+func (c ThinkTankLaunchChoice) RequestedEffort() *string {
+	if c.Effort != "" || c.EffortExplicit {
+		return &c.Effort
+	}
+	return nil
 }
 
 type ThinkTankTemplateParticipant struct {
@@ -150,9 +160,17 @@ func templateIntentFingerprint(normalized []byte) string {
 // portableLaunch reads only the allowlisted fields of a stored fresh-launch
 // request; project, group, driver and interface stay behind.
 func portableLaunch(raw string) (ThinkTankLaunchChoice, error) {
-	var c ThinkTankLaunchChoice
-	if err := json.Unmarshal([]byte(raw), &c); err != nil {
+	var stored struct {
+		ThinkTankLaunchChoice
+		ExplicitEffort *string `json:"room_explicit_effort"`
+	}
+	if err := json.Unmarshal([]byte(raw), &stored); err != nil {
 		return ThinkTankLaunchChoice{}, err
+	}
+	c := stored.ThinkTankLaunchChoice
+	if stored.ExplicitEffort != nil {
+		c.Effort = *stored.ExplicitEffort
+		c.EffortExplicit = c.Effort == ""
 	}
 	c.Name = strings.TrimSpace(c.Name)
 	return c, nil

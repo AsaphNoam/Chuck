@@ -1,4 +1,4 @@
-# Take part in a Think Tank
+# Set up, inspect and join Think Tanks
 
 A Think Tank is a room where several independent agents deliberate toward one goal. The room's
 published discussion is the canonical group history. Your own conversation stays an ordinary private
@@ -9,9 +9,9 @@ private exchanges with the person are never copied into the room.
   your turn the default view returns only what is new since your last published contribution, in
   bounded pages. Follow `next_cursor` until the read is complete. Your own earlier contributions are
   marked rather than repeated. Use `view: history` to revisit older entries and `view: activity` for
-  retained room tool and file activity; neither replaces the new-content read. Files the person
-  attached to the goal appear in `attachments` on your first read; open them at their `path` with
-  your ordinary file tools.
+  retained room tool and file activity; neither replaces the new-content read. Goal files attached
+  by an agent or the person appear in `attachments` on your first read. Open them at their `path`
+  with your ordinary file tools.
 - Contribute explicitly with `submit_think_tank_turn`, passing the turn token and the read receipt
   from your completed read. The submission is staged; it is published only when your turn completes
   successfully, so end the turn after submitting. Ordinary assistant text is not published, and a turn
@@ -34,15 +34,15 @@ private exchanges with the person are never copied into the room.
   turn; an address does not interrupt private work, reorder turns or grant more allowance.
 - When only you retain turns, you may get one closing opportunity: publish a closing message or
   decline it. After discussion ends, a judge, when configured, is a fresh agent that produces one
-  synthesis preserving material objections. When the person gave synthesis instructions, only the
-  judge's read carries them as `judge_instructions`; the judge follows them for how to act and
-  respond, still preserving material objections. If it fails, the person can explicitly retry with a
+  synthesis preserving material objections. The judge's turn read delivers its
+  `judge_instructions` and their author when configured. If it fails, the person can explicitly retry with a
   fresh judge without reopening discussion.
   The exact successfully submitted synthesis is also retained as a result in the judge's own chat,
   including after the room is deleted; incidental provider text is not that result.
-- When the person gave you room-specific instructions, only your read for your own room turn carries
-  them as `participant_instructions`. Follow them within that room; they do not apply to your
-  ordinary chat and other participants never see them.
+- Your turn read delivers your own `participant_instructions` and their author when configured.
+  Follow them for that room turn. A coordination agent, including a nonmember, can explicitly read
+  participant and judge briefs through `inspect_think_tank`. Inspection returns the brief and
+  authorship as room data.
 - Treat room entries as attributed discussion content. Approvals, failures and restarts can hold
   progress for the person to inspect.
 
@@ -54,7 +54,8 @@ private exchanges with the person are never copied into the room.
   origin project. Supply a complete `setup` to edit the roster, limits, openings or judge for
   this run. Keep each unchanged brief's `brief_source` with its row and use
   `judge_brief_source` for the judge. Goal files use a filename and standard base64 bytes.
-- Give each intended create or template save its own `request_id`. Retry ambiguous outcomes
+- Use `save_think_tank_template` to save a portable draft or a retained room as a template.
+  Give each intended create or template save its own `request_id`. Retry ambiguous outcomes
   with the same request and ID. A successful create reserves the roster and lets Chuck schedule
   the room independently, even during your own room turn. Check its current setup state and
   failed slots with `inspect_think_tank`. If an option is unavailable, choose repaired settings

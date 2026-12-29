@@ -33,8 +33,12 @@ func templateLaunchChoice(l *launchRequest) *state.ThinkTankLaunchChoice {
 	if l == nil {
 		return nil
 	}
-	return &state.ThinkTankLaunchChoice{Role: l.Role, Backend: l.Backend, Model: l.Model, Effort: l.Effort,
-		Fast: l.Fast, Name: strings.TrimSpace(l.Name)}
+	effort := l.Effort
+	if l.RoomExplicitEffort != nil {
+		effort = *l.RoomExplicitEffort
+	}
+	return &state.ThinkTankLaunchChoice{Role: l.Role, Backend: l.Backend, Model: l.Model, Effort: effort,
+		Fast: l.Fast, Name: strings.TrimSpace(l.Name), EffortExplicit: l.RoomExplicitEffort != nil && effort == ""}
 }
 
 func (s *Server) handleSaveThinkTankTemplate(w http.ResponseWriter, r *http.Request) {

@@ -93,6 +93,7 @@ type ListThinkTanks ThinkTankProjectPage
 type ListThinkTankOptions ThinkTankProjectPage
 
 var ErrThinkTankSession = errors.New("Think Tank caller session is no longer current")
+var ErrThinkTankLaunchChoice = errors.New("Think Tank launch choice is unavailable")
 
 func (s *Server) SetThinkTankAccess(access ThinkTankAccess) {
 	s.mu.Lock()
@@ -160,15 +161,21 @@ func (s *Server) thinkTankAccessResult(out map[string]any, err error) (*mcp.Call
 	case errors.Is(err, state.ErrThinkTankCursor):
 		code, message = "invalid_cursor", "Start the read again without a cursor."
 	case errors.Is(err, state.ErrThinkTankGone):
-		code, message = "room_gone", "This request created a room that has since been deleted."
+		code, message = "room_not_found", "This request created a room that has since been deleted."
 	case errors.Is(err, state.ErrNotFound):
-		code, message = "not_found", "No Think Tank room or template matches that ID."
+		code, message = "room_not_found", "No Think Tank room or template matches that ID."
 	case errors.Is(err, state.ErrThinkTankConflict):
-		code, message = "request_conflict", strings.TrimPrefix(err.Error(), state.ErrThinkTankConflict.Error()+": ")
+		code, message = "room_command_conflict", strings.TrimPrefix(err.Error(), state.ErrThinkTankConflict.Error()+": ")
+	case errors.Is(err, ErrThinkTankLaunchChoice):
+		code, message = "validation_failed", strings.TrimPrefix(err.Error(), ErrThinkTankLaunchChoice.Error()+": ")
 	case errors.Is(err, state.ErrThinkTankInvalid):
 		code, message = "validation", strings.TrimPrefix(err.Error(), state.ErrThinkTankInvalid.Error()+": ")
 	case errors.As(err, &api):
 		code, message = "validation", api.Message
+		switch api.Code {
+		case runtime.CodeProjectArchived, runtime.CodeProjectArchiving, runtime.CodeAgentArchiving, runtime.CodeInvalidField:
+			code, message = "validation_failed", message+" Refresh list_think_tank_options and choose eligible settings."
+		}
 	default:
 		s.log.Warn("Think Tank supervision failed", "err", err)
 	}

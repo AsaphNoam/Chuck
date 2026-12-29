@@ -78,36 +78,40 @@ func normalizeAgentThinkTankSetup(setup *messaging.ThinkTankSetup) {
 }
 
 func checkAgentThinkTankLaunch(catalog config.BackendsConfig, roles map[string]config.Role, launch *launchRequest, label string) error {
+	refuse := func(reason string) error {
+		return fmt.Errorf("%w: %s: %s. Use list_think_tank_options to choose available settings",
+			messaging.ErrThinkTankLaunchChoice, label, strings.TrimSuffix(reason, "."))
+	}
 	if launch.Role == "" {
 		role, exists := roles["default"]
 		if !exists || role.SystemPrompt != "" || role.SkipPermissions != nil || !role.IsChuckAware() {
-			return invalidThinkTank(label + ": No persona is unavailable; choose an available persona")
+			return refuse("No persona is unavailable")
 		}
 		launch.Role = "default"
 	}
 	if _, ok := roles[launch.Role]; !ok {
-		return invalidThinkTank(label + ": choose an available persona")
+		return refuse("the selected persona is unavailable")
 	}
 	target, ae := selectLaunchTarget(catalog, launch.Backend, launch.Model)
 	if ae != nil {
-		return invalidThinkTank(label + ": " + ae.Message)
+		return refuse(ae.Message)
 	}
 	if !backend.Support(target.Backend.Type, "chat").Available {
-		return invalidThinkTank(label + ": choose a backend that supports chat")
+		return refuse("the selected backend does not support chat")
 	}
 	if selection, ok := providerexec.ForBackend(target.Backend, target.Model); ok && !selection.Available() {
-		return invalidThinkTank(label + ": the selected provider executable is unavailable; repair it in Settings or choose another model")
+		return refuse("the selected provider executable is unavailable; repair it in Settings or choose another model")
 	}
 	if launch.RoomExplicitEffort == nil {
 		_, ae := resolveTargetEffort(target, launch.Effort, nil)
 		if ae != nil {
-			return invalidThinkTank(label + ": " + ae.Message)
+			return refuse(ae.Message)
 		}
 	} else if err := config.ValidateModelEffort(target.Backend, target.Model, launch.Effort); err != nil {
-		return invalidThinkTank(label + ": " + err.Error())
+		return refuse(err.Error())
 	}
 	if err := config.ValidateModelFast(target.Backend, target.Model, launch.Fast); err != nil {
-		return invalidThinkTank(label + ": " + err.Error())
+		return refuse(err.Error())
 	}
 	if _, ae := normalizeAgentName(launch.Name, true); ae != nil {
 		return invalidThinkTank(label + ": " + ae.Message)
@@ -120,7 +124,7 @@ func checkAgentThinkTankLaunch(catalog config.BackendsConfig, roles map[string]c
 
 func thinkTankSetupFromTemplate(t state.ThinkTankTemplate) *messaging.ThinkTankSetup {
 	launchOf := func(c state.ThinkTankLaunchChoice) *messaging.ThinkTankLaunch {
-		return &messaging.ThinkTankLaunch{Role: c.Role, Backend: c.Backend, Model: c.Model, Effort: &c.Effort, Fast: &c.Fast, Name: c.Name}
+		return &messaging.ThinkTankLaunch{Role: c.Role, Backend: c.Backend, Model: c.Model, Effort: c.RequestedEffort(), Fast: &c.Fast, Name: c.Name}
 	}
 	out := &messaging.ThinkTankSetup{Openings: t.Setup.Openings, JudgeInstructions: t.Setup.JudgeInstructions}
 	for i, p := range t.Setup.Participants {

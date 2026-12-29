@@ -437,9 +437,15 @@ func (s *Server) agentThinkTankDetail(d state.ThinkTankDetail) []thinkTankReadRe
 		"pending_count": len(d.Pending), "attachments": projected.Attachments, "pipeline": projected.Pipeline,
 		"next": projected.Next, "active_attempts": projected.ActiveAttempts, "deletable": projected.Deletable}
 	records := []thinkTankReadRecord{{kind: "room", value: summary}}
+	judgeLaunched := false
 	for i, w := range projected.Members {
 		m := d.Members[i]
-		member := map[string]any{"member": w, "brief_actor": m.BriefActor, "launch": s.thinkTankPublicLaunch(m.AgentID, m.SetupConfig)}
+		member := map[string]any{"member": w, "brief_actor": m.BriefActor}
+		launched := m.SetupState == state.ThinkTankSetupReady
+		s.addThinkTankLaunchInspection(member, m.AgentID, m.Project, m.SetupConfig, launched)
+		if m.Role == state.ThinkTankRoleJudge && m.AgentID == r.JudgeAgentID {
+			judgeLaunched = launched
+		}
 		if m.Role == state.ThinkTankRoleParticipant {
 			remaining := 0
 			if m.State != state.ThinkTankMemberDeparted {
@@ -453,23 +459,47 @@ func (s *Server) agentThinkTankDetail(d state.ThinkTankDetail) []thinkTankReadRe
 		records = append(records, thinkTankReadRecord{kind: "failed_attempt", value: failed})
 	}
 	if r.JudgeConfig != "" {
-		records = append(records, thinkTankReadRecord{kind: "judge", value: map[string]any{"status": r.JudgeStatus,
+		judge := map[string]any{"status": r.JudgeStatus,
 			"agent_id": r.JudgeAgentID, "error": r.JudgeError, "instructions": r.JudgeInstructions,
-			"brief_actor": r.JudgeBriefActor, "launch": s.thinkTankPublicLaunch(r.JudgeAgentID, r.JudgeConfig)}})
+			"brief_actor": r.JudgeBriefActor}
+		s.addThinkTankLaunchInspection(judge, r.JudgeAgentID, r.OriginProject, r.JudgeConfig, judgeLaunched)
+		records = append(records, thinkTankReadRecord{kind: "judge", value: judge})
 	}
 	return records
 }
 
-func (s *Server) thinkTankPublicLaunch(agentID, raw string) *state.ThinkTankLaunchChoice {
-	if snap, err := s.stateStore.ReadSession(agentID); err == nil {
-		return &state.ThinkTankLaunchChoice{Role: snap.Role, Backend: snap.Backend, Model: snap.Model,
-			Effort: snap.Effort, Fast: snap.Fast, Name: snap.Name}
+type thinkTankInspectedLaunch struct {
+	state.ThinkTankLaunchChoice
+	Project string `json:"project"`
+}
+
+func (s *Server) addThinkTankLaunchInspection(out map[string]any, agentID, project, raw string, launched bool) {
+	if raw != "" {
+		var req launchRequest
+		if err := json.Unmarshal([]byte(raw), &req); err != nil {
+			out["requested_launch_error"] = "Could not read the recorded launch request."
+		} else {
+			if req.Project == "" {
+				req.Project = project
+			}
+			out["requested_launch"] = thinkTankInspectedLaunch{ThinkTankLaunchChoice: *templateLaunchChoice(&req), Project: req.Project}
+		}
 	}
-	var choice state.ThinkTankLaunchChoice
-	if raw != "" && json.Unmarshal([]byte(raw), &choice) == nil {
-		return &choice
+	if !launched {
+		return
 	}
-	return nil
+	snap, err := s.stateStore.ReadSession(agentID)
+	if errors.Is(err, state.ErrNotFound) {
+		out["launch_read_error"] = "No confirmed session settings are retained for this chat."
+		return
+	}
+	if err != nil {
+		out["launch_read_error"] = "Could not read confirmed session settings. Inspect the room again."
+		s.log.Warn("Think Tank inspection could not read session settings", "agent", agentID, "err", err)
+		return
+	}
+	out["confirmed_launch"] = thinkTankInspectedLaunch{Project: snap.Project, ThinkTankLaunchChoice: state.ThinkTankLaunchChoice{
+		Role: snap.Role, Backend: snap.Backend, Model: snap.Model, Effort: snap.Effort, Fast: snap.Fast, Name: snap.Name}}
 }
 
 func (s *Server) thinkTankSourceRecords(roomID, view string, out map[string]any) ([]thinkTankReadRecord, error) {

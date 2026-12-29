@@ -20,6 +20,8 @@ import { GroupPicker, groupNameError, projectGroupLabels } from "../../component
 import { isCanonicalNoPersona, personaLabel } from "../../lib/personas";
 
 
+type ConfiguredChatLaunch = LaunchParams & { room_explicit_effort?: string };
+
 interface NewAgentModalProps {
   open: boolean;
   onClose: () => void;
@@ -35,7 +37,7 @@ interface NewAgentModalProps {
   onLaunched?: (agentId: string) => void;
   /** Collect chat launch settings without launching. Think Tank setup and judge
    *  repair reuse this form; the room launches later (FS-21.R11, R36). */
-  onConfigure?: (params: LaunchParams) => void;
+  onConfigure?: (params: ConfiguredChatLaunch) => void;
   /** Dialog title; defaults to "New agent". */
   title?: string;
   /** Enable the ordinary dashboard group assignment. Room setup callers leave it off. */
@@ -43,7 +45,7 @@ interface NewAgentModalProps {
   /** Prefill an edited launch draft; read once when this instance mounts
    *  (FS-21.R62). Catalog defaults apply only after the person changes the
    *  backend or model. */
-  initialLaunch?: { role?: string; backend?: string; model?: string; effort?: string; fast?: boolean; name?: string };
+  initialLaunch?: Partial<ConfiguredChatLaunch>;
   /** Submit label for onConfigure; defaults to "Use these settings". */
   configureLabel?: string;
 }
@@ -71,7 +73,8 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const [backendId, setBackendId] = useState(seed?.backend || defaultBackendId);
   const [modelId, setModelId] = useState(seed?.model ?? "");
   const [deliberateModel, setDeliberateModel] = useState(!!seed?.model);
-  const [effort, setEffort] = useState(seed?.effort ?? "");
+  const [effort, setEffort] = useState(initialLaunch?.room_explicit_effort ?? seed?.effort ?? "");
+  const [retainEmptyEffort, setRetainEmptyEffort] = useState(initialLaunch?.room_explicit_effort === "");
   const [fast, setFast] = useState(seed?.fast ?? false);
   const [agentInterface, setAgentInterface] = useState<"chat" | "terminal">("chat");
   const [optionsOpen, setOptionsOpen] = useState(false);
@@ -134,16 +137,16 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   // while the dialog is closed. Once shown or edited, only the person's own
   // choices change it: a catalog update never picks for them (FS-01.R65).
   const runtimeChosen = useRef(!!seed);
-  const applyRuntime = (runtime: RuntimeSelection) => {
+  const applyRuntime = (runtime: RuntimeSelection, keepEmptyEffort = false) => {
     setBackendId(runtime.backend);
     setModelId(runtime.model);
-    setEffort(runtime.effort);
+    setEffort(keepEmptyEffort ? "" : runtime.effort);
     setFast(false);
   };
   useEffect(() => {
     if (!backendsData || (modelId && (open || runtimeChosen.current))) return;
-    applyRuntime(resetRuntimeForBackend(backendsData, (!modelId && backendId) || defaultBackendId));
-  }, [backendsData, open, modelId, backendId, defaultBackendId]);
+    applyRuntime(resetRuntimeForBackend(backendsData, (!modelId && backendId) || defaultBackendId), retainEmptyEffort);
+  }, [backendsData, open, modelId, backendId, defaultBackendId, retainEmptyEffort]);
 
   useEffect(() => {
     if (!open) return;
@@ -283,7 +286,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   }, [terminalTarget.state, antigravity, agentInterface]);
 
   const effortChoices: Choice[] = offerEffort ? effortLevels.map((level) => [level, effortLabel(level)]) : [];
-  if (!offerEffort || !defaultEffort || !effort) effortChoices.unshift(["", effortLevels.length ? "Model default" : "No effort setting"]);
+  if (!offerEffort || !defaultEffort || !effort) effortChoices.unshift(["", effortLevels.length && !retainEmptyEffort ? "Model default" : "No effort setting"]);
   const modelChoices = withSelected(displayLabels(modelLabels), modelId);
 
   const chooseBackend = (id: string) => {
@@ -291,6 +294,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
     setSourceNeedsReload(false);
     setDeliberateModel(false);
     runtimeChosen.current = true;
+    setRetainEmptyEffort(false);
     applyRuntime(resetRuntimeForBackend(backendsData, id));
   };
   const chooseModel = (id: string) => {
@@ -299,10 +303,12 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
       if (!id) return;
     }
     runtimeChosen.current = true;
+    setRetainEmptyEffort(false);
     applyRuntime(resetRuntimeForModel(backendsData, backendId, id));
   };
   const chooseEffort = (level: string) => {
     runtimeChosen.current = true;
+    if (level !== "") setRetainEmptyEffort(false);
     setEffort(level);
   };
   const chooseFast = (on: boolean) => {
@@ -319,6 +325,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
     setAgentInterface("chat");
     setFast(false);
     setEffort(defaultEffort);
+    setRetainEmptyEffort(false);
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -333,7 +340,9 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
       ...(groupPicker && group.trim() ? { group: group.trim() } : {}),
     };
     if (onConfigure) {
-      onConfigure({ ...params, interface: "chat" });
+      onConfigure(retainEmptyEffort
+        ? { ...params, interface: "chat", effort: undefined, room_explicit_effort: "" }
+        : { ...params, interface: "chat" });
       onClose();
       return;
     }

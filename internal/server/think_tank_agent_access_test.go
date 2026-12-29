@@ -94,7 +94,8 @@ func TestThinkTankAgentToolsCreateAndSave(t *testing.T) {
 		t.Fatalf("replay after source archive = %v", out)
 	}
 	create["goal"] = "Changed goal"
-	if out, failed := callContextTool(t, cs, "create_think_tank", create); !failed || out["error"] != "request_conflict" {
+	if out, failed := callContextTool(t, cs, "create_think_tank", create); !failed || out["error"] != "room_command_conflict" ||
+		out["retry"].(map[string]any)["class"] != "never" {
 		t.Fatalf("changed replay = %v", out)
 	}
 	if rooms, err := srv.stateStore.ListThinkTanks("other", "", 10); err != nil || len(rooms) != 1 {

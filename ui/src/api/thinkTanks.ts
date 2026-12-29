@@ -71,6 +71,7 @@ export interface ThinkTankLaunch {
   backend?: string;
   model?: string;
   effort?: string;
+  room_explicit_effort?: string;
   fast?: boolean;
   name?: string;
 }
@@ -314,6 +315,7 @@ const templateLaunchSchema = z.object({
   backend: z.string(),
   model: z.string(),
   effort: z.string(),
+  effort_explicit: z.boolean().optional(),
   fast: z.boolean(),
   name: z.string().optional().default(""),
 });

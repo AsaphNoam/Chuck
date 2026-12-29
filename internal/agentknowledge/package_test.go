@@ -151,10 +151,14 @@ func TestEmbeddedSkillUsesBoundedProgressiveReferences(t *testing.T) {
 	// ceiling as a maximum and explains independent setup and inspection.
 	room := string(files["references/think-tanks.md"])
 	for _, phrase := range []string{"`read_think_tank`", "`submit_think_tank_turn`", "ceiling, not a quota",
-		"`create_think_tank`", "`inspect_think_tank`", "`request_id`"} {
+		"`create_think_tank`", "`inspect_think_tank`", "`request_id`", "`save_think_tank_template`",
+		"including a nonmember", "by an agent or the person"} {
 		if !strings.Contains(room, phrase) {
 			t.Errorf("think tank reference is missing %q", phrase)
 		}
+	}
+	if !strings.Contains(string(files["SKILL.md"]), "[Set up, inspect and join Think Tanks](references/think-tanks.md)") {
+		t.Error("Think Tank setup and inspection are missing from the installed skill index")
 	}
 	pipeline := string(files["references/build-and-run-pipelines.md"])
 	for _, phrase := range []string{"`blocked`", "Continue", "Chucky", "one new worktree for the whole run"} {
