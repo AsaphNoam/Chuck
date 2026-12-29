@@ -205,8 +205,9 @@ Follow the selected skill. Archives are not live queues.
   113 retains authorship, control receipts and exact annotation recipient claims.
   Focused FTS5 race tests, 2,056 UI tests, the matching embed and build, and the
   built desktop attribution checks passed. Shared embed `43132789` matches the
-  source pin. Both full Go variants are running in the isolated checkout. The
-  receipt and screenshots are under `think-tank-controls/` in project resources.
+  source pin. Both full Go variants and spec checks passed in the isolated
+  checkout. The receipt and screenshots are under `think-tank-controls/` in
+  project resources.
   R87 can use `83dcaea9` for the room ownership move. The controls implementation
   review and credentialed acceptance remain.
 
@@ -836,6 +837,11 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   switch shows it above the composer.
 
 ## Review queue
+
+- **Agent Think Tank operations, controls checkpoint** — review
+  `bd51ecc7..83dcaea9` for FS-21.R72–R73/A52 and TS-14.R36–R40.
+  Cover revision and membership fences, recipient recovery and desktop
+  attribution. The matching embed is `43132789`.
 
 - **Complete the server package extraction, R86 execution checkpoint** — review the commit
   titled “Extract the execution lifecycle into agentlife” for TS-01.R85–R86/R91.

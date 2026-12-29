@@ -442,6 +442,10 @@ Antigravity distribution cancelled. Installed Antigravity qualification remains 
 - **FS-21 / TS-06.R33:** credentialed Claude/Codex Think Tank smoke covering room read/submit,
   addressed input, approval/denial, private Send/Steer, native resume, end-only judge, and retained
   exact result. Fake-provider journey and automated/race closure passed; live receipt is owed.
+- **FS-21.A49–A52 / TS-14.R40:** credentialed Claude/Codex supervision from ordinary chat,
+  including options, room and template reuse, attributed input, judge repair, new annotation
+  recipients and replay. Registered MCP tests cover the fake-provider path. Built desktop
+  attribution receipts are under `think-tank-controls/` in project resources.
 - **FS-02.A46 / A27:** real-browser toast and macOS notification clicks; six-tab shared-stream,
   J14 real-browser, and Sky & Grove with Codex capabilities.
 - **FS-14.A54:** packaged Claude/Codex probe that a standing owner/dedicated coordinator adopts

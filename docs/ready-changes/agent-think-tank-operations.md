@@ -1,9 +1,10 @@
 # Operate Think Tanks and templates from agent chat
 
-**State:** Implementation checkpoint. Storage and agent-access reviews are closed
-through `a3b79d14`. Controls, judge repair, queued shared messages, annotations
-and desktop attribution are implemented. The final verification receipt and
-independent implementation review remain.
+**State:** Controls implementation ready for independent review. Storage and
+agent-access reviews are closed through `a3b79d14`. Source `83dcaea9` and
+matching embed `43132789` cover controls, judge repair, queued shared messages,
+annotations and desktop attribution. Full local verification passed. Credentialed
+Claude and Codex acceptance remains in [Acceptance gates](../features/ACCEPTANCE-GATES.md).
 **Why:** The operator wants agents to carry out the same room work as humans without
 using the operator CLI. Confirmed 2026-12-28.
 **Relevant requirements:** [FS-21.R67–R73 and A49–A52](../specs/features/FS-21-think-tanks.md#agent-created-think-tanks),
