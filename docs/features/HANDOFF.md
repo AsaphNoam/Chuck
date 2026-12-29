@@ -133,14 +133,19 @@ Follow the selected skill. Archives are not live queues.
   native resume on both replacement executables, native approval and denial
   replies, Claude Steer and background Stop, Codex settings delivery,
   questions, cancellation, native child evidence, incomplete file reports
-  and structured Steer refusal. A Codex
-  background Stop method refusal originally became a generic error. The pinned
+  and structured Steer refusal. A Codex background Stop method refusal
+  originally became a generic error. The pinned
   adapter preserves it and the server withdraws Stop for that live session.
   Focused FTS5 checks verified the actionable error, retained task display and
   renewed Stop offer on resume. The running-command popover distinguishes an
   unavailable Stop from a retryable refusal. Its 12 focused UI tests passed.
-  The coordinated full verification follows Think
-  Tank controls. Ubuntu packaging and signed-in provider acceptance remain owed.
+  Both full Go variants and all 2,056 UI tests passed on combined source
+  `83dcaea9`. On `e6cf009b`, the embed matched all 79 hashes, Mac arm64
+  assembly and asset verification passed, and the focused FTS5 Stop race
+  check passed. Chromium kept the command visible after the refusal and the
+  resumed session advertised Stop again. Evidence is under
+  `installed-clis/r149-adapter-qualification/` in project resources. Ubuntu
+  amd64 and arm64 packaging and signed-in provider acceptance remain owed.
 
 - [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)
   — R86 review of `8a4e2a21` closed with the EXEC-PACKAGE-1 repair in `7edcd7ac`
@@ -837,6 +842,12 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   switch shows it above the composer.
 
 ## Review queue
+
+- **Installed provider CLIs, TS-04.R149 adapter qualification** — review
+  `eba472c7..bd51ecc7` for FS-09.R104–R105/A72 and TS-04.R77/R149.
+  Cover definitive background Stop refusal at the native, API and desktop
+  boundaries, the next-session offer and the pinned fixture evidence.
+  Combined verification is recorded at `e6cf009b`.
 
 - **Agent Think Tank operations, controls checkpoint** — review
   `bd51ecc7..83dcaea9` for FS-21.R72–R73/A52 and TS-14.R36–R40.
