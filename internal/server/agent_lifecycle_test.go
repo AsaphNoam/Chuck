@@ -2,9 +2,6 @@ package server
 
 import (
 	"go/ast"
-	"go/parser"
-	"go/token"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -14,56 +11,35 @@ import (
 // calls the owner's claimed operations. Registry.Shutdown stays with Server.
 func TestExecutionControlHasOneOwner(t *testing.T) {
 	controls := map[string]bool{
-		"registry.Launch": true, "registry.Resume": true, "registry.Stop": true, "registry.StopGuardedIdle": true,
-		"terminal.Stop": true, "runtime.StopRecordedProcess": true,
-	}
-	var files []string
-	for _, dir := range []string{".", "../agentlife"} {
-		matches, err := filepath.Glob(filepath.Join(dir, "*.go"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		files = append(files, matches...)
+		"runtime.Registry.Launch": true, "runtime.Registry.Resume": true, "runtime.Registry.Stop": true, "runtime.Registry.StopGuardedIdle": true,
+		"runtime/terminal.Runtime.Stop": true, "runtime.StopRecordedProcess": true,
 	}
 	owned := map[string]bool{}
-	for _, path := range files {
-		if strings.HasSuffix(path, "_test.go") {
-			continue
-		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, decl := range file.Decls {
-			owner := false
-			if fn, ok := decl.(*ast.FuncDecl); ok && fn.Recv != nil {
-				if star, ok := fn.Recv.List[0].Type.(*ast.StarExpr); ok {
-					id, ok := star.X.(*ast.Ident)
-					owner = ok && id.Name == "Owner" && file.Name.Name == "agentlife"
+	packages := inventoryPackages(t)
+	for _, name := range []string{"server", "agentlife"} {
+		pkg := packages[name]
+		for _, file := range pkg.files {
+			for _, decl := range file.Decls {
+				label := name
+				if fn, ok := decl.(*ast.FuncDecl); ok {
+					label = inventoryObject(pkg.info.Defs[fn.Name])
 				}
-			}
-			ast.Inspect(decl, func(n ast.Node) bool {
-				sel, ok := n.(*ast.SelectorExpr)
-				if !ok {
+				ast.Inspect(decl, func(n ast.Node) bool {
+					sel, ok := n.(*ast.SelectorExpr)
+					if !ok {
+						return true
+					}
+					control := inventorySelection(pkg.info, sel)
+					switch {
+					case !controls[control]:
+					case strings.HasPrefix(label, "agentlife.Owner."):
+						owned[control] = true
+					default:
+						t.Errorf("%s uses %s outside agentlife.Owner", label, control)
+					}
 					return true
-				}
-				var receiver string
-				switch x := sel.X.(type) {
-				case *ast.SelectorExpr:
-					receiver = x.Sel.Name
-				case *ast.Ident:
-					receiver = x.Name
-				}
-				control := receiver + "." + sel.Sel.Name
-				switch {
-				case !controls[control]:
-				case owner:
-					owned[control] = true
-				default:
-					t.Errorf("%s uses %s outside agentLifecycle", path, control)
-				}
-				return true
-			})
+				})
+			}
 		}
 	}
 	for control := range controls {
