@@ -146,6 +146,16 @@ Follow the selected skill. Archives are not live queues.
   resumed session advertised Stop again. Evidence is under
   `installed-clis/r149-adapter-qualification/` in project resources. Ubuntu
   amd64 and arm64 packaging and signed-in provider acceptance remain owed.
+  INSTALLED-STOP-1 closed in `0da2d68d` and `2edfa0ee`
+  (FS-09.R78/R104–R105/A72, TS-04.R77/R149, INV §§1/8/11/20/22).
+  The Codex refusal survives the 422, the live capability update and reopening
+  the chat. The next start clears it. An independent Astra 6.3 medium check
+  reproduced the original failures and verified the repair at the adapter,
+  API and popover boundaries. Both full Go variants, all 2,057 UI tests,
+  focused FTS5 race checks, the Mac package and matching shared embed passed
+  on `2edfa0ee`. Chromium verified the guidance after reload with both
+  commands running and the cleared reason on resume. Evidence and the
+  screenshot are under `installed-stop-1/` in project resources.
 
 - [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)
   — R86 review of `8a4e2a21` closed with the EXEC-PACKAGE-1 repair in `7edcd7ac`
@@ -1859,26 +1869,6 @@ retains host integration, live Codex and paired-phone verification for implement
   transitions animated normally and skipped animation under reduced motion.
   The 360px emulated phone retained Move and Close (24 journey checks passed).
   FileTabs and ChatPanel passed 89 tests. No physical phone check.
-
-### INSTALLED-STOP-1 — Installed provider CLIs, TS-04.R149 adapter qualification `eba472c7..bd51ecc7` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** (FS-09.R78/R104–R105/A72, TS-04.R77/R149, INV §§1, 8, 11, 20, 22).
-  After Codex rejects native background Stop with -32601, `internal/runtime/tasks.go`
-  withdraws Stop but collapses the reason into generic lack of control.
-  `internal/server/sessions.go` returns “this agent cannot stop background tasks”
-  without provider or repair guidance. `RunningTasks.tsx` puts the only explanation
-  on the clicked row in local state. Finish that command with another still running,
-  or reopen the chat, and Stop disappears without explanation for the live session.
-  Preserve the bounded reason through the existing capability and 422 projections,
-  distinguish a confirmed installed CLI refusal from absent negotiation, and give
-  provider-specific update and next-start guidance in the API and running popover.
-  Log the typed refusal at the decision with agent and generation. Clear it on
-  replacement and keep ordinary refusals retryable.
-  The pinned Node 22.22.0 adapter journey passed independently. In an isolated
-  `bd51ecc7` BackgroundTaskList test, remounting with one running stoppable task
-  and `background_task_stop=false` after the refusal hid Stop and rendered no reason.
-  Extend the API test beyond status/code and check this remount, a second command
-  after the first ends, and renewed Stop without stale guidance on resume.
 
 ### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
