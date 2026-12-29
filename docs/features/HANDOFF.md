@@ -1116,16 +1116,6 @@ release records to distinguish resource causes and test any excess admission.
 
 ## Investigations awaiting evidence
 
-### LOAD-GUIDANCE-FIXTURE-1 — initialize timeout before the Load exit trial (2026-12-29)
-
-The full FTS5 trial on `a3b79d14` failed
-`TestResumeLoadTransportFailureKeepsStartupGuidance/exit` at the fake adapter's
-500 ms initialize deadline, before it could exercise the intended Load exit.
-The same case passed five focused repetitions. The initialize timing still
-needs evidence. The failed full run and targeted rerun are retained under
-`think-tank-access-fix/` in project resources. This fixture investigation is
-separate from the Think Tank access findings.
-
 ### LIFECYCLE-FIXTURE-RACES-1 — pipeline Continue timeout (2026-12-26) — **Fix model:** trivial/easy — cheapest advertised capable model.
 
 `TestPipelineControlLaunchOutlivesItsRequest/continue` timed out once waiting 10 seconds for
@@ -1772,6 +1762,41 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### LOAD-GUIDANCE-FIXTURE-1 — initialize timeout before the Load exit trial (2026-12-29) — **Fix model:** trivial/easy — cheapest advertised capable model.
+
+- **Must fix** — **Confirmed fixture defect.** In `internal/runtime/chat_test.go`,
+  both cases of `TestResumeLoadTransportFailureKeepsStartupGuidance` set a
+  500 ms per-call startup deadline. It also bounds initialize, so slow peer
+  startup can fail the test before it checks Load guidance. TS-04.R22 gives
+  production 30 seconds per call and requires the error to name the failed
+  stage. Preserve that contract and the independent Load assertions (INV §17).
+
+  **Confirmed incident stage.** The full FTS5 trial on `a3b79d14` reported
+  `Claude initialize timed out` in the exit case after 0.61 s. The original log,
+  five passing focused reruns and passing full tagged retry are under
+  `think-tank-access-fix/` in project resources. The fixture still sets the
+  same deadline at `8d15fb28`.
+
+  **Confirmed by probe.** On macOS 15.7.7 arm64 with Go 1.25.11, ten focused
+  FTS5 repetitions passed both cases at `8d15fb28` with the shared checkout's
+  optional peer reply marker present and disabled. A test overlay delayed peer
+  exec by 800 ms. Three repetitions with the 500 ms budget reproduced the
+  initialize error and left no Load receipt. With the production budget, all
+  three recorded a Load request and returned the expected exit guidance.
+  Checks used `GOCACHE=/private/tmp/chuck-issue12-gocache GOFLAGS=-p=1`, with
+  `CHUCK_RUNTIME_ROOT` unset. Probe and log are under `load-guidance-fixture-1/`
+  in project resources.
+
+  **Undetermined incident timing.** The original log has no timestamps for
+  peer entry, initialize receipt/reply or client receipt. Those milestones
+  would distinguish process startup from a delayed handshake or response
+  dispatch. The induced delay establishes a sufficient cause, while the
+  original source of delay remains unknown.
+
+  Use the normal startup budget for the exit case. Keep the intentional timeout
+  case fast by shortening only the Load call in the fixture, and verify that
+  both cases actually send Load. Use a delayed peer as a distinguishing check.
 
 ### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
