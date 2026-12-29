@@ -685,14 +685,6 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-- **FILE-LIMITS** — Review the commit introducing this entry (FS-03.R144/A113,
-  TS-03.R40/R80–R81, TS-08.R131/R152/R155, INV §§8/16/17). Separate 5/10/25 MiB
-  reads, 2 MiB editing and lightweight large source display. No open decisions.
-  Passed make test, make dist, npm test (2,040), spec and whitespace checks.
-  Isolated Chromium verified the operator's guide with 28 images, a 52,000-line
-  citation, 25 MiB HTML, 10 MiB log and one-byte excess text. Screenshots in
-  shared project resources as `limits-guide.png` and `limits-source.png`.
-
 - **CHAT-SLIDERS** — Review the commit introducing this entry (FS-03.R140/A108, R45–R47/R88/A109,
   TS-08.R55, INV §§8/13/17). The desktop chat header's Backend, Model, Effort and Permissions
   slide open sideways in place and stay open after a choice, as the operator chose on 2026-12-27.
@@ -1626,6 +1618,29 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+**Must fix · medium** (FS-03.R52/R144/A113, TS-08.R131, INV §§13/16/17).
+`FileViewer.tsx` groups lines in `PlainSource` but still lays out the full height.
+Open a complete x.log with 2,099,999 repetitions of `a\n` followed by END at line
+2,100,000. Chromium caps scroll height at 33,554,432 px. The citation opens at
+the top and END remains below the viewport even at maximum scroll. Bound the
+physical layout while keeping source selectable and line targets reachable.
+Verify the cited text is visible and selectable and the tail reachable manually.
+The existing DOM test checks the mark and mocks scrolling.
+
+**Must fix · easy** (FS-03.R65/A46/R144, INV §§8/17). In the same file,
+`selectionDraft` passes the exclusive range end to `fileLineForNode`, which
+counts the final selected newline. Triple-click line 1 in a grouped block
+and right-click. The draft reports lines 1–2 although no character of line 2
+was selected. Preserve exact Copy text and count only included lines. Check
+both a selection ending just after the newline and one extending into line 2.
+
+Next · `/fix FILE-LIMITS`. Isolated Chromium with the real viewer and fixture
+loader confirmed both failures. The 52,000-line citation with loaded fonts
+and selection across blocks passed. Shared resources hold `limits-review.cjs`
+(run from ui) and `limits-review-*.png`.
 
 ### UPDATE-QUOTA-1 — [GitHub #12](https://github.com/AsaphNoam/Chuck/issues/12) (2026-12-26) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
