@@ -440,7 +440,8 @@ this requirement's former scoped-header entry point.
 
 - **R50** — While focus is inside a card grid, `Ctrl+Alt+ArrowDown` moves
   focus to the next expanded pane's composer and `Ctrl+Alt+ArrowUp` to the previous one, wrapping at
-  each end and scrolling the target pane into view. Order follows the panes as displayed. With fewer
+  each end and scrolling the target pane into view. If the pane is taller than the viewport, the
+  target agent's name remains visible next to its composer. Order follows the panes as displayed. With fewer
   than two panes expanded, both do nothing. Neither binding reaches the composer's own keys (FS-03.R6)
   or its `@`/`#` picker keys (FS-03.R31), so typing and completion are unaffected.
 

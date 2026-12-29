@@ -137,7 +137,6 @@ func (m *Manager) reconcileRunCleanup(ctx context.Context, run state.PipelineRun
 	})
 	if err == nil {
 		m.publish(stopped)
-		m.notify(stopped, "completed")
 	}
 	return err
 }

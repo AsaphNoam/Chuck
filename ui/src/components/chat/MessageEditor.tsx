@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { acknowledgeEdit, editLastMessage, getEditStatus, getTranscript, type EditResult } from "../../api/client";
 import type { AgentState, TranscriptEvent } from "../../api/types";
 import { useAgentStore } from "../../store/agentStore";
@@ -33,6 +33,7 @@ function errorText(err: unknown) {
  */
 export function MessageEditor({ agentId, event }: { agentId: string; event: TranscriptEvent }) {
   const { close } = useContext(MessageEditContext);
+  const editor = useRef<HTMLElement>(null);
   const seq = event.seq as number;
   // An earlier edit of this message that did not apply seeds the editor. Its
   // offer ends only when a resubmission is accepted (or on Discard), so Cancel
@@ -53,6 +54,10 @@ export function MessageEditor({ agentId, event }: { agentId: string; event: Tran
   const operation = useAgentStore((state) => state.agents[agentId]?.edit_operation);
   const setTranscript = useTranscriptStore((state) => state.setTranscript);
   const revisionRead = useTranscriptStore((state) => state.revisionRead[agentId] ?? 0);
+
+  useLayoutEffect(() => {
+    editor.current?.scrollIntoView?.({ block: "center" });
+  }, []);
 
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
@@ -155,6 +160,7 @@ export function MessageEditor({ agentId, event }: { agentId: string; event: Tran
   const working = phase === "sending" || phase === "waiting";
   return (
     <article
+      ref={editor}
       className="message user-message message-editor"
       data-ui="transcript"
       data-variant="user"

@@ -556,7 +556,8 @@ R97–R103 shipped 2026-10-30 (goal-led runs); §6 records the confirmation, dev
   enforce assignment authority and the declared output contract, not an inferred child-work plan.
 - **R65** (shipped 2026-09-13) — The run view shows the standing orchestrator, the current stage and its
   standing owner and optional stage sub-orchestrator, completed stage outcomes and outputs, and work
-  associated with each stage. Sub-orchestrator reports are labelled as reports to the standing owner,
+  associated with each stage. A cancelled run identifies when no standing owner started and retains
+  the identity of an owner who did. Sub-orchestrator reports are labelled as reports to the standing owner,
   not accepted pipeline stage outcomes. The default stage coordination contact is visible alongside
   the standing owner's intervention controls. Reusing one
   agent across stages does not attribute all of its tasks to every stage. The person can open the

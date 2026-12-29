@@ -557,6 +557,8 @@ type SessionCapabilities = state.RuntimeCapabilities
 // results and pulled context (INV §2, TS-01.R22).
 var AllEventTypes = []string{
 	EvUserPrompt,
+	EvPromptWritten,
+	EvPromptUnsent,
 	EvAssistantText,
 	EvAssistantImage,
 	EvToolCall,

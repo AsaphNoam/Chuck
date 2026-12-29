@@ -33,6 +33,19 @@ function renderRun() {
   return render(<QueryClientProvider client={client}><MemoryRouter><RunBrowser selectedID="run_1" /></MemoryRouter></QueryClientProvider>);
 }
 
+it("shows a cancelled run with no standing owner from persisted detail", async () => {
+  server.use(http.get("/api/pipeline-runs/run_1", () => HttpResponse.json({
+    ...detail,
+    run: { ...run, state: "stopped", final_outcome: "cancelled", current_agent_id: "" },
+    stage_tasks: [{ ...stageTask, state: "finished", result: { outcome: "cancelled", summary: "" }, standing_owner: {
+      ...stageTask.standing_owner, agent_id: "", name: "", state: "unknown", route: "unavailable",
+    } }],
+  })));
+  renderRun();
+  expect(await screen.findByText("No owner started this attempt")).toBeVisible();
+  expect(screen.queryByText("Starting")).not.toBeInTheDocument();
+});
+
 // FS-14.R38: details read as prose; a manifest opens the scoped read-only reader.
 it("reads result details and opens a manifest without leaving the run", async () => {
   server.use(http.get("/api/pipeline-runs/run_1", () => HttpResponse.json({ ...detail, stage_tasks: [{ ...stageTask,

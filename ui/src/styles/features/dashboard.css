@@ -632,6 +632,15 @@
   padding: 0 var(--ad-space-4) var(--ad-space-4);
 }
 
+.dashboard-chat-recipient {
+  color: var(--ad-text-muted);
+  font-size: var(--ad-size-compact);
+  margin: 0 0 var(--ad-space-1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .dashboard-chat-composer .composer {
   background: var(--ad-surface-raised);
   border: var(--ad-border-thin) solid color-mix(in srgb, var(--ad-text-muted) 25%, var(--ad-border-default));

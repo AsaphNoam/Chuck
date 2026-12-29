@@ -120,6 +120,8 @@ export function RunDetail({ runID, onDeleted }: { runID: string; onDeleted: () =
     : run.attention_reason === "launch_failed" || run.attention_reason === "resume_failed" ? "The stage agent is not running after this failure"
     : "The stage agent is no longer working on this stage";
   const terminal = run.state === "completed" || run.state === "stopped";
+  const owner = currentTask?.standing_owner;
+  const cancelledBeforeOwnerStarted = run.final_outcome === "cancelled" && !owner?.agent_id && !owner?.name;
   const nextStage = !terminal && stage ? stages[stageIndex + 1] : undefined;
   const busy = continueRun.isPending || retryRun.isPending || replaceOwner.isPending || repairCleanup.isPending || stopRun.isPending || deleteRun.isPending;
   const attention = pipelineAttentionText(run.attention_reason, stageTitles);
@@ -151,7 +153,9 @@ export function RunDetail({ runID, onDeleted }: { runID: string; onDeleted: () =
         {data.workspace && <RunWorkspace workspace={data.workspace} terminal={terminal} onRemove={() => setRemoveOpen(true)} />}
         {removeOpen && data.workspace && <WorkspaceRemoveDialog workspaceID={data.workspace.workspace_id} onClose={() => setRemoveOpen(false)} />}
         {currentTask?.room && !duplicateRoomAttention && <div className="pipeline-owner-strip"><div><small>Think Tank stage</small><strong>{roomPhaseLabel(currentTask)}</strong><span>{roomAttention || "The judge's published synthesis becomes this stage's output."}</span></div></div>}
-        {currentTask && !currentTask.room && <div className="pipeline-owner-strip"><div><small>Standing owner</small><strong>{pipelineAgentLabel(currentTask.standing_owner, "Starting")}</strong><span>{humanize(currentTask.standing_owner.state || currentTask.state)}</span></div>{currentTask.coordinator && <div><small>Stage coordinator</small><strong>{pipelineAgentLabel(currentTask.coordinator, "Starting")}</strong><span>{currentTask.coordinator.report_summary ? "Reports to standing owner" : humanize(currentTask.coordinator.state || "assigned")}</span></div>}</div>}
+        {currentTask && !currentTask.room && <div className="pipeline-owner-strip"><div><small>Standing owner</small>{cancelledBeforeOwnerStarted
+          ? <strong>No owner started this attempt</strong>
+          : <><strong>{pipelineAgentLabel(currentTask.standing_owner, "Starting")}</strong><span>{humanize(currentTask.standing_owner.state || currentTask.state)}</span></>}</div>{currentTask.coordinator && <div><small>Stage coordinator</small><strong>{pipelineAgentLabel(currentTask.coordinator, "Starting")}</strong><span>{currentTask.coordinator.report_summary ? "Reports to standing owner" : humanize(currentTask.coordinator.state || "assigned")}</span></div>}</div>}
         <section className={run.attention_reason ? "pipeline-recovery" : "pipeline-run-controls"} aria-label={run.attention_reason ? "Run needs attention" : "Run controls"}>
         {run.attention_reason && <><p className="pipeline-recovery-label">Needs attention</p><h3>{outputLimit ? "Synthesis exceeds the output limit" : humanize(attention)}</h3>{outputLimit ? <p>The output for {stageTitles.get(run.current_stage_id) || "this stage"} has a {outputLimit.toLocaleString("en-US")}-character limit. {rationale}</p> : rationale && <p>{rationale}</p>}{run.pause_question && <p><strong>Question:</strong> {run.pause_question}</p>}{recovered && <p>{recoveredCause}, so its chat can no longer report against this run.</p>}</>}
         {continuationOffered && <label className="form-field pipeline-continuation"><span>{continuationRequired ? "Your answer" : "Instructions (optional)"}</span><AutoGrowTextarea rows={3} value={continuation} onChange={(event) => setContinuation(event.target.value)} /></label>}

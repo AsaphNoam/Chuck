@@ -43,6 +43,7 @@ export function DashboardChatPane({ agent }: { agent: AgentState }) {
         />
       </RevealInFinderProvider>
       <div className="dashboard-chat-composer">
+        <p className="dashboard-chat-recipient" title={agent.name}>{agent.name}</p>
         <Composer agentId={agent.agent_id} busy={agent.state === "busy" || agent.state === "waiting_input"} variant="dashboard" attachmentCapabilities={agent.attachment_capabilities} />
       </div>
     </div>

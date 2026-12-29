@@ -392,7 +392,6 @@ func (m *Manager) FinishStopCleanup(runID string, expectedRevision int64) (RunDe
 		return RunDetail{}, err
 	}
 	m.publish(stopped)
-	m.notify(stopped, "completed")
 	return m.Detail(runID)
 }
 

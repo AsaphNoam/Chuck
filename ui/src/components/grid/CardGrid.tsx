@@ -294,8 +294,9 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
     const composer = target.querySelector<HTMLTextAreaElement>(".composer textarea");
     if (!composer) return;
     event.preventDefault();
-    composer.focus();
+    composer.focus({ preventScroll: true });
     target.scrollIntoView({ block: "nearest" });
+    composer.closest(".dashboard-chat-composer")?.scrollIntoView({ block: "nearest" });
   };
 
   // dnd-kit refuses a cross-block drop only when the pointer is released, so the card

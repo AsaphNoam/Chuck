@@ -236,7 +236,8 @@ orphaned processes.
   using the conversation's original starting context.
 
   Edit uses an inline text editor with **Save and regenerate** and **Cancel**, preserving the
-  ordinary composer's existing draft. Existing attachments remain attached and visible in the
+  ordinary composer's existing draft. Opening Edit reveals the field, explanation and actions
+  together when they fit in the transcript viewport. Existing attachments remain attached and visible in the
   editor. An inline explanation states that saving replaces the last sent message and its
   reply, and that tool actions and file changes already made remain in effect. Saving retains
   the preceding conversation, replaces the selected message and its turn in the active

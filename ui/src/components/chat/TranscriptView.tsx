@@ -133,7 +133,7 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
           label: "Edit",
           disabled: !actions.edit.available,
           description: actions.edit.available ? undefined : actions.edit.reason,
-          select: () => { if (actions.edit?.available) setEditingSeq(actions.edit.seq); },
+          select: () => { if (actions.edit?.available) openEdit(actions.edit.seq); },
         }] : []),
       ] : undefined,
     });
@@ -143,6 +143,11 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
   const editAgent = useAgentStore((state) => state.agents[agentId]);
   // The message open for Edit (FS-01.R61); it closes when its row is replaced.
   const [editingSeq, setEditingSeq] = useState<number | null>(null);
+  const openEdit = (seq: number) => {
+    atBottomRef.current = false;
+    setAtBottom(false);
+    setEditingSeq(seq);
+  };
   const closeEdit = () => {
     const seq = editingSeq;
     setEditingSeq(null);
@@ -159,7 +164,7 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
   const renderActions = forkActionsEnabled ? (event: TranscriptEvent) => {
     const actions = messageActionsFor(events, event, cloneAffordance, editAgent);
     if (!actions || (actions.edit && actions.edit.seq === editingSeq)) return null;
-    return <MessageActionRow actions={actions} onFork={setForkConfirm} onEdit={(edit) => setEditingSeq(edit.seq)} />;
+    return <MessageActionRow actions={actions} onFork={setForkConfirm} onEdit={(edit) => openEdit(edit.seq)} />;
   } : undefined;
 
   // Only a move toward older content leaves the bottom. A row whose height
@@ -318,7 +323,7 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
               agentId={agentId}
               recovery={editRecovery}
               canEdit={editRecoveryAction?.available === true}
-              onEdit={() => setEditingSeq(editRecovery.message_seq)}
+              onEdit={() => openEdit(editRecovery.message_seq)}
             />
           )}
           {!queue?.recoveries && recovery && <RecoveryOffer key={recovery.request_id} agentId={agentId} recovery={recovery} />}

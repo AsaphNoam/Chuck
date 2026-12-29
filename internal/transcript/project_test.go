@@ -70,6 +70,8 @@ func sampleEvents(t *testing.T) map[string]runtime.Event {
 		runtime.EvNotice:               projectionEvent(t, runtime.EvNotice, runtime.NoticeData{Severity: "warning", Title: "Quota low"}),
 		runtime.EvConversationRevision: projectionEvent(t, runtime.EvConversationRevision, runtime.ConversationRevisionData{RequestID: "r1", Revision: 1, ReplacesFromSeq: 7, ReplacesThroughSeq: 10}),
 		runtime.EvSteerResolution:      projectionEvent(t, runtime.EvSteerResolution, runtime.SteerResolutionData{PromptSeq: 1, Outcome: "accepted"}),
+		runtime.EvPromptWritten:        projectionEvent(t, runtime.EvPromptWritten, runtime.PromptReceiptData{RequestID: "written"}),
+		runtime.EvPromptUnsent:         projectionEvent(t, runtime.EvPromptUnsent, runtime.PromptReceiptData{RequestID: "unsent"}),
 		runtime.EvAnnotation: projectionEvent(t, runtime.EvAnnotation, runtime.AnnotationData{
 			Annotations:        []runtime.Annotation{{Seq: 3, Excerpt: "line", Instruction: "fix"}},
 			OverallInstruction: "tidy up"}),
@@ -92,6 +94,8 @@ func TestProjectEventCoversEveryType(t *testing.T) {
 		runtime.EvNotice:               true,
 		runtime.EvConversationRevision: true,
 		runtime.EvSteerResolution:      true,
+		runtime.EvPromptWritten:        true,
+		runtime.EvPromptUnsent:         true,
 	}
 	for _, typ := range runtime.AllEventTypes {
 		ev, ok := samples[typ]

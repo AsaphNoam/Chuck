@@ -250,6 +250,9 @@ func ProjectEvent(ev runtime.Event) (Projection, error) {
 			)
 		}
 		p.Parts = append(p.Parts, Part{Kind: PartAnnotationOverall, Text: d.OverallInstruction, Indexed: true})
+	case runtime.EvPromptWritten, runtime.EvPromptUnsent:
+		// Delivery receipts describe the write, and carry no conversation content.
+		p.Disposition = DispositionMetadata
 	case runtime.EvSessionMeta, runtime.EvBackendSwitch, runtime.EvActivityStarted, runtime.EvActivityState, runtime.EvBackgroundTaskState, runtime.EvForkBoundary, runtime.EvFileReport, runtime.EvNotice, runtime.EvConversationRevision, runtime.EvSteerResolution:
 		// Deliberately content-free: a launch/resume snapshot, a cross-backend
 		// hand-off marker and child lifecycle records describe the conversation

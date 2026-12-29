@@ -503,19 +503,33 @@ func TestReadMarksUnknownEventKinds(t *testing.T) {
 	f.agent(t, "a_dst", "dst")
 	f.appendEvents(t, "a_src",
 		ev(t, runtime.EvUserPrompt, runtime.UserPromptData{Text: "before"}),
+		ev(t, runtime.EvPromptWritten, runtime.PromptReceiptData{RequestID: "written"}),
+		ev(t, runtime.EvPromptUnsent, runtime.PromptReceiptData{RequestID: "unsent"}),
 		ev(t, "future_kind", map[string]string{"payload": "opaque"}),
 	)
-	res := mustShare(t, f, Caller{AgentID: "a_src"}, SelectorCurrentTurn, "a_dst")
-	page, err := f.svc.Read(context.Background(), Caller{AgentID: "a_dst"}, res.ContextRefID, "")
-	if err != nil {
-		t.Fatalf("read: %v", err)
+	check := func(t *testing.T, selector string) {
+		t.Helper()
+		res := mustShare(t, f, Caller{AgentID: "a_src"}, selector, "a_dst")
+		page, err := f.svc.Read(context.Background(), Caller{AgentID: "a_dst"}, res.ContextRefID, "")
+		if err != nil {
+			t.Fatalf("read: %v", err)
+		}
+		if !strings.Contains(page.Text, `unknown event type "future_kind"`) {
+			t.Fatalf("unknown event vanished from the page: %q", page.Text)
+		}
+		if strings.Contains(page.Text, "opaque") {
+			t.Fatalf("unknown event leaked its payload: %q", page.Text)
+		}
+		if strings.Contains(page.Text, "prompt_written") || strings.Contains(page.Text, "prompt_unsent") {
+			t.Fatalf("delivery receipts appeared in shared context: %q", page.Text)
+		}
 	}
-	if !strings.Contains(page.Text, `unknown event type "future_kind"`) {
-		t.Fatalf("unknown event vanished from the page: %q", page.Text)
-	}
-	if strings.Contains(page.Text, "opaque") {
-		t.Fatalf("unknown event leaked its payload: %q", page.Text)
-	}
+	t.Run(SelectorCurrentTurn, func(t *testing.T) { check(t, SelectorCurrentTurn) })
+	f.appendEvents(t, "a_src",
+		ev(t, runtime.EvTurnEnd, runtime.TurnEndData{StopReason: "end_turn"}),
+		ev(t, runtime.EvUserPrompt, runtime.UserPromptData{Text: "later turn"}),
+	)
+	t.Run(SelectorLatestCompletedTurn, func(t *testing.T) { check(t, SelectorLatestCompletedTurn) })
 }
 
 // Session snapshots and backend-switch markers stay out of composed context.

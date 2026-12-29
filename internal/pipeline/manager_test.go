@@ -113,6 +113,28 @@ func pipelineManagerFixture(t *testing.T) (*Manager, *fakeLifecycle, *fakePublis
 	return NewManager(store, templates, lifecycle, publisher), lifecycle, publisher
 }
 
+func TestStopQueuedPipelineDoesNotNotifyCompletion(t *testing.T) {
+	manager, _, publisher := pipelineManagerFixture(t)
+	detail, _, err := manager.Start(context.Background(), StartRequest{
+		RequestID: "stop-queued", TemplateID: "quality", DisplayName: "Ship", Project: "app", Goal: "Implement the spec",
+		Inputs:       map[string]string{"spec": "Requirements"},
+		Orchestrator: RuntimeAssignment{Backend: "codex", Model: "gpt", Effort: "high"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := manager.Stop(context.Background(), detail.Run.RunID, detail.Run.Revision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stopped.Run.State != "stopped" || stopped.Run.FinalOutcome != state.OutcomeCancelled {
+		t.Fatalf("stop returned %s / %s", stopped.Run.State, stopped.Run.FinalOutcome)
+	}
+	if len(publisher.notifications) != 0 {
+		t.Fatalf("stopping an unstarted run notified %v", publisher.notifications)
+	}
+}
+
 // startStagePipeline starts a v2 run and puts its standing stage task into the
 // running state the shared dispatcher would leave behind, so control-plane tests
 // exercise the task-backed cursor rather than the removed v1 executor.
