@@ -213,8 +213,14 @@ func newReleaseInstallCmd() *cobra.Command {
 					return err
 				}
 				if writer, err := layout.SelectedWriter(); err == nil && !running {
-					return runReleaseWriter(cmd, layout, lock, writer, "release", "install",
-						"--archive", archive, "--manifest", manifest)
+					transition, err := layout.CanInstallProviderFreeWithLock(archive, m)
+					if err != nil {
+						return err
+					}
+					if !transition {
+						return runReleaseWriter(cmd, layout, lock, writer, "release", "install",
+							"--archive", archive, "--manifest", manifest)
+					}
 				}
 			}
 			name, err := layout.InstallWithLock(archive, m)

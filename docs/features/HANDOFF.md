@@ -62,8 +62,11 @@ Follow the selected skill. Archives are not live queues.
   — TS-06.R49–R50 layout checkpoint. The verifier distinguishes provider-free
   archives from predecessor layouts and rejects mixed inventories and nested
   provider payloads. Focused release layout, packaging and transaction tests passed.
-  Next, complete the verified first-transition writer handoff
-  and switch archive assembly and qualification to the new layout. Then remove
+  The bootstrap verifies the first provider-free archive and executing candidate
+  before bypassing the predecessor writer. Plain and FTS5 focused release/CLI
+  checks passed, including intent recovery before staging and rollback/forward
+  writer ownership in a simulated Linux target.
+  Next, switch archive assembly and qualification to the new layout. Then remove
   bundled runtime selection across launch, auth and probes, update setup and
   repair surfaces, and qualify the adapter operations under TS-04.R149.
 
