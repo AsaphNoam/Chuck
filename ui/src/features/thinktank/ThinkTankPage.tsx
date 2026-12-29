@@ -428,7 +428,7 @@ function Room({ room }: { room: ThinkTankDetail }) {
             {room.judge.instructions && <p className="think-tank-goal-files">Synthesis instructions{room.judge.brief_actor && ` from ${room.judge.brief_actor.name}`}: {room.judge.instructions}</p>}
           </details>
           {room.recent_controls.length > 0 && (
-            <details className="think-tank-goal" data-slot="controls">
+            <details className="think-tank-goal">
               <summary><strong>Recent controls</strong><span className="think-tank-goal-chevron" aria-hidden="true">›</span></summary>
               <ul className="think-tank-control-history">
                 {room.recent_controls.map((record) => (
