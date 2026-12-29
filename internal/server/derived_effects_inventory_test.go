@@ -94,10 +94,30 @@ func TestCompositionInvocationOrder(t *testing.T) {
 			"tasks.taskProgression.ReconcileParkedTaskSources", "server.Server.resolveDueTimeArms", "server.Server.processDueSchedules",
 			"server.Server.recoverStartingTasks", "server.Server.continueQueuedInput", "server.Server.dispatchReadyTasks",
 		}},
+		// Both the initial fence and its retry must precede new claims.
+		{"server.Server.startFollowUpWorker", []string{
+			"followups.Generation.RecoverInterrupted", "followups.Generation.RecoverInterrupted", "server.Server.dispatchFollowUpGenerations",
+		}},
 		{"followups.Generation.AdmitSidecar", []string{"followups.Generation.admitSidecar"}},
 		{"followups.Generation.admitSidecar", []string{"state.Store.ReadFollowUp"}},
 		{"followups.Worker.Run", []string{"followups.Formulation.Publish", "followups.Formulation.Publish"}},
 		{"followups.Revisit.Execute", []string{"state.Store.FollowUpRevisit", "followups.Revisit.AcceptRevisit", "followups.Revisit.run"}},
+		// Check replay and receipt ownership before each runtime admission.
+		{"submission.Send.Submit", []string{
+			"state.Store.ChatMessageReceipt", "state.Store.ClaimAttachmentRecovery", "state.Store.ChatMessageReceipt",
+			"submission.Send.AdmitConversation", "state.Store.CreateAttachmentReceipt",
+			"submission.Send.SendMessage", "submission.Send.Wake", "submission.Send.SendMessage",
+		}},
+		{"submission.Promotion.Submit", []string{
+			"submission.Promotion.HeldMessage", "state.Store.AttachmentReceipt", "submission.Promotion.SteerMessage", "submission.SteerReceipts.finish",
+		}},
+		{"submission.TypedSteer.Submit", []string{
+			"submission.TypedSteer.prepare", "submission.TypedSteer.SteerMessage", "submission.SteerReceipts.finish",
+		}},
+		{"submission.SendNow.Submit", []string{
+			"submission.SendNow.replayReceipt", "state.Store.CheckSendNowID", "submission.SendNow.AdmitHead",
+			"submission.SendNow.replayReceipt", "state.Store.CheckSendNowID", "submission.SendNow.PublishRecoveryChanged",
+		}},
 		{"tasks.Owner.WaitForTasks", []string{"state.Store.WaitForTasks"}},
 		{"tasks.Owner.RetryStarts", []string{"tasks.taskStartRecovery.retry", "tasks.taskProgression.retryTaskStarts"}},
 		{"tasks.Owner.CancelTask", []string{"tasks.Owner.LockStart", "state.Store.CancelTask", "tasks.taskCleanup.Finish", "tasks.taskProgression.EvaluateTaskResult", "tasks.Effects.Publish", "tasks.Owner.Reread"}},

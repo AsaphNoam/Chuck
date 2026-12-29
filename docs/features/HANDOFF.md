@@ -303,6 +303,13 @@ Follow the selected skill. Archives are not live queues.
   construction, and tests periodic recovery and composition order by typed receiver.
   State writer and remote route inventories remain in their original suites.
   Evidence is under `server-package-extraction/r90/` in project resources.
+  R90 and final R91 review of `a9f0094a` closed with R91-ORDER-1
+  (TS-01.R83/R90/R91, INV §§10/17/19). The inventory now checks both
+  startup recovery calls before dispatch and all four submission sequences.
+  Removing the recovery retry and steering before receipt preparation passed
+  the old inventory and failed the revised one. Both package suites and focused
+  server checks passed, including provider admission, publication, restart,
+  lost Revisit responses and both reviewed Go reply suites.
 
 - [Agent Think Tank operations](../ready-changes/agent-think-tank-operations.md) —
   TS-14.R34/R36/R37 checkpoint. Migration 111 keeps legacy human and pipeline
@@ -986,10 +993,7 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-- **Complete the server package extraction, R90 and R91** — review the commit
-  titled “Extract Follow-ups and submission owners” for TS-01.R85/R90/R91,
-  FS-23.A1–A4 and the reviewed TS-08.R188 examples. The active change records
-  the final package inventory.
+No pending reviews.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

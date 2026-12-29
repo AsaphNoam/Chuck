@@ -2762,7 +2762,7 @@ rendered-document-relative file targets through `resolveFromFile` before opening
 
 ### 2.20 Conversation ownership across desktop and phone
 
-- **R188 (UI implemented 2026-12-25; Go comparison planned under TS-01.R83) — Verify one interpretation of submission replies.** Extend R164 and
+- **R188 (UI implemented 2026-12-25, Go comparison verified 2026-12-29 under TS-01.R83) — Verify one interpretation of submission replies.** Extend R164 and
   R186. Keep independently authored, reviewed JSON examples in shared test data for
   TS-03.R74/R99. Each names the operation, relevant prior state, HTTP status and wire body.
   Compare real Go response writers against those examples before moving submission logic.
