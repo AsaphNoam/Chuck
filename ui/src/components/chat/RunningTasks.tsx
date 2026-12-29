@@ -8,6 +8,7 @@ import { toolLine } from "./toolLine";
 import type { AgentState, TranscriptEvent } from "../../api/types";
 
 const EMPTY: TranscriptEvent[] = [];
+type StopState = "stopping" | "error" | "unavailable";
 
 // Both desktop composers share the durable lifecycle projection (INV §2).
 export function RunningTasks({ agentId }: { agentId: string }) {
@@ -23,15 +24,20 @@ export function RunningTaskControls({ agent, events, offline = false, phone = fa
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
   // Stop state outlives the dismissible popover content (FS-03.R107, INV §8).
-  const [stops, setStops] = useState<Record<string, "stopping" | "error">>({});
+  const [stops, setStops] = useState<Record<string, StopState>>({});
   const stop = (task: BackgroundTask) => {
     setStops((current) => ({ ...current, [task.taskId]: "stopping" }));
     const request = task.generation
       ? stopBackgroundTask(agentId, task.taskId, task.activityId, task.generation)
       : stopBackgroundTask(agentId, task.taskId, task.activityId);
-    void request.catch(() => setStops((current) => ({ ...current, [task.taskId]: "error" })));
+    void request.catch((error: { code?: string }) => {
+      const state = error?.code === "background_task_control_unavailable" ? "unavailable" : "error";
+      setStops((current) => ({ ...current, [task.taskId]: state }));
+    });
   };
   const visible = agent?.running && tasks.length > 0;
+  const canStop = !offline && Boolean(agent.runtime_capabilities?.background_task_stop) &&
+    !Object.values(stops).includes("unavailable");
   useEffect(() => {
     if (!visible) { setOpen(false); return; }
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -50,7 +56,7 @@ export function RunningTaskControls({ agent, events, offline = false, phone = fa
             {tasks.map((task) => {
               const call = events.slice().reverse().find((event) => (event.kind ?? event.type) === "tool_call" && event.tool_call_id === task.toolCallId);
               const seconds = Math.max(0, Math.floor((now - Date.parse(task.startedAt ?? "")) / 1000));
-              return <RunningTask key={task.taskId} task={task} stop={stops[task.taskId]} onStop={() => stop(task)} label={call ? toolLine(call).label : task.toolTitle || task.name || "Command"} elapsed={Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : ""} controllable={!offline && Boolean(agent.runtime_capabilities?.background_task_stop) && (!agent.runtime_capabilities?.antigravity_history || Boolean(task.generation))} onJump={phone || call?.seq == null || isHiddenChildDetail(call) ? undefined : () => {
+              return <RunningTask key={task.taskId} task={task} stop={stops[task.taskId]} onStop={() => stop(task)} label={call ? toolLine(call).label : task.toolTitle || task.name || "Command"} elapsed={Number.isFinite(seconds) ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : ""} controllable={canStop && (!agent.runtime_capabilities?.antigravity_history || Boolean(task.generation))} onJump={phone || call?.seq == null || isHiddenChildDetail(call) ? undefined : () => {
                 setOpen(false);
                 window.dispatchEvent(new CustomEvent("chuck-reveal-task", { detail: { agentId, seq: call.seq } }));
               }} />;
@@ -63,13 +69,14 @@ export function RunningTaskControls({ agent, events, offline = false, phone = fa
   );
 }
 
-function RunningTask({ task, stop, onStop, label, elapsed, controllable, onJump }: { task: BackgroundTask; stop?: "stopping" | "error"; onStop: () => void; label: string; elapsed: string; controllable: boolean; onJump?: () => void }) {
+function RunningTask({ task, stop, onStop, label, elapsed, controllable, onJump }: { task: BackgroundTask; stop?: StopState; onStop: () => void; label: string; elapsed: string; controllable: boolean; onJump?: () => void }) {
   const stopping = stop === "stopping";
   return <li className="background-task" data-slot="task" data-state="running">
     <span className="background-task-state">{stopping ? "Stopping…" : "Running"}</span>
     <button type="button" className="background-task-name tool-toggle" title={label} disabled={!onJump} onClick={onJump}>{label}</button>
     <span className="background-task-meta">{[elapsed, task.owner].filter(Boolean).join(" · ")}</span>
     {controllable && task.canStop && !task.fenced && <button type="button" className="ad-button-danger" disabled={stopping} onClick={onStop}>Stop</button>}
-    {stop === "error" &&<p className="background-task-error" role="alert">Could not stop this task. Try again.</p>}
+    {stop === "error" && controllable && <p className="background-task-error" role="alert">Could not stop this task. Try again.</p>}
+    {stop === "unavailable" && <p className="background-task-error" role="alert">Stop is unavailable for this session.</p>}
   </li>;
 }

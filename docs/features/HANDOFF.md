@@ -136,7 +136,9 @@ Follow the selected skill. Archives are not live queues.
   background Stop method refusal originally became a generic error. The pinned
   adapter preserves it and the server withdraws Stop for that live session.
   Focused FTS5 checks verified the actionable error, retained task display and
-  renewed Stop offer on resume. The coordinated full verification follows Think
+  renewed Stop offer on resume. The running-command popover distinguishes an
+  unavailable Stop from a retryable refusal. Its 12 focused UI tests passed.
+  The coordinated full verification follows Think
   Tank controls. Ubuntu packaging and signed-in provider acceptance remain owed.
 
 - [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)

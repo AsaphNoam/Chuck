@@ -59,6 +59,15 @@ describe("running background work (FS-03.A83)", () => {
     expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
     cleanup(); setup(running, true, false); fireEvent.click(screen.getByRole("button", { name: "1 running" })); expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
+  it("withdraws Stop for every running command after a definitive capability refusal", async () => {
+    vi.spyOn(client, "stopBackgroundTask").mockRejectedValue(Object.assign(new Error("unsupported"), { code: "background_task_control_unavailable" }));
+    setup([...running, wire(3, "background_task_state", { task_id: "two", name: "Second command", state: "running", can_stop: true })]);
+    fireEvent.click(screen.getByRole("button", { name: "2 running" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Stop" })[0]);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Stop is unavailable for this session.");
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    expect(screen.getAllByText("Running")).toHaveLength(2);
+  });
   it("keeps pending Stop and a late refusal across closing the popover", async () => {
     let refuse!: (error: Error) => void;
     vi.spyOn(client, "stopBackgroundTask").mockReturnValue(new Promise((_, reject) => { refuse = reject; }));
