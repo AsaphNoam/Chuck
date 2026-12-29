@@ -148,6 +148,7 @@ test('the v0.28.0 exception does not apply after another previous release', t =>
 for (const [release, previous, nextRelease, otherPrevious] of [
   ['v0.30.0', 'v0.29.0', 'v0.30.1', 'v0.29.1'],
   ['v0.31.0', 'v0.30.0', 'v0.31.1', 'v0.30.1'],
+  ['v0.32.0', 'v0.31.0', 'v0.32.1', 'v0.31.1'],
 ]) {
   test(`the ${release} exception covers only the Android check after ${previous}`, t => {
     const f = fixture(t, previous);
@@ -158,6 +159,7 @@ for (const [release, previous, nextRelease, otherPrevious] of [
         '- **Must fix** **SKILL-PICK-IME-1** — Physical keyboard check owed.\n\n## Changelog'),
     }, 'record review');
     f.receipt.findings = [android]; save();
+    rejected(f.check(), /Unresolved.*SKILL-PICK-IME-1/);
     rejected(f.check('--release-tag', nextRelease), /Unresolved.*SKILL-PICK-IME-1/);
     const result = f.check('--release-tag', release);
     accepted(result);

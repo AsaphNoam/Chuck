@@ -31,15 +31,17 @@ Follow the selected skill. Archives are not live queues.
   and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51675041462) passed on that commit.
   The public Mac release installed over v0.30.0, rolled back and updated forward in isolated roots.
   [Release notes](../archive/state/RELEASE-v0.31.0-notes.md) hold checksums, evidence and limits.
-- **Owed after v0.31.0.** None of these has been run:
-  - SKILL-PICK-IME-1 on a physical Android phone. Waived for v0.31.0 only; the finding stays open.
+- **Still owed.** The operator waived the first two items for v0.32.0 only.
+  [Release waiver record](../archive/state/RELEASE-v0.32.0-notes.md).
+  - SKILL-PICK-IME-1 on a physical Android phone. The finding stays open.
   - Ubuntu desktop, SSH and signed-in provider [rows](ACCEPTANCE-GATES.md#ubuntu-lts-releases) on
-    x64 and ARM64. Waived for v0.31.0 only.
+    x64 and ARM64.
   - The [Windows 11 with WSL 2 matrix](ACCEPTANCE-GATES.md#wsl-2). Ubuntu archives now exist for it.
   - Physical Finder folder drag and live-provider ZIP extraction for folder attachments.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
-- **Open findings.** SKILL-PICK-IME-1 and AGY-IMPORT-1 through -3 block release.
+- **Open findings.** The SKILL-PICK-IME-1 gate exception applies only to v0.32.0 after v0.31.0.
+  AGY-IMPORT-1 through -3 block release.
   See [Review findings](#review-findings). Older reports under
   **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. Its tracked files are unchanged since v0.30.0. The untracked
@@ -2576,8 +2578,8 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   Chromium with a Pixel profile verifies node replacement, focus, caret, the retained blue name,
   and canonical saved draft. Independent fix review found no material defects. Physical Android
   keyboard verification remains owed in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-  The operator waived this check for v0.30.0 on 2026-12-22 and for v0.31.0 on 2026-12-24. Each
-  waiver covers that version only.
+  The operator waived this check for v0.30.0 on 2026-12-22, v0.31.0 on 2026-12-24 and v0.32.0
+  on 2026-12-26. Each waiver covers that version only.
 
   **SKILL-PICK-PAINT-1 repaired.** The active-pick selector now overrides the phone's default
   textarea color. The rendered phone matrix verifies transparent native text under the blue layer
