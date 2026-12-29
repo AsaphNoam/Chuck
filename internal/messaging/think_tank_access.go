@@ -81,12 +81,62 @@ type ThinkTankSaveTemplate struct {
 	Setup     *ThinkTankSetup `json:"setup,omitempty"`
 }
 
+type ThinkTankMessage struct {
+	RequestID string                   `json:"request_id"`
+	RoomID    string                   `json:"room_id"`
+	Body      string                   `json:"body"`
+	Mentions  []state.ThinkTankMention `json:"mentions,omitempty"`
+}
+
+type ThinkTankControl struct {
+	RequestID        string           `json:"request_id"`
+	RoomID           string           `json:"room_id"`
+	ExpectedRevision int64            `json:"expected_revision"`
+	Action           string           `json:"action"`
+	Target           string           `json:"target,omitempty"`
+	AttemptID        string           `json:"attempt_id,omitempty"`
+	Judge            *ThinkTankLaunch `json:"judge,omitempty"`
+	AgentID          string           `json:"agent_id,omitempty"`
+	ExpectedLimit    *int             `json:"expected_limit,omitempty"`
+	Limit            *int             `json:"limit,omitempty"`
+	ConfirmRoomID    string           `json:"confirm_room_id,omitempty"`
+}
+
+type ThinkTankAnnotationAnchor struct {
+	Anchor      string `json:"anchor"`
+	Seq         int64  `json:"seq,omitempty"`
+	SourceID    string `json:"source_id,omitempty"`
+	Path        string `json:"path,omitempty"`
+	Side        string `json:"side,omitempty"`
+	StartLine   int    `json:"start_line,omitempty"`
+	EndLine     int    `json:"end_line,omitempty"`
+	Excerpt     string `json:"excerpt"`
+	Instruction string `json:"instruction"`
+}
+
+type ThinkTankAnnotationTarget struct {
+	Kind    string           `json:"kind"`
+	AgentID string           `json:"agent_id,omitempty"`
+	New     *ThinkTankLaunch `json:"new,omitempty"`
+}
+
+type ThinkTankAnnotation struct {
+	RequestID          string                      `json:"request_id"`
+	RoomID             string                      `json:"room_id"`
+	Annotations        []ThinkTankAnnotationAnchor `json:"annotations"`
+	OverallInstruction string                      `json:"overall_instruction,omitempty"`
+	Target             ThinkTankAnnotationTarget   `json:"target"`
+}
+
 // ThinkTankAccess owns catalog, projections and admitted room writes. The
 // transport supplies a claim that must wrap only the durable mutation.
 type ThinkTankAccess interface {
 	ReadThinkTankAccess(caller SessionIdentity, query any) (map[string]any, error)
 	CreateAgentThinkTank(caller SessionIdentity, in ThinkTankCreate, claim func(func() error) error) (map[string]any, error)
 	SaveAgentThinkTankTemplate(caller SessionIdentity, in ThinkTankSaveTemplate, claim func(func() error) error) (map[string]any, error)
+	SendAgentThinkTankMessage(caller SessionIdentity, in ThinkTankMessage, claim func(func() error) error) (map[string]any, error)
+	ControlAgentThinkTank(caller SessionIdentity, in ThinkTankControl, claim func(func() error) error) (map[string]any, error)
+	AnnotateAgentThinkTank(ctx context.Context, caller SessionIdentity, in ThinkTankAnnotation, claim func(func() error) error) (map[string]any, error)
 }
 
 type ListThinkTanks ThinkTankProjectPage
@@ -119,6 +169,14 @@ func addThinkTankRead[In any](s *Server, name, description string) {
 func addThinkTankWrite[In any](s *Server, name, description string,
 	write func(ThinkTankAccess, SessionIdentity, In, func(func() error) error) (map[string]any, error),
 ) {
+	addThinkTankContextWrite(s, name, description, func(access ThinkTankAccess, _ context.Context, identity SessionIdentity, in In, claim func(func() error) error) (map[string]any, error) {
+		return write(access, identity, in, claim)
+	})
+}
+
+func addThinkTankContextWrite[In any](s *Server, name, description string,
+	write func(ThinkTankAccess, context.Context, SessionIdentity, In, func(func() error) error) (map[string]any, error),
+) {
 	addTool(s, &mcp.Tool{Name: name, Description: description}, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
 		identity, ok := s.caller(req)
 		if !ok || identity.Generation == "" {
@@ -142,7 +200,7 @@ func addThinkTankWrite[In any](s *Server, name, description string,
 			}
 			return commit()
 		}
-		return s.thinkTankAccessResult(write(access, identity, in, claim))
+		return s.thinkTankAccessResult(write(access, ctx, identity, in, claim))
 	})
 }
 
@@ -165,6 +223,10 @@ func (s *Server) thinkTankAccessResult(out map[string]any, err error) (*mcp.Call
 		code, message = "room_not_found", "No Think Tank room or template matches that ID."
 	case errors.Is(err, state.ErrThinkTankConflict):
 		code, message = "room_command_conflict", strings.TrimPrefix(err.Error(), state.ErrThinkTankConflict.Error()+": ")
+	case errors.Is(err, state.ErrThinkTankMemberIntervention):
+		code, message = "room_turn_required", "Use the room turn tools to contribute to this Think Tank."
+	case errors.Is(err, state.ErrThinkTankControlRevision):
+		code, message = "room_revision_changed", strings.TrimPrefix(err.Error(), state.ErrThinkTankControlRevision.Error()+": ")
 	case errors.Is(err, state.ErrThinkTankLaunchChoice):
 		reason := strings.TrimPrefix(err.Error(), state.ErrThinkTankLaunchChoice.Error()+": ")
 		code, message = "validation_failed", strings.TrimSuffix(reason, ".")+". Use list_think_tank_options to choose available settings."
@@ -193,4 +255,7 @@ func (s *Server) registerThinkTankAccess() {
 	addThinkTankRead[ThinkTankInspect](s, "inspect_think_tank", "Inspect a room's setup, published discussion, retained activity, or final synthesis without joining. Continue with next_cursor.")
 	addThinkTankWrite(s, "create_think_tank", "Commit a room setup for independent scheduling. Supply a setup, a template_id, or a template ID with a complete edited setup. Reuse request_id to recover the same room.", ThinkTankAccess.CreateAgentThinkTank)
 	addThinkTankWrite(s, "save_think_tank_template", "Save a portable template from a setup or a retained room_id. Reuse request_id to recover the same save.", ThinkTankAccess.SaveAgentThinkTankTemplate)
+	addThinkTankWrite(s, "send_think_tank_message", "Send attributed shared input to a room you do not belong to. It may queue until the next boundary. Mention ranges use UTF-8 bytes. Reuse request_id for the same message.", ThinkTankAccess.SendAgentThinkTankMessage)
+	addThinkTankWrite(s, "control_think_tank", "Pause, resume, end, retry, increase or delete at expected_revision. Retry takes target setup, turn or judge, with attempt_id for a failed opening or judge launch settings for judge repair. Increase takes agent_id, expected_limit and limit. Delete takes confirm_room_id after inspecting pending work and synthesis.", ThinkTankAccess.ControlAgentThinkTank)
+	addThinkTankContextWrite(s, "annotate_think_tank", "Record an anchored batch in the room and optionally deliver to a running agent or reserve a new chat. Use target.kind room, agent with agent_id, or new with launch settings. Reuse request_id to recover the original input or target.", ThinkTankAccess.AnnotateAgentThinkTank)
 }

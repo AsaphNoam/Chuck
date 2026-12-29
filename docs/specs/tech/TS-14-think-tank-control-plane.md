@@ -540,6 +540,20 @@ launch has no confirmed settings. A failed settings read reports
 `launch_read_error`. A synthesis view sets `available` only when
 the published entry exists.
 
+Agent controls send `action` and `expected_revision` from room inspection.
+Retry uses `target` of `setup`, `turn` or `judge`, with `attempt_id` for a
+failed opening and optional `judge` launch settings for judge repair. Increase
+uses `agent_id`, `expected_limit` and `limit`. Delete uses `confirm_room_id`.
+Control acknowledgements include `applied_revision` and separate `current`
+state. Shared input returns its retained `input_id` and current publication state.
+Annotations use an `annotations` array with an `anchor` of `entry`, `activity`
+or `file`, a retained sequence or source reference, an excerpt and an
+instruction. An optional `overall_instruction` applies to the batch. The
+`target.kind` is `room`, `agent` with `agent_id`, or `new` with launch settings
+in `target.new`. New-target recovery returns the reserved agent ID and delivery
+state. Room detail includes the ten newest attributed controls in reverse
+commit order. They do not consume discussion sequence numbers.
+
 R22–R28 extend the initial interface inventory additively; the existing v1 fields and actions remain.
 
 R18's initial REST family is `/api/think-tanks`: `POST` create/setup, bounded `GET` list, `GET /{id}`

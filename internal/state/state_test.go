@@ -35,12 +35,14 @@ CREATE TABLE sessions (
 );
 -- The v47 room schema already has the pipeline run ID added by migration 45.
 -- Migration 111 reads it when restoring creator attribution.
-CREATE TABLE think_tanks (room_id TEXT PRIMARY KEY, pipeline_run_id TEXT NOT NULL DEFAULT '');
+CREATE TABLE think_tanks (room_id TEXT PRIMARY KEY, pipeline_run_id TEXT NOT NULL DEFAULT '', revision INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT '');
 CREATE TABLE think_tank_members (room_id TEXT NOT NULL, agent_id TEXT NOT NULL);
+CREATE TABLE think_tank_entries (room_id TEXT NOT NULL, seq INTEGER NOT NULL);
+CREATE TABLE think_tank_inputs (room_id TEXT NOT NULL, input_id TEXT PRIMARY KEY);
 CREATE TABLE tasks (task_id TEXT PRIMARY KEY, state TEXT NOT NULL, ready_at TEXT, assigned_agent_id TEXT, target_agent_id TEXT NOT NULL DEFAULT '', runtime_claim TEXT NOT NULL DEFAULT '');
 CREATE INDEX idx_tasks_ready ON tasks(state, ready_at, task_id);
 -- Every real database has running rows (migration 1).
-CREATE TABLE running (agent_id TEXT PRIMARY KEY);
+CREATE TABLE running (agent_id TEXT PRIMARY KEY, interface TEXT NOT NULL DEFAULT 'chat', started_at TEXT NOT NULL DEFAULT '');
 -- Every real database has the agents table (migration 1); quota_intents
 -- references it, and rebuilding that table checks the reference.
 CREATE TABLE agents (agent_id TEXT PRIMARY KEY);

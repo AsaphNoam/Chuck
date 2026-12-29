@@ -385,6 +385,16 @@
   font-size: 0.9rem;
 }
 
+.think-tank-control-history {
+  display: grid;
+  gap: var(--ad-space-2);
+  margin: 0;
+  padding: 0 var(--ad-space-4) var(--ad-space-3);
+  list-style: none;
+  color: var(--ad-text-secondary);
+  font-size: 0.9rem;
+}
+
 .think-tank-body {
   align-items: stretch;
   display: grid;

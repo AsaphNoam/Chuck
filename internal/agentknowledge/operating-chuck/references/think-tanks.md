@@ -66,3 +66,27 @@ private exchanges with the person are never copied into the room.
   the combined JSON. Use `view: synthesis` for the judge's exact published result. The
   `view: files` references are for ordinary permitted file tools. Inspection does not join the
   room or advance a participant's turn.
+
+## Supervise rooms
+
+- Use `control_think_tank` with the room ID and the revision returned by inspection.
+  Pause, resume or end follows the ordinary room boundary. Retry takes `target`
+  of `setup`, `turn` or `judge`. Supply the failed opening's `attempt_id`
+  for opening retry, or supply `judge` launch choices to repair a failed judge.
+  Use `increase` with `agent_id`, `expected_limit` and the higher `limit`.
+  You cannot increase your own allowance. For `delete`, inspect what will be
+  discarded, including queued input and synthesis, then set `confirm_room_id`
+  to the exact room ID. Pipeline ownership and active work can block deletion.
+- Use `send_think_tank_message` to share attributed input in a room you do not
+  belong to. It can queue through setup, independent openings or an active turn.
+  Mentions take stable participant IDs and UTF-8 byte offsets from the message.
+- Use `annotate_think_tank` with retained entry, activity or file anchors, an
+  excerpt and an instruction per anchor. Choose target kind `room`, `agent`
+  with `agent_id`, or `new` with launch settings in `new`. Every destination
+  records room history. Participants, including those who left, and judges
+  contribute through room turns. They can annotate to private recipients once
+  discussion and any synthesis have finished.
+- Reuse a `request_id` only with the same intent. A pending annotation delivery
+  can be retried to the original confirmed target. An uncertain or failed
+  launch reports the reserved target ID for inspection. Check that target and
+  its state before taking further action.

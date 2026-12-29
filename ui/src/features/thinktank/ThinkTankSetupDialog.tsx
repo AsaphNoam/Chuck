@@ -312,7 +312,9 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
                 <label htmlFor="think-tank-template">Template</label>
                 <select id="think-tank-template" value={templateID} onChange={(e) => requestTemplate(e.target.value)}>
                   <option value="">{templateID ? "Blank setup" : "Use template…"}</option>
-                  {(templates.templates ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                  {(templates.templates ?? []).map((t) => (
+                    <option key={t.id} value={t.id}>{t.actor?.kind === "agent" ? `${t.name} · saved by ${t.actor.name}` : t.name}</option>
+                  ))}
                 </select>
                 {templates.hasNextPage && (
                   <button type="button" className="ad-button-secondary" onClick={() => void templates.fetchNextPage()} disabled={templates.isFetchingNextPage}>

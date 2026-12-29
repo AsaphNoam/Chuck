@@ -5,6 +5,12 @@ import { z } from "zod";
 
 export const THINK_TANK_PHASES = ["setup", "openings", "discussion", "closing", "ended"] as const;
 
+export const thinkTankActorSchema = z.object({
+  kind: z.enum(["human", "agent", "pipeline"]),
+  id: z.string().optional(),
+  name: z.string(),
+});
+
 export const thinkTankMemberSchema = z.object({
   agent_id: z.string(),
   name: z.string(),
@@ -17,8 +23,8 @@ export const thinkTankMemberSchema = z.object({
   state: z.enum(["active", "departed", "exhausted"]),
   setup_state: z.enum(["ready", "pending", "failed", "launching", "abandoned"]),
   setup_error: z.string().optional().default(""),
-  /** The operator's room-specific direction to this participant (FS-21.R63). */
   instructions: z.string().optional().default(""),
+  brief_actor: thinkTankActorSchema.optional(),
   exists: z.boolean(),
   archived: z.boolean().optional().default(false),
   running: z.boolean(),
@@ -40,6 +46,7 @@ export const thinkTankSummarySchema = z.object({
   title: z.string().optional().default(""),
   goal: z.string(),
   origin_project: z.string(),
+  actor: thinkTankActorSchema.optional(),
   /** A pipeline-owned room's run and stage (FS-21.R41). */
   pipeline: z.object({
     run_id: z.string(),
@@ -51,6 +58,7 @@ export const thinkTankSummarySchema = z.object({
   control: z.enum(["running", "pause_requested", "paused", "end_requested"]),
   hold: z.string().optional().default(""),
   end_reason: z.string().optional().default(""),
+  end_actor: thinkTankActorSchema.optional(),
   judge_status: z.string().optional().default(""),
   participants: z.array(z.string()),
   revision: z.number(),
@@ -92,6 +100,7 @@ export const thinkTankDetailSchema = thinkTankSummarySchema.extend({
     kind: z.enum(["user", "annotation"]),
     body: z.string(),
     context: z.unknown().optional(),
+    actor: thinkTankActorSchema.optional(),
     created_at: z.string(),
   })),
   failed: z.array(thinkTankAttemptSchema),
@@ -101,12 +110,18 @@ export const thinkTankDetailSchema = thinkTankSummarySchema.extend({
     agent_id: z.string().optional().default(""),
     error: z.string().optional().default(""),
     config: z.record(z.string(), z.unknown()).optional(),
-    /** The operator's synthesis direction (FS-21.R55). */
     instructions: z.string().optional().default(""),
+    brief_actor: thinkTankActorSchema.optional(),
   }),
   /** Names of the room's goal files (FS-21.R54). */
   attachments: z.array(z.object({ name: z.string(), mime_type: z.string(), size: z.number() })).optional().default([]),
   deletable: z.boolean(),
+  recent_controls: z.array(z.object({
+    action: z.string(),
+    actor: thinkTankActorSchema,
+    revision: z.number(),
+    created_at: z.string(),
+  })).optional().default([]),
 });
 
 export const thinkTankEntrySchema = z.object({
@@ -118,6 +133,7 @@ export const thinkTankEntrySchema = z.object({
   body: z.string(),
   attempt_id: z.string().optional().default(""),
   input_id: z.string().optional().default(""),
+  actor: thinkTankActorSchema.optional(),
   context: z.unknown().optional(),
   undiscussed: z.boolean().optional().default(false),
   created_at: z.string(),

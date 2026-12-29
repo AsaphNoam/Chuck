@@ -35,9 +35,9 @@ export function phaseLabel(phase: ThinkTankSummary["phase"]): string {
   }
 }
 
-export function endReasonText(reason: string): string {
+export function endReasonText(reason: string, actor?: ThinkTankSummary["end_actor"]): string {
   switch (reason) {
-    case "operator": return "You ended the discussion.";
+    case "operator": return actor?.kind === "agent" ? `${actor.name} ended the discussion.` : "You ended the discussion.";
     case "participants_left": return "Participants left the discussion.";
     case "allowance_exhausted": return "Participants reached their turn limits.";
     case "left_and_exhausted": return "Participants left or reached their turn limits.";
@@ -92,7 +92,7 @@ export function summaryStatus(room: ThinkTankSummary): RoomStatus {
   const name = (id: string) => room.roster.find((m) => m.agent_id === id)?.name ?? "A participant";
   if (room.phase === "ended") {
     if (room.hold) return { tone: "attention", text: room.hold };
-    return { tone: room.judge_status === "failed" ? "attention" : "ended", text: endReasonText(room.end_reason) || "Discussion ended." };
+    return { tone: room.judge_status === "failed" ? "attention" : "ended", text: endReasonText(room.end_reason, room.end_actor) || "Discussion ended." };
   }
   if (room.hold) return { tone: "attention", text: room.hold };
   if (room.control === "paused") return { tone: "paused", text: "Paused." };
@@ -117,7 +117,7 @@ export function roomStatus(room: ThinkTankDetail): RoomStatus {
   const turn = room.active ? TURN_WORDS[room.active.turn] ?? "turn" : "";
   if (room.phase === "ended") {
     if (room.hold) return { tone: "attention", text: room.hold };
-    const parts = [endReasonText(room.end_reason), judgeText(room.judge_status, room.judge.error)].filter(Boolean);
+    const parts = [endReasonText(room.end_reason, room.end_actor), judgeText(room.judge_status, room.judge.error)].filter(Boolean);
     if (room.active) parts.push(`${active} is writing the ${turn}.`);
     return { tone: room.judge_status === "failed" ? "attention" : "ended", text: parts.join(" ") || "Discussion ended." };
   }
@@ -162,6 +162,6 @@ export function entryLabel(entry: ThinkTankEntry): string {
 }
 
 export function entryAuthor(entry: ThinkTankEntry): string {
-  if (entry.input_id) return "You";
+  if (entry.input_id) return entry.actor?.name || "You";
   return entry.agent_name || "A participant";
 }

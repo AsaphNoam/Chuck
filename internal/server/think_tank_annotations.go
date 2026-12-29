@@ -7,6 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -19,18 +20,7 @@ import (
 // room history and ordinary annotation mail together, so a failed send leaves
 // the browser tray for retry and a lost response cannot duplicate mail (INV §15).
 
-type thinkTankAnnotationIn struct {
-	// Anchor is entry, activity or file.
-	Anchor      string `json:"anchor"`
-	Seq         int64  `json:"seq,omitempty"`
-	SourceID    string `json:"source_id,omitempty"`
-	Path        string `json:"path,omitempty"`
-	Side        string `json:"side,omitempty"`
-	StartLine   int    `json:"start_line,omitempty"`
-	EndLine     int    `json:"end_line,omitempty"`
-	Excerpt     string `json:"excerpt"`
-	Instruction string `json:"instruction"`
-}
+type thinkTankAnnotationIn = messaging.ThinkTankAnnotationAnchor
 
 type thinkTankAnnotationRequest struct {
 	CommandID          string                  `json:"command_id"`
@@ -95,6 +85,8 @@ func (s *Server) resolveThinkTankAnchors(roomID string, in []thinkTankAnnotation
 			author := "the user"
 			if entries[0].AgentName != "" {
 				author = entries[0].AgentName + " (" + entries[0].Project + ")"
+			} else if actor := entries[0].Actor; actor != nil && actor.Kind == state.ThinkTankActorAgent {
+				author = actor.Name
 			}
 			anchor.Attribution = fmt.Sprintf("Room entry %d by %s", a.Seq, author)
 		case "activity":
@@ -212,13 +204,7 @@ func (s *Server) handleThinkTankAnnotation(w http.ResponseWriter, r *http.Reques
 			return
 		}
 		s.publishThinkTankUpdate(updated)
-		select {
-		case s.activationCh <- target.AgentID:
-		default:
-		}
-		if _, err := s.stateMgr.Touch(target.AgentID); err != nil {
-			s.log.Debug("touch annotation recipient failed", "agent", target.AgentID, "err", err)
-		}
+		s.wakeThinkTankAnnotationRecipient(target.AgentID)
 		writeJSON(w, http.StatusOK, map[string]any{"version": thinkTankWireVersion, "input_id": input.InputID, "published_seq": input.EntrySeq})
 	default:
 		writeAPIError(w, apiError(runtime.CodeValidation, "target kind must be room or agent"))

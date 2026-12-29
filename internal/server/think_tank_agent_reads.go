@@ -433,9 +433,10 @@ func (s *Server) agentThinkTankDetail(d state.ThinkTankDetail) []thinkTankReadRe
 	projected := s.thinkTankDetailWire(d)
 	r := d.Room
 	summary := map[string]any{"title": r.Title, "goal": r.Goal, "origin_project": r.OriginProject, "actor": r.Actor,
-		"phase": r.Phase, "control": r.Control, "hold": r.Hold, "end_reason": r.EndReason, "openings": r.Openings,
+		"phase": r.Phase, "control": r.Control, "hold": r.Hold, "end_reason": r.EndReason, "end_actor": r.EndActor, "openings": r.Openings,
 		"pending_count": len(d.Pending), "attachments": projected.Attachments, "pipeline": projected.Pipeline,
-		"next": projected.Next, "active_attempts": projected.ActiveAttempts, "deletable": projected.Deletable}
+		"next": projected.Next, "active_attempts": projected.ActiveAttempts, "deletable": projected.Deletable,
+		"recent_controls": projected.RecentControls, "annotation_targets": projected.AnnotationTargets}
 	records := []thinkTankReadRecord{{kind: "room", value: summary}}
 	judgeLaunched := false
 	for i, w := range projected.Members {

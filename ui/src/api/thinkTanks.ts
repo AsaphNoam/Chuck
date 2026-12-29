@@ -3,6 +3,7 @@ import { useMemo, useRef } from "react";
 import { z } from "zod";
 import {
   thinkTankActivitySchema,
+  thinkTankActorSchema,
   thinkTankDetailSchema,
   thinkTankEntrySchema,
   thinkTankSourceSchema,
@@ -320,7 +321,7 @@ const templateLaunchSchema = z.object({
   name: z.string().optional().default(""),
 });
 export type ThinkTankTemplateLaunch = z.output<typeof templateLaunchSchema>;
-const templateSummarySchema = z.object({ id: z.string(), name: z.string() });
+const templateSummarySchema = z.object({ id: z.string(), name: z.string(), actor: thinkTankActorSchema.optional() });
 export type ThinkTankTemplateSummary = z.output<typeof templateSummarySchema>;
 export const thinkTankTemplateSchema = templateSummarySchema.extend({
   version: z.number(),

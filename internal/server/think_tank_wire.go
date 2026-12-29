@@ -116,6 +116,7 @@ type thinkTankSummaryWire struct {
 	Control      string                 `json:"control"`
 	Hold         string                 `json:"hold,omitempty"`
 	EndReason    string                 `json:"end_reason,omitempty"`
+	EndActor     *state.ThinkTankActor  `json:"end_actor,omitempty"`
 	JudgeStatus  string                 `json:"judge_status,omitempty"`
 	Participants []string               `json:"participants"`
 	Revision     int64                  `json:"revision"`
@@ -161,7 +162,7 @@ func thinkTankSummaryFor(d state.ThinkTankDetail) thinkTankSummaryWire {
 	}
 	out := thinkTankSummaryWire{
 		Version: thinkTankWireVersion, RoomID: r.RoomID, Actor: r.Actor, Title: r.Title, Goal: r.Goal, OriginProject: r.OriginProject,
-		Phase: r.Phase, Control: r.Control, Hold: r.Hold, EndReason: r.EndReason, JudgeStatus: r.JudgeStatus,
+		Phase: r.Phase, Control: r.Control, Hold: r.Hold, EndReason: r.EndReason, EndActor: r.EndActor, JudgeStatus: r.JudgeStatus,
 		Participants: names, Revision: r.Revision, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, EndedAt: r.EndedAt,
 	}
 	out.Roster, out.JudgeEnabled = []thinkTankRosterWire{}, r.JudgeConfig != ""
@@ -203,7 +204,8 @@ type thinkTankMemberWire struct {
 	SetupError string `json:"setup_error,omitempty"`
 	// Instructions are the operator's own room-specific direction, shown in
 	// local participant details (FS-21.R63).
-	Instructions string `json:"instructions,omitempty"`
+	Instructions string                `json:"instructions,omitempty"`
+	BriefActor   *state.ThinkTankActor `json:"brief_actor,omitempty"`
 	// Live reports the normal agent behind this retained identity; a deleted
 	// agent keeps its attribution without an active-chat link (FS-21.R25).
 	Exists      bool   `json:"exists"`
@@ -229,11 +231,12 @@ type thinkTankNextWire struct {
 }
 
 type thinkTankInputWire struct {
-	InputID   string          `json:"input_id"`
-	Kind      string          `json:"kind"`
-	Body      string          `json:"body"`
-	Context   json.RawMessage `json:"context,omitempty"`
-	CreatedAt time.Time       `json:"created_at"`
+	Actor     *state.ThinkTankActor `json:"actor,omitempty"`
+	InputID   string                `json:"input_id"`
+	Kind      string                `json:"kind"`
+	Body      string                `json:"body"`
+	Context   json.RawMessage       `json:"context,omitempty"`
+	CreatedAt time.Time             `json:"created_at"`
 }
 
 type thinkTankJudgeWire struct {
@@ -243,7 +246,8 @@ type thinkTankJudgeWire struct {
 	Error   string          `json:"error,omitempty"`
 	Config  json.RawMessage `json:"config,omitempty"`
 	// Instructions are the operator's synthesis direction (FS-21.R55).
-	Instructions string `json:"instructions,omitempty"`
+	Instructions string                `json:"instructions,omitempty"`
+	BriefActor   *state.ThinkTankActor `json:"brief_actor,omitempty"`
 }
 
 type thinkTankAttachmentWire struct {
@@ -256,28 +260,31 @@ type thinkTankDetailWire struct {
 	thinkTankSummaryWire
 	Openings bool `json:"openings"`
 	// Attachments name the room's goal files (FS-21.R54).
-	Attachments []thinkTankAttachmentWire `json:"attachments"`
-	Members     []thinkTankMemberWire     `json:"members"`
-	Active      *thinkTankAttemptWire     `json:"active,omitempty"`
-	Next        *thinkTankNextWire        `json:"next,omitempty"`
-	Pending     []thinkTankInputWire      `json:"pending"`
-	Failed      []thinkTankAttemptWire    `json:"failed"`
-	Judge       thinkTankJudgeWire        `json:"judge"`
-	Deletable   bool                      `json:"deletable"`
+	Attachments       []thinkTankAttachmentWire         `json:"attachments"`
+	Members           []thinkTankMemberWire             `json:"members"`
+	Active            *thinkTankAttemptWire             `json:"active,omitempty"`
+	Next              *thinkTankNextWire                `json:"next,omitempty"`
+	Pending           []thinkTankInputWire              `json:"pending"`
+	Failed            []thinkTankAttemptWire            `json:"failed"`
+	Judge             thinkTankJudgeWire                `json:"judge"`
+	Deletable         bool                              `json:"deletable"`
+	RecentControls    []state.ThinkTankControlRecord    `json:"recent_controls,omitempty"`
+	AnnotationTargets []state.ThinkTankAnnotationLaunch `json:"annotation_targets,omitempty"`
 }
 
 type thinkTankEntryWire struct {
-	Seq         int64           `json:"seq"`
-	Kind        string          `json:"kind"`
-	AgentID     string          `json:"agent_id,omitempty"`
-	AgentName   string          `json:"agent_name,omitempty"`
-	Project     string          `json:"project,omitempty"`
-	Body        string          `json:"body"`
-	AttemptID   string          `json:"attempt_id,omitempty"`
-	InputID     string          `json:"input_id,omitempty"`
-	Context     json.RawMessage `json:"context,omitempty"`
-	Undiscussed bool            `json:"undiscussed,omitempty"`
-	CreatedAt   time.Time       `json:"created_at"`
+	Actor       *state.ThinkTankActor `json:"actor,omitempty"`
+	Seq         int64                 `json:"seq"`
+	Kind        string                `json:"kind"`
+	AgentID     string                `json:"agent_id,omitempty"`
+	AgentName   string                `json:"agent_name,omitempty"`
+	Project     string                `json:"project,omitempty"`
+	Body        string                `json:"body"`
+	AttemptID   string                `json:"attempt_id,omitempty"`
+	InputID     string                `json:"input_id,omitempty"`
+	Context     json.RawMessage       `json:"context,omitempty"`
+	Undiscussed bool                  `json:"undiscussed,omitempty"`
+	CreatedAt   time.Time             `json:"created_at"`
 }
 
 func rawJSONOrNil(s string) json.RawMessage {
@@ -291,7 +298,7 @@ func thinkTankEntryFor(e state.ThinkTankEntry) thinkTankEntryWire {
 	return thinkTankEntryWire{
 		Seq: e.Seq, Kind: e.Kind, AgentID: e.AgentID, AgentName: e.AgentName, Project: e.Project,
 		Body: e.Body, AttemptID: e.AttemptID, InputID: e.InputID, Context: rawJSONOrNil(e.Context),
-		Undiscussed: e.Undiscussed, CreatedAt: e.CreatedAt,
+		Undiscussed: e.Undiscussed, CreatedAt: e.CreatedAt, Actor: e.Actor,
 	}
 }
 
@@ -306,9 +313,10 @@ func (s *Server) thinkTankDetailWire(d state.ThinkTankDetail) thinkTankDetailWir
 	r := d.Room
 	out := thinkTankDetailWire{
 		thinkTankSummaryWire: thinkTankSummaryFor(d), Openings: r.Openings,
-		Members: []thinkTankMemberWire{}, Pending: []thinkTankInputWire{}, Failed: []thinkTankAttemptWire{},
+		Members: []thinkTankMemberWire{}, Pending: []thinkTankInputWire{}, Failed: []thinkTankAttemptWire{}, RecentControls: d.Controls,
+		AnnotationTargets: d.AnnotationLaunches,
 		Judge: thinkTankJudgeWire{Enabled: r.JudgeConfig != "", Status: r.JudgeStatus, AgentID: r.JudgeAgentID,
-			Error: r.JudgeError, Config: rawJSONOrNil(r.JudgeConfig), Instructions: r.JudgeInstructions},
+			Error: r.JudgeError, Config: rawJSONOrNil(r.JudgeConfig), Instructions: r.JudgeInstructions, BriefActor: r.JudgeBriefActor},
 		Attachments: []thinkTankAttachmentWire{},
 	}
 	for _, f := range r.Attachments {
@@ -319,7 +327,7 @@ func (s *Server) thinkTankDetailWire(d state.ThinkTankDetail) thinkTankDetailWir
 	for _, m := range d.Members {
 		w := thinkTankMemberWire{AgentID: m.AgentID, Name: m.AgentName, Project: m.Project, Role: m.Role,
 			Order: m.Order, Limit: m.Cap, Completed: m.Completed, MayLeave: m.MayLeave, State: m.State,
-			SetupState: m.SetupState, SetupError: m.SetupError, Instructions: m.Instructions}
+			SetupState: m.SetupState, SetupError: m.SetupError, Instructions: m.Instructions, BriefActor: m.BriefActor}
 		if agent, err := s.stateStore.ReadAgent(m.AgentID); err == nil {
 			w.Exists, w.Archived, w.Name = true, agent.Archived, agent.Name
 			if _, err := s.stateStore.ReadRunning(m.AgentID); err == nil {
@@ -343,7 +351,7 @@ func (s *Server) thinkTankDetailWire(d state.ThinkTankDetail) thinkTankDetailWir
 	}
 	for _, in := range d.Pending {
 		out.Pending = append(out.Pending, thinkTankInputWire{InputID: in.InputID, Kind: in.Kind, Body: in.Body,
-			Context: rawJSONOrNil(in.Context), CreatedAt: in.CreatedAt})
+			Context: rawJSONOrNil(in.Context), CreatedAt: in.CreatedAt, Actor: in.Actor})
 	}
 	if next, ok := state.NextThinkTankOpportunity(d); ok {
 		n := &thinkTankNextWire{AgentID: next.AgentID, Turn: next.Turn}
@@ -360,7 +368,7 @@ func (s *Server) thinkTankDetailWire(d state.ThinkTankDetail) thinkTankDetailWir
 		}
 		out.Next = n
 	}
-	out.Deletable = d.Active == nil && r.JudgeStatus != state.ThinkTankJudgeLaunching &&
+	out.Deletable = d.Active == nil && !d.AnnotationActive && r.JudgeStatus != state.ThinkTankJudgeLaunching &&
 		(r.Phase == state.ThinkTankPhaseEnded || r.Control == state.ThinkTankPaused)
 	if r.PipelineRunID != "" {
 		// A retained run pins its room (TS-09.R54).

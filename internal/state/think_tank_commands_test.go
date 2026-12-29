@@ -1,0 +1,116 @@
+package state
+
+import (
+	"errors"
+	"sync"
+	"testing"
+)
+
+func TestThinkTankAgentMessageReplayThroughOpeningBoundary(t *testing.T) {
+	st, _ := newTestStore(t)
+	d := ttCreate(t, st, true, ttMember("a", 2), ttMember("b", 2))
+	room := d.Room.RoomID
+	a, _, receiptA := ttTurn(t, st, room)
+	command := ThinkTankAgentCommand{RoomID: room, Actor: ThinkTankActor{Kind: ThinkTankActorAgent, ID: "outside", Name: "Original"},
+		RequestID: "message", Operation: "message", Intent: []byte("Consider a cache")}
+	type result struct {
+		input ThinkTankInput
+		err   error
+	}
+	var ready sync.WaitGroup
+	begin := make(chan struct{})
+	results := make(chan result, 2)
+	for range 2 {
+		ready.Go(func() {
+			<-begin
+			input, _, err := st.CommitAgentThinkTankMessage(command, "Consider a cache", nil)
+			results <- result{input, err}
+		})
+	}
+	close(begin)
+	ready.Wait()
+	x, y := <-results, <-results
+	if x.err != nil || y.err != nil || x.input.InputID == "" || x.input.InputID != y.input.InputID ||
+		x.input.EntrySeq != 0 || y.input.EntrySeq != 0 {
+		t.Fatalf("queued replays = %+v, %+v", x, y)
+	}
+	ttSubmit(t, st, a, receiptA, ThinkTankReply, "Opening A")
+	b, _, receiptB := ttTurn(t, st, room)
+	ttSubmit(t, st, b, receiptB, ThinkTankReply, "Opening B")
+	command.Actor.Name = "Renamed"
+	replay, _, err := st.CommitAgentThinkTankMessage(command, "Consider a cache", nil)
+	if err != nil || replay.InputID != x.input.InputID || replay.EntrySeq != 3 || replay.Actor.Name != "Original" {
+		t.Fatalf("published replay = %+v, %v", replay, err)
+	}
+	command.Intent = []byte("changed")
+	if _, _, err := st.CommitAgentThinkTankMessage(command, "changed", nil); !errors.Is(err, ErrThinkTankConflict) {
+		t.Fatalf("changed intent = %v", err)
+	}
+	entries, err := st.ListThinkTankEntries(room, 0, 10)
+	if err != nil || len(entries) != 3 || entries[2].Actor == nil || entries[2].Actor.Name != "Original" {
+		t.Fatalf("published entries = %+v, %v", entries, err)
+	}
+}
+
+func TestThinkTankAnnotationClaimRecoveryAndDeletion(t *testing.T) {
+	st, _ := newTestStore(t)
+	d := ttCreate(t, st, false, ttMember("a", 2), ttMember("b", 2))
+	room := d.Room.RoomID
+	if _, err := st.EndThinkTank(room); err != nil {
+		t.Fatal(err)
+	}
+	command := ThinkTankAgentCommand{RoomID: room, Actor: ThinkTankActor{Kind: ThinkTankActorAgent, ID: "a", Name: "Participant"},
+		RequestID: "notes", Operation: "annotation", Intent: []byte("annotate")}
+	first, owned, err := st.ClaimThinkTankAnnotationLaunch(command, "fresh", "g1")
+	if err != nil || !owned || first.State != "launching" {
+		t.Fatalf("first claim = %+v, %t, %v", first, owned, err)
+	}
+	second, owned, err := st.ClaimThinkTankAnnotationLaunch(command, "other", "g2")
+	if err != nil || owned || second.AgentID != first.AgentID {
+		t.Fatalf("duplicate claim = %+v, %t, %v", second, owned, err)
+	}
+	if err := st.DeleteThinkTank(room); !errors.Is(err, ErrThinkTankConflict) {
+		t.Fatalf("delete during launch = %v", err)
+	}
+	if err := st.WriteAgent(Agent{AgentID: "fresh", Interface: "chat"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.WriteRunning(RunningEntry{AgentID: "fresh", Generation: "g1", Interface: "chat", StartedAt: timeNow()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.DeleteRunning("fresh"); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.RecoverThinkTanks(); err != nil {
+		t.Fatal(err)
+	}
+	retry, owned, err := st.ClaimThinkTankAnnotationLaunch(command, "other", "g2")
+	if err != nil || !owned || retry.State != "confirmed" || retry.AgentID != "fresh" || retry.Generation != "g1" {
+		t.Fatalf("recovered exact delivery target = %+v, %t, %v", retry, owned, err)
+	}
+	mail := Message{ToAgent: "fresh", FromAgent: "a"}
+	if _, _, err := st.CommitAgentThinkTankAnnotation(command, "notes", "{}", &mail, true); !errors.Is(err, ErrThinkTankConflict) {
+		t.Fatalf("missing original target delivery = %v", err)
+	}
+	entries, err := st.ListThinkTankEntries(room, 0, 10)
+	if err != nil || len(entries) != 0 {
+		t.Fatalf("failed delivery leaked history: %+v, %v", entries, err)
+	}
+	if err := st.ReleaseThinkTankAnnotationLaunch(command, "g1"); err != nil {
+		t.Fatal(err)
+	}
+	command.RequestID = "uncertain"
+	if _, owned, err := st.ClaimThinkTankAnnotationLaunch(command, "uncertain", "g3"); err != nil || !owned {
+		t.Fatalf("uncertain claim = %t, %v", owned, err)
+	}
+	if err := st.RecoverThinkTanks(); err != nil {
+		t.Fatal(err)
+	}
+	uncertain, owned, err := st.ClaimThinkTankAnnotationLaunch(command, "replacement", "g4")
+	if err != nil || owned || uncertain.Active || uncertain.State != "uncertain" || uncertain.AgentID != "uncertain" {
+		t.Fatalf("uncertain retry = %+v, %t, %v", uncertain, owned, err)
+	}
+	if err := st.DeleteThinkTank(room); err != nil {
+		t.Fatalf("delete after recovery = %v", err)
+	}
+}

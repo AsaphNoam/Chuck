@@ -72,6 +72,27 @@ afterEach(() => {
 afterAll(() => server.close());
 
 describe("ThinkTankPage", () => {
+  it("shows retained authors for pending input, published input and controls", async () => {
+    const analyst = { kind: "agent", id: "a_analyst", name: "Analyst" };
+    detail = {
+      ...detail,
+      actor: analyst,
+      pending: [{ input_id: "tti_pending", kind: "user", body: "Pending", created_at: "2026-01-01T10:00:00Z", actor: analyst }],
+      recent_controls: [{ action: "pause", revision: 23, created_at: "2026-01-01T10:00:00Z", actor: analyst }],
+    };
+    server.use(http.get("/api/think-tanks/tt_fixture/entries", () => HttpResponse.json({
+      version: 1,
+      entries: [...fixture.entries, { seq: 90, input_id: "tti_published", kind: "user", body: "Review the cache", created_at: "2026-01-01T10:00:00Z", actor: analyst }],
+      complete: true,
+    })));
+    renderRoom();
+    const entry = (await screen.findByText("Review the cache")).closest("article")!;
+    expect(within(entry).getByText("Analyst")).toBeVisible();
+    expect(screen.getByText("Queued from Analyst")).toBeVisible();
+    fireEvent.click(screen.getByText("Recent controls"));
+    expect(screen.getByText("Analyst", { selector: ".think-tank-control-history strong" })).toBeVisible();
+  });
+
   // FS-21.A20: refusal during collapse is visible and preserves the tray.
   it("reports a refused send while the annotation tray is collapsed and keeps the draft", async () => {
     let refuse!: () => void;

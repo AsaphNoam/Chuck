@@ -193,6 +193,9 @@ func TestRegisteredToolsShareResultContract(t *testing.T) {
 		"get_think_tank_template":     {"template_id": "ttt_1"},
 		"inspect_think_tank":          {"room_id": "tt_1"},
 		"create_think_tank":           {"request_id": "r1", "origin_project": "p", "goal": "g", "template_id": "ttt_1"},
+		"send_think_tank_message":     {"request_id": "r1", "room_id": "tt_1", "body": "Hello"},
+		"control_think_tank":          {"request_id": "r1", "room_id": "tt_1", "expected_revision": 1, "action": "pause"},
+		"annotate_think_tank":         {"request_id": "r1", "room_id": "tt_1", "annotations": []any{}, "target": map[string]any{"kind": "room"}},
 		"save_think_tank_template":    {"request_id": "r1", "name": "n", "room_id": "tt_1"},
 		"submit_think_tank_turn":      {"turn_token": "ttk_1", "disposition": "reply", "message": "m", "read_receipt": "r"},
 	}

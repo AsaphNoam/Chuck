@@ -18,4 +18,4 @@ Read only the reference for the current job:
 - [Coordinate work](references/coordinate-work.md) — when you delegate or coordinate (any agent, including a child worker, if authorized): tasks, dependencies, scheduling, waiting on children, repair, context links, and peer history.
 - [Operate agents](references/operate-agents.md) — launch, resume, switch, stop, configuration, interfaces, and project resources.
 - [Build and run pipelines](references/build-and-run-pipelines.md) — templates, proposals, runs, stage reporting, supervision, Retry, and Continue.
-- [Set up, inspect and join Think Tanks](references/think-tanks.md) — room creation, shared templates, inspection and room turns.
+- [Set up, inspect and join Think Tanks](references/think-tanks.md) — room creation, shared templates, controls, messages, annotations and room turns.

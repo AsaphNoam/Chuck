@@ -172,6 +172,7 @@ type ThinkTank struct {
 	// an explicit resume or retry (FS-21.R19, R37).
 	Hold      string
 	EndReason string
+	EndActor  *ThinkTankActor
 	Rotation  int
 	Revision  int64
 	// JudgeConfig is the opaque ordinary launch request for the optional fresh
@@ -304,6 +305,7 @@ type ThinkTankEntry struct {
 	Context     string
 	Undiscussed bool
 	CreatedAt   time.Time
+	Actor       *ThinkTankActor
 }
 
 type ThinkTankInput struct {
@@ -315,6 +317,7 @@ type ThinkTankInput struct {
 	Context   string
 	EntrySeq  int64
 	CreatedAt time.Time
+	Actor     *ThinkTankActor
 }
 
 // ThinkTankDetail is one consistent read of a room's control state.
@@ -323,10 +326,13 @@ type ThinkTankDetail struct {
 	Members []ThinkTankMember
 	// Active is a running attempt (non-nil whenever any runs); Running lists
 	// every one, several only during independent openings (TS-14.R23).
-	Active   *ThinkTankAttempt
-	Running  []ThinkTankAttempt
-	Pending  []ThinkTankInput
-	Attempts []ThinkTankAttempt
+	Active             *ThinkTankAttempt
+	Running            []ThinkTankAttempt
+	Pending            []ThinkTankInput
+	Attempts           []ThinkTankAttempt
+	Controls           []ThinkTankControlRecord
+	AnnotationLaunches []ThinkTankAnnotationLaunch
+	AnnotationActive   bool
 }
 
 // ThinkTankOpportunity is the one turn a room may admit next.
@@ -940,17 +946,17 @@ type thinkTankQueryer interface {
 const thinkTankColumns = `room_id, command_id, title, goal, origin_project, openings, phase, control, hold,
   end_reason, rotation, revision, judge_config, judge_status, judge_agent_id, judge_error,
   created_at, updated_at, ended_at, pipeline_run_id, pipeline_stage_id, pipeline_task_id, stage_context,
-  judge_instructions, attachments, actor_kind, actor_id, actor_name, judge_brief_actor`
+  judge_instructions, attachments, actor_kind, actor_id, actor_name, judge_brief_actor, end_actor`
 
 func scanThinkTank(row interface{ Scan(...any) error }) (ThinkTank, error) {
 	var r ThinkTank
-	var created, updated, files, judgeActor string
+	var created, updated, files, judgeActor, endActor string
 	var ended sql.NullString
 	if err := row.Scan(&r.RoomID, &r.CommandID, &r.Title, &r.Goal, &r.OriginProject, &r.Openings, &r.Phase,
 		&r.Control, &r.Hold, &r.EndReason, &r.Rotation, &r.Revision, &r.JudgeConfig, &r.JudgeStatus,
 		&r.JudgeAgentID, &r.JudgeError, &created, &updated, &ended,
 		&r.PipelineRunID, &r.PipelineStageID, &r.PipelineTaskID, &r.StageContext,
-		&r.JudgeInstructions, &files, &r.Actor.Kind, &r.Actor.ID, &r.Actor.Name, &judgeActor); err != nil {
+		&r.JudgeInstructions, &files, &r.Actor.Kind, &r.Actor.ID, &r.Actor.Name, &judgeActor, &endActor); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ThinkTank{}, ErrNotFound
 		}
@@ -961,6 +967,9 @@ func scanThinkTank(row interface{ Scan(...any) error }) (ThinkTank, error) {
 	}
 	if err := json.Unmarshal([]byte(judgeActor), &r.JudgeBriefActor); err != nil {
 		return ThinkTank{}, fmt.Errorf("state: decode judge brief actor: %w", err)
+	}
+	if err := json.Unmarshal([]byte(endActor), &r.EndActor); err != nil {
+		return ThinkTank{}, fmt.Errorf("state: decode room end actor: %w", err)
 	}
 	if r.JudgeInstructions != "" {
 		r.JudgeBriefActor = briefActorOr(r.JudgeBriefActor, r.Actor)
@@ -1026,18 +1035,27 @@ func scanThinkTankAttempt(row interface{ Scan(...any) error }) (ThinkTankAttempt
 }
 
 const thinkTankEntryColumns = `room_id, seq, kind, agent_id, agent_name, project, body, attempt_id,
-  input_id, context, undiscussed, created_at`
+ input_id, context, undiscussed, created_at, actor`
+
+const thinkTankInputColumns = `input_id, room_id, command_id, kind, body, context, entry_seq, created_at, actor`
 
 func scanThinkTankEntry(row interface{ Scan(...any) error }) (ThinkTankEntry, error) {
 	var e ThinkTankEntry
-	var created string
+	var created, actor string
 	if err := row.Scan(&e.RoomID, &e.Seq, &e.Kind, &e.AgentID, &e.AgentName, &e.Project, &e.Body,
-		&e.AttemptID, &e.InputID, &e.Context, &e.Undiscussed, &created); err != nil {
+		&e.AttemptID, &e.InputID, &e.Context, &e.Undiscussed, &created, &actor); err != nil {
 		return ThinkTankEntry{}, fmt.Errorf("state: scan think tank entry: %w", err)
 	}
 	var err error
 	if e.CreatedAt, err = parseTime(created); err != nil {
 		return ThinkTankEntry{}, wrapTimeErr("think_tank_entry.created_at", err)
+	}
+	if err := json.Unmarshal([]byte(actor), &e.Actor); err != nil {
+		return ThinkTankEntry{}, fmt.Errorf("state: read entry actor: %w", err)
+	}
+	if e.Actor == nil && (e.Kind == ThinkTankEntryUser || e.Kind == ThinkTankEntryAnnotation) {
+		human := HumanThinkTankActor()
+		e.Actor = &human
 	}
 	return e, nil
 }
@@ -1102,7 +1120,7 @@ ORDER BY created_at, attempt_id`, roomID)
 	if err := closeRows(rows, "think tank attempts"); err != nil {
 		return ThinkTankDetail{}, err
 	}
-	rows, err = q.Query(`SELECT input_id, room_id, command_id, kind, body, context, entry_seq, created_at
+	rows, err = q.Query(`SELECT `+thinkTankInputColumns+`
 FROM think_tank_inputs WHERE room_id = ? AND entry_seq = 0 ORDER BY created_at, rowid`, roomID)
 	if err != nil {
 		return ThinkTankDetail{}, fmt.Errorf("state: read think tank inputs: %w", err)
@@ -1118,19 +1136,34 @@ FROM think_tank_inputs WHERE room_id = ? AND entry_seq = 0 ORDER BY created_at, 
 	if err := closeRows(rows, "think tank inputs"); err != nil {
 		return ThinkTankDetail{}, err
 	}
+	d.Controls, err = readThinkTankControls(q, roomID, 10)
+	if err != nil {
+		return ThinkTankDetail{}, err
+	}
+	d.AnnotationLaunches, d.AnnotationActive, err = readThinkTankAnnotationLaunches(q, roomID)
+	if err != nil {
+		return ThinkTankDetail{}, err
+	}
 	return d, nil
 }
 
 func scanThinkTankInput(row interface{ Scan(...any) error }) (ThinkTankInput, error) {
 	var in ThinkTankInput
-	var created string
+	var created, actor string
 	if err := row.Scan(&in.InputID, &in.RoomID, &in.CommandID, &in.Kind, &in.Body, &in.Context,
-		&in.EntrySeq, &created); err != nil {
+		&in.EntrySeq, &created, &actor); err != nil {
 		return ThinkTankInput{}, fmt.Errorf("state: scan think tank input: %w", err)
 	}
 	var err error
 	if in.CreatedAt, err = parseTime(created); err != nil {
 		return ThinkTankInput{}, wrapTimeErr("think_tank_input.created_at", err)
+	}
+	if err := json.Unmarshal([]byte(actor), &in.Actor); err != nil {
+		return ThinkTankInput{}, fmt.Errorf("state: read input actor: %w", err)
+	}
+	if in.Actor == nil {
+		human := HumanThinkTankActor()
+		in.Actor = &human
 	}
 	return in, nil
 }
@@ -1379,18 +1412,24 @@ func (s *Store) thinkTankTx(roomID string, fn func(*sql.Tx, ThinkTankDetail) err
 // then paused (FS-21.R18).
 func (s *Store) PauseThinkTank(roomID string) (ThinkTankDetail, error) {
 	return s.openThinkTankTx(roomID, func(tx *sql.Tx, d ThinkTankDetail) error {
-		if d.Room.Phase == ThinkTankPhaseEnded {
-			return thinkTankConflict("discussion has ended")
-		}
-		if d.Room.Control != ThinkTankRunning {
-			return errNoThinkTankChange
-		}
-		control := ThinkTankPaused
-		if d.Active != nil {
-			control = ThinkTankPauseRequested
-		}
-		return setThinkTankControlTx(tx, roomID, control)
+		return recordHumanThinkTankControl(tx, d, "pause", func() error {
+			return pauseThinkTankTx(tx, d, roomID)
+		})
 	})
+}
+
+func pauseThinkTankTx(tx *sql.Tx, d ThinkTankDetail, roomID string) error {
+	if d.Room.Phase == ThinkTankPhaseEnded {
+		return thinkTankConflict("discussion has ended")
+	}
+	if d.Room.Control != ThinkTankRunning {
+		return errNoThinkTankChange
+	}
+	control := ThinkTankPaused
+	if d.Active != nil {
+		control = ThinkTankPauseRequested
+	}
+	return setThinkTankControlTx(tx, roomID, control)
 }
 
 // ResumeThinkTank resumes progression and clears an intervention hold. A
@@ -1398,26 +1437,32 @@ func (s *Store) PauseThinkTank(roomID string) (ThinkTankDetail, error) {
 // new token (TS-14.R14).
 func (s *Store) ResumeThinkTank(roomID string) (ThinkTankDetail, error) {
 	return s.openThinkTankTx(roomID, func(tx *sql.Tx, d ThinkTankDetail) error {
-		if d.Room.Control == ThinkTankEndRequested {
-			return thinkTankConflict("discussion is ending")
-		}
-		if d.Room.Control == ThinkTankRunning && d.Room.Hold == "" {
-			return errNoThinkTankChange
-		}
-		if err := setThinkTankControlTx(tx, roomID, ThinkTankRunning); err != nil {
-			return err
-		}
-		hold := unretriedOpeningHold(d)
-		if d.Room.Phase == ThinkTankPhaseSetup {
-			for _, m := range d.Members {
-				if m.SetupState == ThinkTankSetupFailed {
-					hold = "Setup failed for a new participant. Retry launch, or end the discussion."
-					break
-				}
+		return recordHumanThinkTankControl(tx, d, "resume", func() error {
+			return resumeThinkTankTx(tx, d, roomID)
+		})
+	})
+}
+
+func resumeThinkTankTx(tx *sql.Tx, d ThinkTankDetail, roomID string) error {
+	if d.Room.Control == ThinkTankEndRequested {
+		return thinkTankConflict("discussion is ending")
+	}
+	if d.Room.Control == ThinkTankRunning && d.Room.Hold == "" {
+		return errNoThinkTankChange
+	}
+	if err := setThinkTankControlTx(tx, roomID, ThinkTankRunning); err != nil {
+		return err
+	}
+	hold := unretriedOpeningHold(d)
+	if d.Room.Phase == ThinkTankPhaseSetup {
+		for _, m := range d.Members {
+			if m.SetupState == ThinkTankSetupFailed {
+				hold = "Setup failed for a new participant. Retry launch, or end the discussion."
+				break
 			}
 		}
-		return setThinkTankHoldTx(tx, roomID, hold)
-	})
+	}
+	return setThinkTankHoldTx(tx, roomID, hold)
 }
 
 // unretriedOpeningHold keeps a room held while a failed opening awaits
@@ -1439,67 +1484,73 @@ func unretriedOpeningHold(d ThinkTankDetail) string {
 // Without failed openings this is the ordinary turn retry (Resume).
 func (s *Store) RetryThinkTankOpening(roomID, attemptID, commandID string) (ThinkTankDetail, error) {
 	return s.openThinkTankTx(roomID, func(tx *sql.Tx, d ThinkTankDetail) error {
-		if commandID != "" {
-			var bound string
-			err := tx.QueryRow(`SELECT attempt_id FROM think_tank_attempts WHERE room_id = ? AND retry_command_id = ?`,
-				roomID, commandID).Scan(&bound)
-			if err == nil {
-				if attemptID != "" && attemptID != bound {
-					return thinkTankConflict("command id reused for a different opening")
-				}
-				return errNoThinkTankChange
-			} else if !errors.Is(err, sql.ErrNoRows) {
-				return fmt.Errorf("state: read think tank retry command: %w", err)
+		return recordHumanThinkTankControl(tx, d, "retry turn", func() error {
+			return retryThinkTankOpeningTx(tx, d, roomID, attemptID, commandID)
+		})
+	})
+}
+
+func retryThinkTankOpeningTx(tx *sql.Tx, d ThinkTankDetail, roomID, attemptID, commandID string) error {
+	if commandID != "" {
+		var bound string
+		err := tx.QueryRow(`SELECT attempt_id FROM think_tank_attempts WHERE room_id = ? AND retry_command_id = ?`,
+			roomID, commandID).Scan(&bound)
+		if err == nil {
+			if attemptID != "" && attemptID != bound {
+				return thinkTankConflict("command id reused for a different opening")
 			}
+			return errNoThinkTankChange
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("state: read think tank retry command: %w", err)
 		}
-		failed := unretriedThinkTankOpenings(d)
-		if attemptID == "" && len(failed) == 0 {
-			if d.Room.Control == ThinkTankEndRequested {
-				return thinkTankConflict("discussion is ending")
-			}
-			if d.Room.Control == ThinkTankRunning && d.Room.Hold == "" {
-				return errNoThinkTankChange
-			}
-			if err := setThinkTankControlTx(tx, roomID, ThinkTankRunning); err != nil {
-				return err
-			}
-			return setThinkTankHoldTx(tx, roomID, "")
+	}
+	failed := unretriedThinkTankOpenings(d)
+	if attemptID == "" && len(failed) == 0 {
+		if d.Room.Control == ThinkTankEndRequested {
+			return thinkTankConflict("discussion is ending")
 		}
-		if d.Room.Phase != ThinkTankPhaseOpenings || d.Room.Control == ThinkTankEndRequested {
-			return thinkTankConflict("openings have closed")
+		if d.Room.Control == ThinkTankRunning && d.Room.Hold == "" {
+			return errNoThinkTankChange
 		}
-		var target *ThinkTankAttempt
-		switch {
-		case attemptID != "":
-			for i := range d.Attempts {
-				if d.Attempts[i].AttemptID == attemptID && d.Attempts[i].Turn == ThinkTankTurnOpening {
-					target = &d.Attempts[i]
-				}
-			}
-			if target == nil {
-				return thinkTankInvalid("no such opening attempt")
-			}
-			if target.State == ThinkTankAttemptRetried {
-				return errNoThinkTankChange
-			}
-			if target.State != ThinkTankAttemptFailed {
-				return thinkTankConflict("that opening did not fail")
-			}
-		case len(failed) > 1:
-			return thinkTankConflict("several openings failed; choose which to retry")
-		default:
-			target = &failed[0]
-		}
-		if _, err := tx.Exec(`UPDATE think_tank_attempts SET state = ?, retry_command_id = ? WHERE attempt_id = ?`,
-			ThinkTankAttemptRetried, commandID, target.AttemptID); err != nil {
-			return fmt.Errorf("state: retry think tank opening: %w", err)
-		}
-		after, err := readThinkTankDetail(tx, roomID)
-		if err != nil {
+		if err := setThinkTankControlTx(tx, roomID, ThinkTankRunning); err != nil {
 			return err
 		}
-		return setThinkTankHoldTx(tx, roomID, unretriedOpeningHold(after))
-	})
+		return setThinkTankHoldTx(tx, roomID, "")
+	}
+	if d.Room.Phase != ThinkTankPhaseOpenings || d.Room.Control == ThinkTankEndRequested {
+		return thinkTankConflict("openings have closed")
+	}
+	var target *ThinkTankAttempt
+	switch {
+	case attemptID != "":
+		for i := range d.Attempts {
+			if d.Attempts[i].AttemptID == attemptID && d.Attempts[i].Turn == ThinkTankTurnOpening {
+				target = &d.Attempts[i]
+			}
+		}
+		if target == nil {
+			return thinkTankInvalid("no such opening attempt")
+		}
+		if target.State == ThinkTankAttemptRetried {
+			return errNoThinkTankChange
+		}
+		if target.State != ThinkTankAttemptFailed {
+			return thinkTankConflict("that opening did not fail")
+		}
+	case len(failed) > 1:
+		return thinkTankConflict("several openings failed; choose which to retry")
+	default:
+		target = &failed[0]
+	}
+	if _, err := tx.Exec(`UPDATE think_tank_attempts SET state = ?, retry_command_id = ? WHERE attempt_id = ?`,
+		ThinkTankAttemptRetried, commandID, target.AttemptID); err != nil {
+		return fmt.Errorf("state: retry think tank opening: %w", err)
+	}
+	after, err := readThinkTankDetail(tx, roomID)
+	if err != nil {
+		return err
+	}
+	return setThinkTankHoldTx(tx, roomID, unretriedOpeningHold(after))
 }
 
 // ThinkTankLimitChange raises one participant's turn ceiling to an absolute
@@ -1528,50 +1579,56 @@ func (s *Store) IncreaseThinkTankTurnLimit(c ThinkTankLimitChange) (ThinkTankDet
 		return ThinkTankDetail{}, thinkTankInvalid("the new turn limit must be higher than the current one")
 	}
 	return s.openThinkTankTx(c.RoomID, func(tx *sql.Tx, d ThinkTankDetail) error {
-		var agent string
-		var expected, limit int
-		err := tx.QueryRow(`SELECT agent_id, expected, turn_limit FROM think_tank_limit_commands WHERE room_id = ? AND command_id = ?`,
-			c.RoomID, c.CommandID).Scan(&agent, &expected, &limit)
-		if err == nil {
-			if agent != c.AgentID || expected != c.Expected || limit != c.Limit {
-				return thinkTankConflict("command id reused for a different change")
-			}
-			return errNoThinkTankChange
-		} else if !errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("state: read think tank limit command: %w", err)
-		}
-		if d.Room.Phase != ThinkTankPhaseOpenings && d.Room.Phase != ThinkTankPhaseDiscussion {
-			return thinkTankConflict("turn limits can only change while discussion is open")
-		}
-		if d.Room.Control == ThinkTankEndRequested {
-			return thinkTankConflict("discussion is ending")
-		}
-		var member *ThinkTankMember
-		for i := range d.Members {
-			if d.Members[i].AgentID == c.AgentID && d.Members[i].Role == ThinkTankRoleParticipant {
-				member = &d.Members[i]
-			}
-		}
-		if member == nil {
-			return thinkTankInvalid("%s is not a participant", c.AgentID)
-		}
-		if member.Cap != c.Expected {
-			return thinkTankConflict("the turn limit is now %d", member.Cap)
-		}
-		state := member.State
-		if state == ThinkTankMemberExhausted && member.Completed < c.Limit {
-			state = ThinkTankMemberActive
-		}
-		if _, err := tx.Exec(`UPDATE think_tank_members SET cap = ?, state = ? WHERE room_id = ? AND agent_id = ?`,
-			c.Limit, state, c.RoomID, c.AgentID); err != nil {
-			return fmt.Errorf("state: raise think tank turn limit: %w", err)
-		}
-		if _, err := tx.Exec(`INSERT INTO think_tank_limit_commands(room_id, command_id, agent_id, expected, turn_limit, created_at)
-VALUES(?, ?, ?, ?, ?, ?)`, c.RoomID, c.CommandID, c.AgentID, c.Expected, c.Limit, formatTime(timeNow())); err != nil {
-			return fmt.Errorf("state: record think tank limit command: %w", err)
-		}
-		return nil
+		return recordHumanThinkTankControl(tx, d, "increase", func() error {
+			return increaseThinkTankLimitTx(tx, d, c)
+		})
 	})
+}
+
+func increaseThinkTankLimitTx(tx *sql.Tx, d ThinkTankDetail, c ThinkTankLimitChange) error {
+	var agent string
+	var expected, limit int
+	err := tx.QueryRow(`SELECT agent_id, expected, turn_limit FROM think_tank_limit_commands WHERE room_id = ? AND command_id = ?`,
+		c.RoomID, c.CommandID).Scan(&agent, &expected, &limit)
+	if err == nil {
+		if agent != c.AgentID || expected != c.Expected || limit != c.Limit {
+			return thinkTankConflict("command id reused for a different change")
+		}
+		return errNoThinkTankChange
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("state: read think tank limit command: %w", err)
+	}
+	if d.Room.Phase != ThinkTankPhaseOpenings && d.Room.Phase != ThinkTankPhaseDiscussion {
+		return thinkTankConflict("turn limits can only change while discussion is open")
+	}
+	if d.Room.Control == ThinkTankEndRequested {
+		return thinkTankConflict("discussion is ending")
+	}
+	var member *ThinkTankMember
+	for i := range d.Members {
+		if d.Members[i].AgentID == c.AgentID && d.Members[i].Role == ThinkTankRoleParticipant {
+			member = &d.Members[i]
+		}
+	}
+	if member == nil {
+		return thinkTankInvalid("%s is not a participant", c.AgentID)
+	}
+	if member.Cap != c.Expected {
+		return thinkTankConflict("the turn limit is now %d", member.Cap)
+	}
+	state := member.State
+	if state == ThinkTankMemberExhausted && member.Completed < c.Limit {
+		state = ThinkTankMemberActive
+	}
+	if _, err := tx.Exec(`UPDATE think_tank_members SET cap = ?, state = ? WHERE room_id = ? AND agent_id = ?`,
+		c.Limit, state, c.RoomID, c.AgentID); err != nil {
+		return fmt.Errorf("state: raise think tank turn limit: %w", err)
+	}
+	if _, err := tx.Exec(`INSERT INTO think_tank_limit_commands(room_id, command_id, agent_id, expected, turn_limit, created_at)
+VALUES(?, ?, ?, ?, ?, ?)`, c.RoomID, c.CommandID, c.AgentID, c.Expected, c.Limit, formatTime(timeNow())); err != nil {
+		return fmt.Errorf("state: record think tank limit command: %w", err)
+	}
+	return nil
 }
 
 func setThinkTankControlTx(tx *sql.Tx, roomID, control string) error {
@@ -1586,14 +1643,25 @@ func setThinkTankControlTx(tx *sql.Tx, roomID, control string) error {
 // any participant's private work (FS-21.R32).
 func (s *Store) EndThinkTank(roomID string) (ThinkTankDetail, error) {
 	return s.openThinkTankTx(roomID, func(tx *sql.Tx, d ThinkTankDetail) error {
-		if d.Room.Phase == ThinkTankPhaseEnded || d.Room.Control == ThinkTankEndRequested {
-			return errNoThinkTankChange
-		}
-		if d.Active != nil {
-			return setThinkTankControlTx(tx, roomID, ThinkTankEndRequested)
-		}
-		return endThinkTankTx(tx, d, ThinkTankEndOperator)
+		return recordHumanThinkTankControl(tx, d, "end", func() error {
+			return requestThinkTankEndTx(tx, d, HumanThinkTankActor())
+		})
 	})
+}
+
+func requestThinkTankEndTx(tx *sql.Tx, d ThinkTankDetail, actor ThinkTankActor) error {
+	if d.Room.Phase == ThinkTankPhaseEnded || d.Room.Control == ThinkTankEndRequested {
+		return errNoThinkTankChange
+	}
+	roomID := d.Room.RoomID
+	raw, _ := json.Marshal(actor)
+	if _, err := tx.Exec(`UPDATE think_tanks SET end_actor = ? WHERE room_id = ?`, string(raw), roomID); err != nil {
+		return err
+	}
+	if d.Active != nil {
+		return setThinkTankControlTx(tx, roomID, ThinkTankEndRequested)
+	}
+	return endThinkTankTx(tx, d, ThinkTankEndOperator)
 }
 
 // endThinkTankTx ends discussion. Completed withheld openings publish as a
@@ -1694,19 +1762,20 @@ func insertThinkTankEntryTx(tx *sql.Tx, e ThinkTankEntry) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
+	actor, _ := json.Marshal(e.Actor)
 	if _, err := tx.Exec(`
 INSERT INTO think_tank_entries(room_id, seq, kind, agent_id, agent_name, project, body, attempt_id,
-  input_id, context, created_at)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  input_id, context, created_at, actor)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		e.RoomID, seq, e.Kind, e.AgentID, e.AgentName, e.Project, e.Body, e.AttemptID, e.InputID,
-		e.Context, formatTime(timeNow())); err != nil {
+		e.Context, formatTime(timeNow()), string(actor)); err != nil {
 		return 0, fmt.Errorf("state: insert think tank entry: %w", err)
 	}
 	return seq, nil
 }
 
 func publishPendingInputsTx(tx *sql.Tx, roomID string) error {
-	rows, err := tx.Query(`SELECT input_id, room_id, command_id, kind, body, context, entry_seq, created_at
+	rows, err := tx.Query(`SELECT `+thinkTankInputColumns+`
 FROM think_tank_inputs WHERE room_id = ? AND entry_seq = 0 ORDER BY created_at, rowid`, roomID)
 	if err != nil {
 		return fmt.Errorf("state: read pending think tank inputs: %w", err)
@@ -1725,7 +1794,7 @@ FROM think_tank_inputs WHERE room_id = ? AND entry_seq = 0 ORDER BY created_at, 
 	}
 	for _, in := range pending {
 		seq, err := insertThinkTankEntryTx(tx, ThinkTankEntry{RoomID: roomID, Kind: in.Kind, Body: in.Body,
-			InputID: in.InputID, Context: in.Context})
+			InputID: in.InputID, Context: in.Context, Actor: in.Actor})
 		if err != nil {
 			return err
 		}
@@ -2064,14 +2133,59 @@ func unretriedThinkTankOpenings(d ThinkTankDetail) []ThinkTankAttempt {
 // the room is paused or ended with no active attempt or running judge
 // (FS-21.R40); pending room work, including an unstarted judge, goes with it.
 func (s *Store) DeleteThinkTank(roomID string) error {
+	commandID, err := s.deleteThinkTank(roomID, nil, 0)
+	if err != nil {
+		return err
+	}
+	return s.FinishThinkTankDeletion(commandID)
+}
+
+func (s *Store) CommitAgentThinkTankDeletion(c ThinkTankAgentCommand, action ThinkTankControl) (string, error) {
+	if _, _, err := c.identity(); err != nil {
+		return "", err
+	}
+	if action.Confirm != c.RoomID {
+		return "", thinkTankInvalid("confirm_room_id must exactly match room_id")
+	}
+	return s.deleteThinkTank(c.RoomID, &c, action.Revision)
+}
+
+func (s *Store) deleteThinkTank(roomID string, command *ThinkTankAgentCommand, revision int64) (string, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return fmt.Errorf("state: begin delete think tank: %w", err)
+		return "", fmt.Errorf("state: begin delete think tank: %w", err)
 	}
 	defer tx.Rollback()
 	d, err := readThinkTankDetail(tx, roomID)
 	if err != nil {
-		return err
+		return "", err
+	}
+	if command != nil {
+		if _, found, err := readThinkTankCommand(tx, *command); err != nil {
+			return "", err
+		} else if found {
+			return "", thinkTankConflict("request id already applied")
+		}
+		if err := requireThinkTankControlRevision(d, revision); err != nil {
+			return "", err
+		}
+	}
+	if err := deleteThinkTankTx(tx, d); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", fmt.Errorf("state: commit delete think tank: %w", err)
+	}
+	if len(d.Room.Attachments) != 0 {
+		return d.Room.CommandID, nil
+	}
+	return "", nil
+}
+
+func deleteThinkTankTx(tx *sql.Tx, d ThinkTankDetail) error {
+	roomID := d.Room.RoomID
+	if d.AnnotationActive {
+		return thinkTankConflict("an annotation recipient is starting or receiving delivery")
 	}
 	if d.Active != nil {
 		return thinkTankConflict("a room turn is active")
@@ -2113,11 +2227,12 @@ SELECT agent_create_key FROM think_tanks WHERE room_id = ? AND agent_create_key 
 	if _, err := tx.Exec(`DELETE FROM think_tanks WHERE room_id = ?`, roomID); err != nil {
 		return fmt.Errorf("state: delete think tank: %w", err)
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("state: commit delete think tank: %w", err)
-	}
-	if len(d.Room.Attachments) != 0 {
-		if err := s.DrainThinkTankBlobCleanup(d.Room.CommandID); err != nil {
+	return nil
+}
+
+func (s *Store) FinishThinkTankDeletion(commandID string) error {
+	if commandID != "" {
+		if err := s.DrainThinkTankBlobCleanup(commandID); err != nil {
 			return errors.Join(ErrThinkTankBlobCleanup, err)
 		}
 	}

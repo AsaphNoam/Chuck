@@ -16,7 +16,8 @@ func PrivateThinkTankTool(names ...string) string {
 		}
 		switch name {
 		case "list_think_tank_options", "list_think_tanks", "list_think_tank_templates",
-			"get_think_tank_template", "inspect_think_tank", "create_think_tank", "save_think_tank_template":
+			"get_think_tank_template", "inspect_think_tank", "create_think_tank", "save_think_tank_template",
+			"send_think_tank_message", "control_think_tank", "annotate_think_tank":
 			return name
 		}
 	}

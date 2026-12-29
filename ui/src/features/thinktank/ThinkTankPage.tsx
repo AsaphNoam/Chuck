@@ -316,7 +316,8 @@ function Room({ room }: { room: ThinkTankDetail }) {
             {shownEntries.map((entry) => {
               const member = room.members.find((m) => m.agent_id === entry.agent_id);
               const event = entry.kind === "departure" || entry.kind === "missing_opening" || entry.kind === "pass";
-              const user = !!entry.input_id;
+              const intervention = !!entry.input_id;
+              const human = intervention && (!entry.actor || entry.actor.kind === "human");
               return (
                 <li key={entry.seq} data-discussion-seq={entry.seq}>
                   {entry.seq === firstOpening && <RoundLabel label="Independent openings" note="revealed together" />}
@@ -324,12 +325,12 @@ function Room({ room }: { room: ThinkTankDetail }) {
                   <article
                     className="think-tank-entry"
                     data-slot="entry"
-                    data-variant={user ? "user" : entry.kind}
-                    data-speaker-slot={user || event || entry.kind === "stage_context" ? undefined : speakerSlot(member)}
+                    data-variant={human ? "user" : entry.kind}
+                    data-speaker-slot={intervention || event || entry.kind === "stage_context" ? undefined : speakerSlot(member)}
                     onContextMenu={(mouse) => annotateEntry(mouse, entry)}
                   >
-                    {user && <span className="think-tank-avatar" aria-hidden="true">Y</span>}
-                    {!user && !event && member && <span className="think-tank-avatar" aria-hidden="true">{initials(member.name)}</span>}
+                    {intervention && <span className="think-tank-avatar" aria-hidden="true">{human ? "Y" : initials(entryAuthor(entry))}</span>}
+                    {!intervention && !event && member && <span className="think-tank-avatar" aria-hidden="true">{initials(member.name)}</span>}
                     {event && <span className="think-tank-event-symbol" aria-hidden="true">{entry.kind === "departure" ? "↗" : entry.kind === "pass" ? "–" : "○"}</span>}
                     <div className="think-tank-entry-main">
                       <header className="think-tank-entry-meta">
@@ -386,6 +387,9 @@ function Room({ room }: { room: ThinkTankDetail }) {
                 : room.phase === "setup" ? "Messages are shared when discussion starts."
                   : room.active || room.pending.length > 0 ? "Queued messages are shared after the current turn." : "Messages are shared with everyone."}
             </p>}
+            {!ended && room.pending.some(({ actor }) => actor?.kind === "agent") && (
+              <p className="think-tank-pending">Queued from {[...new Set(room.pending.map(({ actor }) => actor?.name || "You"))].join(", ")}</p>
+            )}
             <div className="think-tank-status-actions">
               {room.phase === "setup" && room.hold && <Button type="button" onClick={() => act(() => retry.mutateAsync({ target: "setup" }))}>Retry launch</Button>}
               {failedOpenings.map((a) => (
@@ -419,9 +423,22 @@ function Room({ room }: { room: ThinkTankDetail }) {
               <span className="think-tank-goal-preview">{room.goal}</span>
             </summary>
             <p>{room.goal}</p>
+            {room.actor && <p className="think-tank-goal-files">Created by {room.actor.kind === "human" ? "you" : room.actor.name}</p>}
             {room.attachments.length > 0 && <p className="think-tank-goal-files">Attached: {room.attachments.map((f) => f.name).join(", ")}</p>}
-            {room.judge.instructions && <p className="think-tank-goal-files">Synthesis instructions: {room.judge.instructions}</p>}
+            {room.judge.instructions && <p className="think-tank-goal-files">Synthesis instructions{room.judge.brief_actor && ` from ${room.judge.brief_actor.name}`}: {room.judge.instructions}</p>}
           </details>
+          {room.recent_controls.length > 0 && (
+            <details className="think-tank-goal" data-slot="controls">
+              <summary><strong>Recent controls</strong><span className="think-tank-goal-chevron" aria-hidden="true">›</span></summary>
+              <ul className="think-tank-control-history">
+                {room.recent_controls.map((record) => (
+                  <li key={record.revision}>
+                    <strong>{record.actor.name}</strong> · {record.action}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
           <div className="think-tank-side-heading"><h2>Participants</h2><span>{participants.length}</span></div>
           <ul className="think-tank-members">
             {participants.map((m) => (
@@ -656,7 +673,7 @@ function MemberCard({ room, member: m, label, project, runtime, children }: {
       {(m.instructions || canRaise) && (
         <details className="think-tank-member-instructions">
           <summary>Actions for {label}</summary>
-          {m.instructions && <p><strong>Instructions</strong><br />{m.instructions}</p>}
+          {m.instructions && <p><strong>Instructions{m.brief_actor && ` from ${m.brief_actor.name}`}</strong><br />{m.instructions}</p>}
           {canRaise && <TurnLimitEditor room={room} member={m} />}
         </details>
       )}

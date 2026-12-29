@@ -152,6 +152,7 @@ func TestEmbeddedSkillUsesBoundedProgressiveReferences(t *testing.T) {
 	room := string(files["references/think-tanks.md"])
 	for _, phrase := range []string{"`read_think_tank`", "`submit_think_tank_turn`", "ceiling, not a quota",
 		"`create_think_tank`", "`inspect_think_tank`", "`request_id`", "`save_think_tank_template`",
+		"`control_think_tank`", "`send_think_tank_message`", "`annotate_think_tank`", "`confirm_room_id`",
 		"including a nonmember", "by an agent or the person"} {
 		if !strings.Contains(room, phrase) {
 			t.Errorf("think tank reference is missing %q", phrase)

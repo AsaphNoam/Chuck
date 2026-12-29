@@ -1473,6 +1473,41 @@ CREATE TRIGGER think_tank_discovery_insert AFTER INSERT ON think_tanks BEGIN
   INSERT INTO think_tank_discovery(room_id) VALUES (NEW.room_id);
 END;`,
 	},
+	{
+		version: 113,
+		sql: `
+ALTER TABLE think_tank_inputs ADD COLUMN actor TEXT NOT NULL DEFAULT 'null';
+ALTER TABLE think_tank_entries ADD COLUMN actor TEXT NOT NULL DEFAULT 'null';
+ALTER TABLE think_tanks ADD COLUMN end_actor TEXT NOT NULL DEFAULT 'null';
+CREATE TABLE think_tank_room_commands (
+  room_id TEXT NOT NULL REFERENCES think_tanks(room_id) ON DELETE CASCADE,
+  command_key TEXT NOT NULL,
+  intent TEXT NOT NULL,
+  operation TEXT NOT NULL,
+  actor TEXT NOT NULL,
+  result TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY(room_id, command_key)
+);
+CREATE TABLE think_tank_annotation_launches (
+  room_id TEXT NOT NULL REFERENCES think_tanks(room_id) ON DELETE CASCADE,
+  command_key TEXT NOT NULL,
+  intent TEXT NOT NULL,
+  agent_id TEXT NOT NULL UNIQUE,
+  generation TEXT NOT NULL,
+  state TEXT NOT NULL CHECK(state IN ('launching','confirmed','failed','uncertain','delivered')),
+  active INTEGER NOT NULL CHECK(active IN (0,1)),
+  PRIMARY KEY(room_id, command_key)
+);
+CREATE TRIGGER think_tank_annotation_confirm_start AFTER INSERT ON running
+WHEN NEW.interface = 'chat' BEGIN
+  UPDATE think_tanks SET revision = revision + 1, updated_at = NEW.started_at
+    WHERE room_id IN (SELECT room_id FROM think_tank_annotation_launches
+      WHERE agent_id = NEW.agent_id AND generation = NEW.generation AND active = 1 AND state = 'launching');
+  UPDATE think_tank_annotation_launches SET state = 'confirmed'
+    WHERE agent_id = NEW.agent_id AND generation = NEW.generation AND active = 1 AND state = 'launching';
+END;`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {
