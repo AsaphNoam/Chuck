@@ -61,6 +61,8 @@ chmod u+x install.sh && ./install.sh
 The installer checks the download against its published SHA-256 manifest. Run from a terminal as
 above, it may offer to add Chuck to your `PATH` (zsh on macOS, Bash on Ubuntu), then opens the
 dashboard for provider setup.
+Use this installer once when upgrading from a release that requires bundled provider executables
+to a release with a provider-free archive. After that upgrade, `chuck update` works as usual.
 It never asks for credentials itself. Piping it instead (`curl … | bash`) installs
 non-interactively: it prompts for nothing, starts nothing and prints the `dashboard start` command
 to run next. For explicit sign-in or manual startup later:

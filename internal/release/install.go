@@ -133,17 +133,3 @@ func (l *Layout) InstallWithLock(archivePath string, m ReleaseManifest) (string,
 	}
 	return name, l.transition(before, releaseSelection{Name: name, Tree: a.Tree})
 }
-
-// PreviousIsLegacy lets rollback disclose the effective provider behavior
-// before selecting a predecessor.
-func (l *Layout) PreviousIsLegacy() bool {
-	if !l.Converted() {
-		return false
-	}
-	name, ok, err := l.Previous()
-	if err != nil || !ok {
-		return false
-	}
-	a, err := l.readAdmission(name)
-	return err == nil && a.Legacy
-}

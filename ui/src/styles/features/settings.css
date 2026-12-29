@@ -397,7 +397,6 @@
   cursor: pointer;
 }
 
-.backend-provider-modes,
 .backend-provider-status {
   align-items: center;
   display: flex;

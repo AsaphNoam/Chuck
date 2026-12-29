@@ -764,7 +764,7 @@ describe("BackendsEditor", () => {
       },
     };
 
-    it("shows the saved next-start provider and saves Bundle without deleting overrides", async () => {
+    it("shows the next-start provider and saves its executable without deleting other overrides", async () => {
       let putBody: { backends: Record<string, { provider_mode?: string; env?: Record<string, string> }> } | null = null;
       server.use(
         http.get("/api/backends", () => HttpResponse.json({ ...savedDoc, backend_support: BACKEND_SUPPORT_WIRE, provider_runtimes: runtimes() })),
@@ -775,41 +775,32 @@ describe("BackendsEditor", () => {
       );
       renderWithQuery(<BackendsEditor />);
       expect(await screen.findByText(/Next start: Installed \(backend path\) Claude Code · \/Users\/me\/bin\/claude · version not checked/)).toBeInTheDocument();
-      expect(screen.getByRole("radio", { name: "Installed provider (default)" })).toBeChecked();
       expect(screen.getByLabelText("Executable path")).toHaveValue("/Users/me/bin/claude");
 
-      fireEvent.click(screen.getByRole("radio", { name: "Chuck bundle" }));
-      expect(screen.getByText(/are inactive while the Chuck bundle is selected/)).toBeInTheDocument();
+      fireEvent.change(screen.getByLabelText("Executable path"), { target: { value: "claude-beta" } });
       expect(screen.getByText("This backend has unsaved changes.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Save & check" })).toBeEnabled();
 
       fireEvent.click(screen.getByText("Save"));
       await waitFor(() => expect(putBody).not.toBeNull());
-      expect(putBody!.backends.claude.provider_mode).toBe("bundled");
-      expect(putBody!.backends.claude.env).toEqual({ CLAUDE_CODE_EXECUTABLE: "/Users/me/bin/claude", ANTHROPIC_BASE_URL: "https://proxy" });
+      expect(putBody!.backends.claude.provider_mode).toBeUndefined();
+      expect(putBody!.backends.claude.env).toEqual({ CLAUDE_CODE_EXECUTABLE: "claude-beta", ANTHROPIC_BASE_URL: "https://proxy" });
       expect((putBody as unknown as Record<string, unknown>).provider_runtimes).toBeUndefined();
     });
 
-    it("edits only the executable entry and clears provider mode on a type change", async () => {
+    it("hides the provider executable control on backends without path overrides", async () => {
       let putBody: { backends: Record<string, { type: string; provider_mode?: string; env?: Record<string, string> }> } | null = null;
       server.use(
-        http.get("/api/backends", () => HttpResponse.json({ ...savedDoc, backends: { claude: { ...savedDoc.backends.claude, provider_mode: "bundled" } }, backend_support: BACKEND_SUPPORT_WIRE })),
+        http.get("/api/backends", () => HttpResponse.json({ ...savedDoc, backend_support: BACKEND_SUPPORT_WIRE })),
         http.put("/api/backends", async ({ request }) => {
           putBody = (await request.json()) as typeof putBody;
           return HttpResponse.json({ ...savedDoc, credentials: {} });
         }),
       );
       renderWithQuery(<BackendsEditor />);
-      fireEvent.click(await screen.findByRole("radio", { name: "Installed provider (default)" }));
-      fireEvent.change(screen.getByLabelText("Executable path"), { target: { value: "claude-beta" } });
-      fireEvent.click(screen.getByText("Save"));
-      await waitFor(() => expect(putBody).not.toBeNull());
-      expect(putBody!.backends.claude.provider_mode).toBe("installed");
-      expect(putBody!.backends.claude.env).toEqual({ CLAUDE_CODE_EXECUTABLE: "claude-beta", ANTHROPIC_BASE_URL: "https://proxy" });
-
-      putBody = null;
+      await screen.findByLabelText("Executable path");
       fireEvent.change(screen.getAllByRole("combobox")[0], { target: { value: "opencode-acp" } });
-      expect(screen.queryByRole("radio", { name: "Chuck bundle" })).not.toBeInTheDocument();
+      expect(screen.queryByLabelText("Executable path")).not.toBeInTheDocument();
       fireEvent.click(screen.getByText("Save"));
       await waitFor(() => expect(putBody).not.toBeNull());
       expect(putBody!.backends.claude.provider_mode).toBeUndefined();

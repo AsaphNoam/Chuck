@@ -84,8 +84,8 @@ describe("provider_runtimes parsing", () => {
       codex: null,
     });
     expect(parsed).toEqual({ claude: { sonnet: { source: "detected", state: "available", path: "/bin/claude" } } });
-    const res = withBackendSupport({ ...catalog, provider_runtimes: { claude: { sonnet: { source: "bundled", state: "bundle_unavailable" } } } });
-    expect(res.provider_runtimes.claude.sonnet.state).toBe("bundle_unavailable");
+    const res = withBackendSupport({ ...catalog, provider_runtimes: { claude: { sonnet: { source: "detected", state: "missing" } } } });
+    expect(res.provider_runtimes.claude.sonnet.state).toBe("missing");
     expect(withBackendSupport({ ...catalog }).provider_runtimes).toEqual({});
     expect(JSON.parse(JSON.stringify(editableBackendsConfig(res)))).toEqual(catalog);
   });

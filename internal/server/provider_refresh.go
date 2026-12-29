@@ -25,13 +25,12 @@ import (
 // same executable; an available path with no version is unverified, not
 // incompatible.
 type providerRuntime struct {
-	Source          string `json:"source"`
-	State           string `json:"state"`
-	Path            string `json:"path,omitempty"`
-	Version         string `json:"version,omitempty"`
-	CheckedAt       string `json:"checked_at,omitempty"`
-	BundleAvailable bool   `json:"bundle_available"`
-	Problem         string `json:"problem,omitempty"`
+	Source    string `json:"source"`
+	State     string `json:"state"`
+	Path      string `json:"path,omitempty"`
+	Version   string `json:"version,omitempty"`
+	CheckedAt string `json:"checked_at,omitempty"`
+	Problem   string `json:"problem,omitempty"`
 }
 
 // providerObservation is a version a Refresh provider accepted for one
@@ -90,16 +89,6 @@ func (s *Server) publishProviderObservation(backendID, modelID string, obs provi
 // observation. It only resolves and stats: no provider command runs.
 func (s *Server) providerRuntimeFor(backendID, modelID string, sel providerexec.Selection) providerRuntime {
 	out := providerRuntime{Source: sel.Source, State: sel.State, Path: sel.Path, Version: sel.Version, Problem: sel.Problem}
-	if sel.Provider.EnvKey != "" {
-		bundle, _ := providerexec.Resolve(providerexec.Input{BackendType: sel.Provider.ID + "-acp", Mode: config.ProviderModeBundled, ProcessEnv: os.Environ()})
-		out.BundleAvailable = bundle.Available()
-	}
-	if sel.Provider.ID == "antigravity" {
-		bundle, _ := providerexec.ResolveAdapter(providerexec.Input{
-			BackendType: "antigravity-acp", Mode: config.ProviderModeBundled, ProcessEnv: os.Environ(),
-		})
-		out.BundleAvailable = bundle.Available()
-	}
 	if !sel.Available() {
 		return out
 	}
@@ -227,7 +216,6 @@ func (s *Server) handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		latest.Backends[backendID] = *req.Backend
-		latest.RetainAntigravitySelections(current)
 		if validation := config.ValidateBackendsConfig(&latest); validation != nil {
 			s.catalogMu.Unlock()
 			writeValidationError(w, validation)

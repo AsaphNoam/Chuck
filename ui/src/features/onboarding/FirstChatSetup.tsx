@@ -13,7 +13,7 @@ import { backendIdFor } from "../settings/AddBackendDialog";
 type Check = { pending: boolean; result?: RefreshProviderResponse; error?: string; identity?: string };
 
 function readinessIdentity(backend: Backend, modelId = backend.default_model): string {
-  return JSON.stringify({ type: backend.type, provider_mode: backend.provider_mode ?? "installed", env: backend.env ?? {}, modelId, model: backend.models[modelId] });
+  return JSON.stringify({ type: backend.type, env: backend.env ?? {}, modelId, model: backend.models[modelId] });
 }
 
 const seededProviders = ["claude", "codex"];
@@ -60,7 +60,7 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
   const repairTarget = useRef<string>();
   const eligible = (config?.onboarding.launchable_projects ?? []).filter((id) => projectsQuery.data?.[id] && !projectsQuery.data[id].archived);
 
-  const check = useCallback(async (id: string, action: "check" | "bundle" | "import" = "check", chosenModel?: string) => {
+  const check = useCallback(async (id: string, action: "check" | "import" = "check", chosenModel?: string) => {
     const current = savedCatalog.current;
     const generation = (generations.current[id] ?? 0) + 1;
     generations.current[id] = generation;
@@ -74,7 +74,7 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
         backendId: id,
         modelId: chosenModel,
         catalogEtag: current.catalogEtag,
-        ...(action === "bundle" ? { backend: { ...current.backends[id], provider_mode: "bundled" as const } } : { checkOnly: action === "check" }),
+        checkOnly: action === "check",
       });
       if (generations.current[id] !== generation) return;
       setChecks((previous) => ({ ...previous, [id]: { pending: false, result, identity: readinessIdentity(result.backend ?? current.backends[id], chosenModel) } }));
@@ -246,7 +246,7 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
               const outcome = checks[id];
               const result = outcome?.result;
               const detail = result?.credentials?.detail;
-              const missing = result?.runtime?.state === "missing";
+              const missing = result?.runtime?.state === "missing" && result.runtime.source === "detected";
               const runtimeProblem = result?.runtime ? describeProviderRuntime(entry.type, result.runtime).problem : undefined;
               return <div className="form-field" key={id}>
                 <strong>{providerName(entry.type)}</strong>
@@ -254,7 +254,6 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
                 {!outcome?.pending && !ready(id) && <>
                   {detail === "not_logged_in" && <p className="form-hint">Run <code>chuck auth {id}</code> in your terminal, then check again.</p>}
                   {missing && <a href={providerInstallURL(entry.type)} target="_blank" rel="noopener">Install {providerName(entry.type)}</a>}
-                  {missing && result?.runtime?.bundle_available && <button type="button" onClick={() => void check(id, "bundle")} disabled={pending}>Use Chuck bundle</button>}
                   <button className="ad-button-secondary onboarding-provider-action" type="button" onClick={() => void check(id)} disabled={pending}>Check again</button>
                   <a href={backendSettingsHref(id)} target="_blank" rel="noopener" onClick={() => { repairTarget.current = id; }} aria-label={`Open backend settings for ${providerName(entry.type)} in a new tab`}>Open backend settings ↗</a>
                 </>}

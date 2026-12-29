@@ -77,7 +77,7 @@ function backendsFixture() {
           sonnet: { source: "detected", state: "available", path: "/Users/me/.local/bin/claude", version: "2.1.300", checked_at: "2026-10-04T10:00:00Z" },
           haiku: { source: "model", state: "missing", path: "/old/claude" },
         },
-        codex: { "gpt-4o": { source: "bundled", state: "available", path: "/app/runtime/codex" } },
+        codex: { "gpt-4o": { source: "detected", state: "available", path: "/usr/local/bin/codex" } },
       } as unknown,
   };
 }
@@ -228,8 +228,7 @@ describe("NewAgentModal", () => {
     expect(await screen.findByText(/The Claude Code executable path was not found/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open backend settings (opens in a new tab)" })).toHaveAttribute("href", "/settings?tab=backends&backend=claude");
     choose("Backend", "Codex");
-    expect(await screen.findByText(/Chuck bundle Codex · \/app\/runtime\/codex · version not checked/)).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "Chuck bundle" })).toBeNull();
+    expect(await screen.findByText(/Installed Codex · \/usr\/local\/bin\/codex · version not checked/)).toBeInTheDocument();
   });
 
   it("refetches the selected model on return from typed repair without replaying launch or clearing input", async () => {

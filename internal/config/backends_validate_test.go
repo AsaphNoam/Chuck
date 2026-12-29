@@ -279,16 +279,16 @@ func backendsHasCode(ve *ValidationErrors, code string) bool {
 	return false
 }
 
-// TS-03.R54: provider_mode is optional; omission means Installed and bundled
-// is valid only for Claude/Codex.
+// TS-04.R148 accepts old installed selections and rejects a bundle request.
 func TestValidateBackendsConfig_ProviderMode(t *testing.T) {
 	for _, tc := range []struct {
 		typ, mode, code string
 	}{
 		{"claude-acp", "", ""},
 		{"claude-acp", "installed", ""},
-		{"claude-acp", "bundled", ""},
-		{"codex-acp", "bundled", ""},
+		{"claude-acp", "bundled", "unsupported"},
+		{"codex-acp", "bundled", "unsupported"},
+		{"antigravity-acp", "bundled", "unsupported"},
 		{"opencode-acp", "installed", ""},
 		{"opencode-acp", "bundled", "unsupported"},
 		{"claude-acp", "local", "invalid"},
@@ -301,6 +301,9 @@ func TestValidateBackendsConfig_ProviderMode(t *testing.T) {
 		if tc.code == "" {
 			if ve != nil {
 				t.Errorf("%s/%q rejected: %v", tc.typ, tc.mode, ve.Errors)
+			}
+			if b.Backends["claude"].ProviderMode != "" {
+				t.Errorf("%s/%q retained its source selector", tc.typ, tc.mode)
 			}
 			continue
 		}

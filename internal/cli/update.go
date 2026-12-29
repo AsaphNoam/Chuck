@@ -136,9 +136,6 @@ func runRollback(cmd *cobra.Command, layout *release.Layout) error {
 		return err
 	}
 
-	if layout.PreviousIsLegacy() {
-		fmt.Fprintln(cmd.OutOrStdout(), "The rollback target uses Installed Antigravity. Preserve the CHUCK_ANTIGRAVITY_BUNDLE_SELECTION Backend env entry to restore Bundled when you return to a supporting version.")
-	}
 	if err := layout.Rollback(); err != nil {
 		if errors.Is(err, release.ErrNoPrevious) {
 			fmt.Fprintln(cmd.OutOrStdout(), "no previous version to roll back to")

@@ -75,8 +75,12 @@ Follow the selected skill. Archives are not live queues.
   child builder requires the resolved absolute launcher and reapplies it after
   all adapter environment layers. Focused plain and FTS5 runtime checks passed.
   R86 leaves selection in Server while agentlife owns claimed execution.
-  Next, remove bundled runtime selection across launch, auth and probes, update
-  setup and repair surfaces, and qualify the adapter operations under TS-04.R149.
+  Settings and first chat now offer installed-provider repair and recheck.
+  Catalog writes reject bundle requests and omit the former source selector.
+  Focused Go catalog, auth and provider checks and 107 UI tests passed.
+  Next, remove dormant bundle branches from the runtime, auth and probe
+  internals, then qualify adapter operations under TS-04.R149. Rendered setup
+  and Settings recovery evidence is owed.
 
 - [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)
   — R86 review of `8a4e2a21` found an R91 inventory gap. See EXEC-PACKAGE-1

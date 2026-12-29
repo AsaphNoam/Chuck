@@ -7,7 +7,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -44,12 +43,8 @@ func setBackendProvider(t *testing.T, srv *Server, id, mode string, env map[stri
 
 // FS-09.A37/A45, TS-04.R71/R75: every lifecycle composer — launch, terminal,
 // pipeline launch, resume, wake/continuation, switch — pins the adapter (and
-// the Claude terminal argv) to the one shared selection, and Bundle mode wins
-// over every executable override without deleting it.
+// the Claude terminal argv) to the one shared installed selection.
 func TestProviderSelectionReachesEveryLifecycleComposer(t *testing.T) {
-	if providerexec.BundledRelPath("claude", runtime.GOOS, runtime.GOARCH) == "" {
-		t.Skip("no bundled layout for this platform")
-	}
 	srv, ts := switchTestServer(t)
 	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	agent, _ := srv.stateStore.ReadAgent(id)
@@ -57,10 +52,8 @@ func TestProviderSelectionReachesEveryLifecycleComposer(t *testing.T) {
 	terminalAgent, terminalSnap := agent, snap
 	terminalAgent.Interface, terminalSnap.Interface = "terminal", "terminal"
 
-	root := filepath.Join(t.TempDir(), "runtime")
-	bundled := writeProviderExe(t, providerexec.BundledPath(root, "claude"))
-	t.Setenv(providerexec.RuntimeRootEnv, root)
 	backendExe := writeProviderExe(t, filepath.Join(t.TempDir(), "claude"))
+	setBackendProvider(t, srv, agent.Backend, "", map[string]string{"CLAUDE_CODE_EXECUTABLE": backendExe})
 
 	composers := []struct {
 		name    string
@@ -97,22 +90,18 @@ func TestProviderSelectionReachesEveryLifecycleComposer(t *testing.T) {
 			return srv.composeSwitchSpec(terminalAgent, "")
 		}},
 	}
-	for _, mode := range []struct{ mode, want string }{{"", backendExe}, {"bundled", bundled}} {
-		setBackendProvider(t, srv, agent.Backend, mode.mode, map[string]string{"CLAUDE_CODE_EXECUTABLE": backendExe})
-		for _, c := range composers {
-			t.Run(c.name+"/"+mode.mode, func(t *testing.T) {
-				spec, ae := c.compose(t)
-				spec = mustCompose(t, spec, ae)
-				if got := envValue(spec.StartEnv(), "CLAUDE_CODE_EXECUTABLE"); got != mode.want {
-					t.Errorf("adapter executable = %q, want %q", got, mode.want)
-				}
-				if spec.ProviderExecutable != mode.want {
-					t.Errorf("terminal executable = %q, want %q", spec.ProviderExecutable, mode.want)
-				}
-			})
-		}
+	for _, c := range composers {
+		t.Run(c.name, func(t *testing.T) {
+			spec, ae := c.compose(t)
+			spec = mustCompose(t, spec, ae)
+			if got := envValue(spec.StartEnv(), "CLAUDE_CODE_EXECUTABLE"); got != backendExe {
+				t.Errorf("adapter executable = %q, want %q", got, backendExe)
+			}
+			if spec.ProviderExecutable != backendExe {
+				t.Errorf("terminal executable = %q, want %q", spec.ProviderExecutable, backendExe)
+			}
+		})
 	}
-	// Bundle mode left the stored override untouched (FS-09.R76).
 	be, _ := currentBackend(t, srv, agent.Backend, agent.Model)
 	if be.Env["CLAUDE_CODE_EXECUTABLE"] != backendExe {
 		t.Fatalf("stored override changed: %v", be.Env)
@@ -155,10 +144,8 @@ func TestMissingProviderFailsBeforeSideEffects(t *testing.T) {
 		t.Fatalf("working runtime was replaced: %q -> %q", sessionBefore, got)
 	}
 
-	setBackendProvider(t, srv, agent.Backend, "bundled", nil)
-	t.Setenv(providerexec.RuntimeRootEnv, "")
 	be, model := currentBackend(t, srv, agent.Backend, agent.Model)
-	if _, ae := srv.composeResumeSpec(agent, before, be, model); ae == nil || ae.Code != rt.CodeBundledProviderMissing || ae.Details["source"] != "bundled" {
+	if _, ae := srv.composeResumeSpec(agent, before, be, model); ae == nil || ae.Code != rt.CodeProviderExecutableMissing || ae.Details["source"] != "backend" {
 		t.Fatalf("resume error = %+v", ae)
 	}
 	after, _ := srv.stateStore.ReadSession(id)
@@ -207,8 +194,8 @@ func TestProviderIncompatibleErrorCarriesSource(t *testing.T) {
 	for _, tc := range []struct {
 		source, phone string
 	}{
-		{"bundled", "The Chuck bundle's Claude Code on the HOST is 2.1.100; this request needs 2.1.300 or newer. Choose Installed provider"},
-		{"backend", "The installed Claude Code on the HOST is 2.1.100; this request needs 2.1.300 or newer. Update Claude Code on the HOST, or choose Chuck bundle"},
+		{"detected", "Claude Code on the HOST is 2.1.100; this request needs 2.1.300 or newer. Update Claude Code on the HOST, then retry."},
+		{"backend", "Claude Code on the HOST is 2.1.100; this request needs 2.1.300 or newer. Update Claude Code on the HOST, then retry."},
 	} {
 		tooOld := &rt.ProviderTooOldError{Have: "2.1.100", Need: "2.1.300", Source: tc.source}
 		ae := providerIncompatibleError(fmt.Errorf("%w; update the Claude Code at /Users/secret/bin/claude, then retry", tooOld))

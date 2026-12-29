@@ -51,8 +51,11 @@ func runLiveAttachmentAcceptance(t *testing.T, providerID string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	bundle := filepath.Join(repo, "scripts/release")
-	provider := providerexec.BundledPath(bundle, providerID)
+	sel, _ := providerexec.ForBackend(config.DefaultBackends().Backends[providerID], config.Model{})
+	if !sel.Available() {
+		t.Fatalf("installed %s is unavailable: %s", providerID, sel.State)
+	}
+	provider := sel.Path
 	adapterID := providerID + "-acp"
 	if providerID == "claude" {
 		adapterID = "claude-agent-acp"
@@ -90,7 +93,6 @@ func runLiveAttachmentAcceptance(t *testing.T, providerID string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(providerexec.RuntimeRootEnv, bundle)
 	srv := testServer(t, true)
 	adapterPath := filepath.Join(repo, "scripts/release/node_modules/@agentclientprotocol", adapterID, "dist/index.js")
 	if _, err := os.Stat(adapterPath); err != nil {
@@ -102,9 +104,6 @@ func runLiveAttachmentAcceptance(t *testing.T, providerID string) {
 		be.Default = id == providerID
 		backends.Backends[id] = be
 	}
-	be := backends.Backends[providerID]
-	be.ProviderMode = config.ProviderModeBundled
-	backends.Backends[providerID] = be
 	if err := srv.configStore.WriteBackends(backends); err != nil {
 		t.Fatal(err)
 	}

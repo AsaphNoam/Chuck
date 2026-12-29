@@ -476,9 +476,9 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
 
 - **R63** `(implemented 2026-11-24)` — First-run recovery distinguishes a missing executable, an incompatible
   installation, sign-in needed, and a check that could not complete. Each offers the relevant
-  next action. For a missing installed CLI, offer **Use Chuck bundle** when available and retain
-  official install guidance. Choosing the bundle saves the provider choice in Chuck's backend
-  configuration and checks that provider in the same action. For sign-in needed, show the
+  next action. Under FS-09.R102–R104, for a missing installed CLI provide the official install
+  link and **Check again** after external installation. For an unusable override, link to the
+  affected backend's settings. For sign-in needed, show the
   existing provider-specific sign-in instructions and **Check again**. Checking never opens a
   login flow or sends a model prompt. A failed check is retryable without losing input or blocking
   a ready provider. A provider setup error includes the backend Settings link in FS-09.R85.
@@ -722,12 +722,11 @@ semantics live in **FS-09**; Claude/Codex configuration federation lives in **FS
   first chat per provider using an existing native sign-in.
 
 - **A42** `(planned)` (R62–R64) — With neither provider ready, distinguish missing CLI, missing
-  sign-in and unavailable checks. Use an available bundle or complete sign-in externally and
-  retry the affected provider without losing setup progress. A source build without a bundle
-  offers install guidance. Follow a provider setup error's link to the affected backend, repair
+  sign-in and unavailable checks. Install or sign in externally and recheck the affected provider
+  without losing setup progress. Follow a provider setup error's link to the affected backend, repair
   it there and return to the preserved setup. **Set up later** still opens the dashboard. Existing
   configured homes keep their saved choices. *Verify:* server and rendered recovery journeys and
-  a packaged missing-CLI bundle check.
+  a packaged missing-CLI install and recheck.
 
 - **A43** `(planned)` (R64) — A seeded project with a missing folder cannot satisfy first-chat
   setup. Choose a real folder by keyboard, then exercise launch failure and a completion-write

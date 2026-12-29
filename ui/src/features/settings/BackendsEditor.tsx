@@ -531,7 +531,7 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
               onChange={(e) => {
                 const type = e.target.value as Backend["type"];
                 // A source belongs to the selected provider type.
-                updateBackend(id, { type, provider_mode: undefined });
+                updateBackend(id, { type });
               }}
               className="backend-type-select"
             >
@@ -552,7 +552,6 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
               backendId={id}
               backend={projected}
               executable={envPairs.find((p) => p.key.trim() === providerExecutableKey(backend.type))?.value ?? ""}
-              onModeChange={(mode) => updateBackend(id, { provider_mode: mode })}
               onExecutableChange={(value) => updateEntry(id, { envPairs: setEnvPair(envPairs, providerExecutableKey(backend.type), value) })}
               runtime={savedBackendIds.has(id) ? data?.provider_runtimes?.[id]?.[backend.default_model] : undefined}
               targetDirty={targetDirty}

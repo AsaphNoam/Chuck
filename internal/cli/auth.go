@@ -216,7 +216,7 @@ func unavailableAuthTarget(t authTarget) string {
 			if t.provider.ID == "antigravity" {
 				return fmt.Sprintf("Antigravity CLI is not installed. Install it (%s), then retry.", providerInstallURL(t.provider.ID))
 			}
-			return fmt.Sprintf("%s is not installed. Install it (%s), then retry; or choose Chuck bundle for this backend in Settings.", t.provider.Name, providerInstallURL(t.provider.ID))
+			return fmt.Sprintf("%s is not installed. Install it (%s), then retry.", t.provider.Name, providerInstallURL(t.provider.ID))
 		}
 		return fmt.Sprintf("The %s executable %q from %s was not found. Fix or clear that path in Settings, then retry.", t.provider.Name, t.selection.Override, t.selection.Provider.EnvKey)
 	default:

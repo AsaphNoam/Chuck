@@ -32,7 +32,6 @@ export const backendSchema = z.object({
   autosync_models: z.boolean().optional(),
   // Which Claude/Codex executable future processes use (FS-09.R75,
   // TS-03.R54). Omitted means Installed.
-  provider_mode: z.enum(["installed", "bundled"]).optional(),
 });
 
 export const backendsConfigSchema = z.object({
@@ -100,12 +99,11 @@ export function launchSupportFor(
 // backend_support it is parsed tolerantly: a malformed entry is dropped on its
 // own and can never fail or erase the editable catalog.
 export const providerRuntimeSchema = z.object({
-  source: z.enum(["detected", "ambient", "backend", "model", "bundled"]),
-  state: z.enum(["available", "missing", "not_executable", "invalid", "bundle_unavailable"]),
+  source: z.enum(["detected", "ambient", "backend", "model"]),
+  state: z.enum(["available", "missing", "not_executable", "invalid"]),
   path: z.string().optional(),
   version: z.string().optional(),
   checked_at: z.string().optional(),
-  bundle_available: z.boolean().optional(),
   problem: z.string().optional(),
 });
 

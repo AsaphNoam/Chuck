@@ -249,19 +249,20 @@ func ValidateBackendsConfig(b *BackendsConfig) *ValidationErrors {
 		}
 		switch bk.ProviderMode {
 		case "", ProviderModeInstalled:
+			bk.ProviderMode = ""
+			bk = cleanBackendEnv(bk)
+			b.Backends[id] = bk
 		case ProviderModeBundled:
-			if bk.Type != "claude-acp" && bk.Type != "codex-acp" && bk.Type != "antigravity-acp" {
-				errs = append(errs, FieldError{
-					Field:   fmt.Sprintf("backends.%s.provider_mode", id),
-					Code:    "unsupported",
-					Message: "this backend type does not support a Chuck bundle",
-				})
-			}
+			errs = append(errs, FieldError{
+				Field:   fmt.Sprintf("backends.%s.provider_mode", id),
+				Code:    "unsupported",
+				Message: "Chuck uses installed provider executables",
+			})
 		default:
 			errs = append(errs, FieldError{
 				Field:   fmt.Sprintf("backends.%s.provider_mode", id),
 				Code:    "invalid",
-				Message: `provider_mode must be "installed" or "bundled"`,
+				Message: `omit provider_mode or specify "installed"`,
 			})
 		}
 		// Invariant 4: at least one model.

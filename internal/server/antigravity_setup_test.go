@@ -89,7 +89,7 @@ esac
 		var res refreshProviderResponse
 		if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &res) != nil ||
 			res.Credentials == nil || res.Credentials.Status != readiness || res.Credentials.Detail != detail ||
-			res.Runtime == nil || res.Runtime.BundleAvailable ||
+			res.Runtime == nil ||
 			res.Catalog == nil || res.Catalog.Status != importStatus {
 			t.Fatalf("refresh (%s) = %d %s", importStatus, rec.Code, rec.Body)
 		}

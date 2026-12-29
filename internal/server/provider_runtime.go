@@ -56,13 +56,13 @@ func providerSelectionError(sel providerexec.Selection) *runtime.APIError {
 		if p.ID == "antigravity" {
 			msg = fmt.Sprintf("%s (`%s`) is not installed or not on Chuck's PATH. Install it (%s), run `chuck auth %s` in a terminal, then retry.", p.Name, p.Command, providerInstallGuidance[p.ID], p.ID)
 		} else if sel.Source == providerexec.SourceDetected {
-			msg = fmt.Sprintf("%s is not installed or not on Chuck's PATH. Install it (%s), set its executable path in Settings, or choose Chuck bundle for this backend.", p.Name, providerInstallGuidance[p.ID])
+			msg = fmt.Sprintf("%s is not installed or not on Chuck's PATH. Install it (%s) or set its executable path in Settings.", p.Name, providerInstallGuidance[p.ID])
 		} else {
-			msg = fmt.Sprintf("The %s executable set by %s (%s) was not found. Fix or clear that path in Settings, or choose Chuck bundle for this backend.", p.Name, overrideLabel(sel), sel.Override)
+			msg = fmt.Sprintf("The %s executable set by %s (%s) was not found. Fix or clear that path in Settings.", p.Name, overrideLabel(sel), sel.Override)
 		}
 	default:
 		code = runtime.CodeProviderExecutableInvalid
-		msg = fmt.Sprintf("The %s executable set by %s (%s) is not a usable executable. Use an absolute path or a command name, or choose Chuck bundle for this backend.", p.Name, overrideLabel(sel), sel.Override)
+		msg = fmt.Sprintf("The %s executable set by %s (%s) is not usable. Use an absolute path or a command name.", p.Name, overrideLabel(sel), sel.Override)
 		if sel.Problem != "" {
 			msg = sel.Problem
 			if sel.Source != providerexec.SourceDetected {
@@ -135,21 +135,16 @@ func remoteProviderError(body []byte) []byte {
 		name = "Claude Code"
 	case "codex":
 		name = "Codex"
+	case "antigravity":
+		name = "Antigravity CLI"
 	}
 	var msg string
 	switch env.Error.Code {
 	case runtime.CodeBundledProviderMissing:
 		msg = fmt.Sprintf("The Chuck bundle for %s is unavailable on the %s. Change this backend's provider in Chuck Settings on the %[2]s, then retry.", name, hostNoun)
 	case runtime.CodeProviderIncompatible:
-		subject, repair := name+" on the "+hostNoun, "Update it or change this backend's provider in Chuck Settings on the "+hostNoun+", then retry."
-		switch src := details["source"]; {
-		case src == providerexec.SourceBundled:
-			subject = "The Chuck bundle's " + name + " on the " + hostNoun
-			repair = "Choose Installed provider for this backend in Chuck Settings on the " + hostNoun + ", or update Chuck, then retry."
-		case src != nil:
-			subject = "The installed " + name + " on the " + hostNoun
-			repair = "Update " + name + " on the " + hostNoun + ", or choose Chuck bundle for this backend in Chuck Settings on the " + hostNoun + ", then retry."
-		}
+		subject := name + " on the " + hostNoun
+		repair := "Update " + name + " on the " + hostNoun + ", then retry."
 		msg = fmt.Sprintf("%s is too old for this request. %s", subject, repair)
 		if have, need := details["version"], details["required_version"]; have != nil && need != nil {
 			msg = fmt.Sprintf("%s is %v; this request needs %v or newer. %s", subject, have, need, repair)

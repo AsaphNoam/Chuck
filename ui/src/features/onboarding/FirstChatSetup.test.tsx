@@ -47,19 +47,22 @@ describe("first chat setup", () => {
     expect(screen.getByRole("button", { name: "Start chat" })).toBeDisabled();
   });
 
-  it("saves an explicit bundle choice for only the affected backend and retains form input", async () => {
+  it("rechecks an externally installed provider without saving settings or losing form input", async () => {
+    let installed = false;
     const requests: Array<{ id: string; body: unknown }> = [];
     server.use(http.post("/api/backends/:id/refresh-provider", async ({ params, request }) => {
-      const body = await request.json() as { backend?: unknown };
+      const body = await request.json();
       requests.push({ id: String(params.id), body });
-      return HttpResponse.json(params.id === "claude" && !body.backend ? { ...ready, runtime: { source: "detected", state: "missing", bundle_available: true }, credentials: { status: "skipped", detail: "cli_not_installed" } } : ready);
+      return HttpResponse.json(params.id === "claude" && !installed ? { ...ready, runtime: { source: "detected", state: "missing" }, credentials: { status: "skipped", detail: "cli_not_installed" } } : ready);
     }));
     show();
     await waitFor(() => expect(screen.getByLabelText("Provider")).toHaveValue("codex"));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "/tmp/work" } });
-    fireEvent.click(await screen.findByRole("button", { name: "Use Chuck bundle" }));
+    expect(await screen.findByRole("link", { name: "Install Claude Code" })).toHaveAttribute("href", "https://code.claude.com/docs/en/setup");
+    installed = true;
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
     await waitFor(() => expect(screen.getByRole("option", { name: "Claude" })).toBeEnabled());
-    expect(requests[2]).toEqual({ id: "claude", body: { backend: { ...catalog.backends.claude, provider_mode: "bundled" } } });
+    expect(requests[2]).toEqual({ id: "claude", body: { check_only: true } });
     // The repaired configured default replaces the automatic Codex preselection (FS-04.R62).
     // It commits from a passive effect after the enabled option, so wait for it.
     await waitFor(() => expect(screen.getByLabelText("Provider")).toHaveValue("claude"));
@@ -69,18 +72,18 @@ describe("first chat setup", () => {
   // CI-FIRSTCHAT-BUNDLE-1: the default replaces the preselection in a passive effect one commit
   // after the readiness result renders. Forcing React's scheduler to yield between them, as on a
   // loaded host, exposes that intermediate commit; a synchronous value read there sees codex.
-  it("CI-FIRSTCHAT-BUNDLE-1 asserts the bundle default selection when the scheduler yields after commit", async () => {
-    server.use(http.post("/api/backends/:id/refresh-provider", async ({ params, request }) => {
-      const body = await request.json() as { backend?: unknown };
-      return HttpResponse.json(params.id === "claude" && !body.backend ? { ...ready, runtime: { source: "detected", state: "missing", bundle_available: true }, credentials: { status: "skipped", detail: "cli_not_installed" } } : ready);
-    }));
+  it("selects the repaired default provider when the scheduler yields after commit", async () => {
+    let installed = false;
+    server.use(http.post("/api/backends/:id/refresh-provider", ({ params }) =>
+      HttpResponse.json(params.id === "claude" && !installed ? { ...ready, runtime: { source: "detected", state: "missing" }, credentials: { status: "skipped", detail: "cli_not_installed" } } : ready)));
     show();
     await waitFor(() => expect(screen.getByLabelText("Provider")).toHaveValue("codex"));
-    const bundle = await screen.findByRole("button", { name: "Use Chuck bundle" });
+    const check = await screen.findByRole("button", { name: "Check again" });
     let now = performance.now();
     const clock = vi.spyOn(performance, "now").mockImplementation(() => (now += 10));
     try {
-      fireEvent.click(bundle);
+      installed = true;
+      fireEvent.click(check);
       await waitFor(() => expect(screen.getByRole("option", { name: "Claude" })).toBeEnabled());
       await waitFor(() => expect(screen.getByLabelText("Provider")).toHaveValue("claude"));
     } finally {

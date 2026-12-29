@@ -28,12 +28,9 @@ func (s *Store) ReadBackends() (BackendsConfig, error) {
 	dropRemovedBackends(&b)
 	for id, row := range b.Backends {
 		if row.Type == "antigravity-acp" {
-			marker, exists := row.Env[AntigravityBundleMarker]
+			_, exists := row.Env[AntigravityBundleMarker]
 			if exists || row.ProviderMode == ProviderModeBundled {
 				row.ProviderMode = ProviderModeBundled
-				if marker != "v1:"+id {
-					row.antigravityBundleMarker = &marker
-				}
 			}
 		}
 		b.Backends[id] = cleanBackendEnv(row)
@@ -93,36 +90,10 @@ func (b BackendsConfig) StorageProjection() BackendsConfig {
 	b.Backends = maps.Clone(b.Backends)
 	for id, row := range b.Backends {
 		row = cleanBackendEnv(row)
-		if row.Type == "antigravity-acp" && row.ProviderMode == ProviderModeBundled {
+		if row.ProviderMode == ProviderModeInstalled {
 			row.ProviderMode = ""
-			row.Env = maps.Clone(row.Env)
-			if row.Env == nil {
-				row.Env = make(map[string]string)
-			}
-			marker := "v1:" + id
-			if row.antigravityBundleMarker != nil {
-				marker = *row.antigravityBundleMarker
-			}
-			row.Env[AntigravityBundleMarker] = marker
 		}
 		b.Backends[id] = row
 	}
 	return b
-}
-
-// RetainAntigravitySelections merges a Settings replacement with the
-// catalog it was based on, after its revision check under the catalog lock.
-func (b *BackendsConfig) RetainAntigravitySelections(previous BackendsConfig) {
-	for id, row := range b.Backends {
-		old := previous.Backends[id]
-		if row.Type == "antigravity-acp" && old.Type == row.Type {
-			if row.ProviderMode == "" {
-				row.ProviderMode = old.ProviderMode
-			}
-			if row.ProviderMode == ProviderModeBundled {
-				row.antigravityBundleMarker = old.antigravityBundleMarker
-			}
-		}
-		b.Backends[id] = cleanBackendEnv(row)
-	}
 }

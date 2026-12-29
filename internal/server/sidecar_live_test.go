@@ -97,7 +97,6 @@ func liveWarmSidecar(t *testing.T, provider string) {
 
 	backends := config.DefaultBackends()
 	be := backends.Backends[provider]
-	be.ProviderMode = config.ProviderModeBundled
 	if model := os.Getenv("CHUCK_LIVE_SIDECAR_" + strings.ToUpper(provider) + "_MODEL"); model != "" {
 		be.Models[model] = config.Model{Name: model, Model: model}
 		be.DefaultModel = model

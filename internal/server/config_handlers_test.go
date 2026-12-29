@@ -690,6 +690,30 @@ func TestPutBackendsValid(t *testing.T) {
 	}
 }
 
+func TestPutBackendsNormalizesInstalledSelectionAndRejectsBundle(t *testing.T) {
+	srv := testServerWithCredCheck(t, credcheck.CredResult{Status: "ok"})
+	h := srv.routes()
+	body := validBackendsBody()
+	row := body["backends"].(map[string]any)["claude"].(map[string]any)
+	row["provider_mode"] = "installed"
+	saved := doBackendsPut(t, h, body)
+	if saved.Code != http.StatusOK || strings.Contains(saved.Body.String(), "provider_mode") || strings.Contains(saved.Body.String(), "bundle_available") {
+		t.Fatalf("installed catalog: %d %s", saved.Code, saved.Body)
+	}
+	_, etag := backendsBody(t, h)
+
+	row["provider_mode"] = "bundled"
+	row["name"] = "Should not persist"
+	refused := doBackendsPut(t, h, body)
+	if refused.Code != http.StatusBadRequest || !strings.Contains(refused.Body.String(), "backends.claude.provider_mode") {
+		t.Fatalf("bundle request: %d %s", refused.Code, refused.Body)
+	}
+	_, after := backendsBody(t, h)
+	if after != etag {
+		t.Fatalf("catalog revision changed after refusal: %s to %s", etag, after)
+	}
+}
+
 func TestPutBackendsAutoPromoteDefault(t *testing.T) {
 	srv := testServerWithCredCheck(t, credcheck.CredResult{Status: "ok"})
 	h := srv.routes()

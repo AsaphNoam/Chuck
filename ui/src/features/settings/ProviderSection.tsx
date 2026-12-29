@@ -13,7 +13,6 @@ export interface ProviderSectionProps {
   // The backend-level executable override, edited in place inside the
   // backend env so every other env entry is preserved (FS-09.R76).
   executable: string;
-  onModeChange: (mode: "installed" | "bundled") => void;
   onExecutableChange: (value: string) => void;
   // Saved next-start metadata for the backend's default model; undefined for
   // an unsaved backend.
@@ -32,14 +31,11 @@ export interface ProviderSectionProps {
   onImport?: () => void;
 }
 
-// ProviderSection is a Claude/Codex backend's provider choice (FS-09.R72,
-// R75–R77): Installed by default or the Chuck bundle, the advanced
-// executable path, the saved next-start provider, and Refresh provider.
+// ProviderSection shows the installed provider's next-start status and controls.
 export function ProviderSection({
   backendId,
   backend,
   executable,
-  onModeChange,
   onExecutableChange,
   runtime,
   targetDirty,
@@ -55,9 +51,7 @@ export function ProviderSection({
 }: ProviderSectionProps) {
   const name = providerName(backend.type);
   const antigravity = backend.type === "antigravity-acp";
-  const bundled = backend.provider_mode === "bundled";
   const key = providerExecutableKey(backend.type);
-  const modelOverride = Object.values(backend.models ?? {}).some((m) => (m.env?.[key] ?? "") !== "");
   const described = runtime && describeProviderRuntime(backend.type, runtime);
   return (
     <fieldset className="backend-provider-section">
@@ -70,7 +64,7 @@ export function ProviderSection({
               {described.problem && (
                 <span className="form-warning">
                   {described.problem}{" "}
-                  {!bundled && runtime.state === "missing" && runtime.source === "detected" && (
+                  {runtime.state === "missing" && runtime.source === "detected" && (
                     <a href={providerInstallURL(backend.type)} target="_blank" rel="noreferrer">Install {name}</a>
                   )}
                 </span>
@@ -97,47 +91,8 @@ export function ProviderSection({
       {antigravity && !targetDirty && runtime?.state === "available" && <p className="backend-provider-hint">
         To sign in with Google, run <code>{antigravitySignInCommand(backendId)}</code> in your terminal, then check again.
       </p>}
-      {antigravity && (
-        <div className="backend-provider-modes" role="radiogroup" aria-label="Antigravity runtime">
-          <label className="backend-autosync-label">
-            <input type="radio" name={`provider-mode-${backendId}`} checked={!bundled} onChange={() => onModeChange("installed")} />
-            Installed Antigravity (default)
-          </label>
-          <label className="backend-autosync-label">
-            <input type="radio" name={`provider-mode-${backendId}`} checked={bundled} disabled={!bundled && !runtime?.bundle_available} onChange={() => onModeChange("bundled")} />
-            Bundled Antigravity
-          </label>
-          <p className="backend-provider-hint">
-            {!runtime?.bundle_available && !bundled
-              ? "This Chuck release has no qualified Antigravity bundle."
-              : "A saved choice applies to the next process start. Update Bundled Antigravity through Chuck."}
-          </p>
-        </div>
-      )}
       {!antigravity && <details className="backend-provider-advanced" open={advancedOpen}>
         <summary>Advanced provider settings</summary>
-      <div className="backend-provider-modes" role="radiogroup" aria-label={`${name} provider`}>
-        <label className="backend-autosync-label">
-          <input type="radio" name={`provider-mode-${backendId}`} checked={!bundled} onChange={() => onModeChange("installed")} />
-          Installed provider (default)
-        </label>
-        <label className="backend-autosync-label">
-          <input type="radio" name={`provider-mode-${backendId}`} checked={bundled} onChange={() => onModeChange("bundled")} />
-          Chuck bundle
-        </label>
-      </div>
-      <p className="backend-provider-hint">
-        Installed follows your own {name} updates; the Chuck bundle changes only when Chuck updates.
-        Neither promises new models or account access, or that a session can move back to an older version.
-        A change applies to the next process start, not running agents.
-      </p>
-      {bundled ? (
-        (executable !== "" || modelOverride) && (
-          <p className="backend-provider-hint">
-            Executable paths ({key}) are inactive while the Chuck bundle is selected. They are kept and apply again under Installed provider.
-          </p>
-        )
-      ) : (
         <label className="backend-provider-path">
           <span>Executable path</span>
           <input
@@ -146,7 +101,6 @@ export function ProviderSection({
             onChange={(e) => onExecutableChange(e.target.value)}
           />
         </label>
-      )}
       </details>}
     </fieldset>
   );
