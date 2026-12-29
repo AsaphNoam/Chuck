@@ -5,16 +5,6 @@ work. The specifications describe the product today; this file does not.
 
 ## New ideas
 
-### Antigravity model import without JSON
-
-[Issue #13](https://github.com/AsaphNoam/Chuck/issues/13) reports that agy 1.6.5
-lists models as `ID<TAB>display name`. Consider supporting that format for explicit
-Import models when help lacks `--json`. TS-04.R130 currently requires advertised JSON.
-First verify how to distinguish a catalog from help or diagnostics, including a
-successful exit with misleading rows. Prefer JSON when advertised. For plain output,
-check bounded stdout alone, validate IDs with `agyModelID`, and preserve manual entry
-and the existing add-only merge. Test mixed output, stderr progress and repeat imports.
-
 ### Supervising parallel work
 
 Start with help the operator can request. Measure the cost of missed interventions before

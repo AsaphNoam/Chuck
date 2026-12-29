@@ -1531,6 +1531,52 @@ the decision are resolved through exact status or an explicit retry of that requ
 Transfer tokens, ranges and draft revisions stay in the browser. Clients that omit the marker
 keep their existing behavior.
 
+**R100 (planned) — First-chat Antigravity import uses the saved refresh route.**
+For FS-09.R106–R108 reuse R53/R87 without a new wire field. Only for Antigravity,
+allow the selected CLI to query its provider for TS-04.R150–R151 choices. Retain the
+desktop-only boundary, concurrency limits, catalog precondition and response shape.
+Check-only, item save and configuration binding never import Antigravity models.
+
+In FirstChatSetup use the existing check generation and saved catalog snapshot.
+Only a current successful check for an explicitly added or selected Antigravity
+backend, Check again or its requested repair return can initiate automatic import.
+Require available runtime, credentials ok and no check error. Before dispatch require
+the same mounted setup visit, selected backend and model, check generation and catalog
+ETag, with no pending launch or completed chat. Claim the attempt synchronously per
+backend ID for this visit before issuing R87's ordinary import POST with that model
+and original If-Match. A model change alone checks readiness only. A deliberate import
+also consumes the automatic attempt. Suppress overlapping imports per target and
+automatic retries on remount effects, focus, response loss or a refetch. A fresh setup
+visit starts empty. No durable attempt marker or background worker.
+
+The import rechecks readiness. Signed-out or unavailable runtime skips discovery.
+The first confirmation authorizes one ordinary import even if the second check
+returns status unavailable. In that case retain the same listing behavior as manual
+import and show unknown status with Try first chat. An initially unknown check alone
+cannot trigger import. Never treat a list as sign-in proof. Run discovery outside
+the catalog lock. Under that lock re-read
+the catalog, require the original ETag, target and executable identity before merge
+or publication. Fail closed on read errors and return R53 conflict on replacement.
+Use `config.ImportAntigravityModels` once, skipping existing keys and provider aliases.
+New entries use the provider ID for name and model, copy the saved source model's
+environment and declare no efforts. Validate the candidate before one atomic write
+only for additions. Publish the resulting ETag and invalidate existing caches under
+R53. Never enable autosync. Return added with actual count, unchanged for a valid
+no-op, unavailable for failed discovery and disabled for checks. Preserve R53 write
+errors. For unavailable with successful readiness show that the provider returned
+no usable list. Keep specific probe failure reasons in bounded diagnostics only.
+No changes to Claude or Codex.
+
+Follow TS-08.R165–R166 for setup focus, form lifetime and Settings draft reconciliation.
+Track discovery separately from readiness. Preserve current readiness on listing
+failure, subject to newer readiness evidence or target invalidation. Refresh the
+saved catalog after additions even for a superseded selection. Apply feedback only
+to the originating live generation. Never replace a newer catalog or draft from a
+late response. On conflict or uncertain commit, require a successful fresh catalog
+read before explicit retry, recheck changed targets and never replay automatically.
+Disable duplicate submission and same-target launch during the bounded request.
+Other providers remain usable. Setup dismissal cancels undispatched work only.
+
 ## 3. Interfaces & data shapes
 
 **R61 (planned) — Subscription quota is a scoped observation, not a probe.** FS-09.R80–R81 and

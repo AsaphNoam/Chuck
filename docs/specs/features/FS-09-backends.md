@@ -662,6 +662,42 @@ agent preserves unrelated private work.
   unrelated chat. Never turn Steer into Send, drop a setting or claim a refused action succeeded.
   Reassess on a new process after CLI changes. Refresh must not relabel a running session.
 
+### Antigravity model import
+
+- **R106 (planned)** — In desktop first-chat setup (FS-04.R62–R63), explain before
+  adding or selecting Antigravity that confirming sign-in adds available models to that
+  saved backend. On the first confirmed check for that backend in this setup visit,
+  try once automatically. This includes an existing sign-in and **Check again** after
+  terminal sign-in. Changing models, repeated checks and returning to the same backend
+  after an attempt do not repeat it. A new setup visit can try again. Keep **Import
+  models** for explicit retries and Settings refresh. These Antigravity imports are
+  independent of R72's autosync setting. Settings checks, ordinary catalog
+  reads, native configuration connection, startup and background activity never trigger
+  import. Unknown sign-in retains explicit import and Try first chat. Confirmed sign-out
+  offers sign-in guidance and skips import.
+
+- **R107 (planned)** — Extend R92 to installed versions offering a verified pre-chat
+  model list, including the tab-separated listing reported for agy 1.6.5. Use the
+  saved backend and model's provider environment. Discovery may contact that provider
+  to list choices. It must not open a chat, run workspace hooks, send a prompt or
+  initiate login. Only save new, distinct provider IDs as model choices in that backend's
+  ordinary local catalog. Keep aliases, existing entries, defaults, native settings,
+  drafts and active sessions intact. Added entries survive setup dismissal and restart
+  and remain editable and removable like manual entries. A later import can add a
+  removed ID again. Retain no raw listing or discovery history. Agents and API clients
+  see additions through ordinary catalog reads. Check-only requests stay read-only.
+
+- **R108 (planned)** — Show sign-in and import separately. Announce loading, the count
+  added, no new models, or the failed step. If sign-in succeeded but the provider
+  supplied no usable list, say so without guessing the cause. Refresh the picker in place
+  without moving focus or changing selection. Access is confirmed at launch. Reject
+  ambiguous, incomplete or stale lists as a whole. Preserve confirmed readiness and
+  allow launch with existing choices after discovery failure. Offer retry and manual
+  ID entry in backend settings. For a concurrent edit, require a reload before retry.
+  Keep feedback with its original target. Leaving setup stops further automatic actions.
+  An already submitted import may finish. After an uncertain response, reload saved
+  choices before retrying.
+
 ## 3. States & transitions
 
 - **R20** — Saving Settings transitions the submitted catalog through validation → deterministic
@@ -1326,6 +1362,22 @@ implementation but cannot activate a production route.
   Include static advertisement contradicted by the CLI. Check UI and direct calls, retained
   input, no duplicate work, unchanged native identity, truthful availability and recovery on
   next start. Record real current installed-provider smoke results separately from fixtures.
+
+- **A73 (planned)** (R106–R108) — In keyboard-driven desktop journeys, add an already
+  signed-in backend and separately select a signed-out custom backend, sign in externally
+  and check again. Verify advance notice, one import, announced result, preserved focus,
+  folder and selection, and launch with a newly chosen model. Repeat checks and change
+  models. Verify explicit repeat import adds nothing and removal survives ordinary reads.
+  Test initially unknown status, manual entry and usable launch after discovery timeout.
+  Change a confirmed sign-in to unknown and separately to signed out during import.
+  Verify current guidance and that only the former can still return choices.
+
+- **A74 (planned)** (R106–R108) — Replay issue #13 and malformed, mixed, partial and
+  duplicate replies through the saved-backend API. Check aliases, defaults, provider
+  environment, target isolation, check-only behavior and restart persistence. Race a
+  catalog edit and switch targets during discovery. Drop the reply after saving and
+  re-read before retry. Verify no chat, prompt or login. In signed-in Mac and WSL2
+  checks compare imported IDs with the provider's list and launch a non-default choice.
 
 ## 6. Deviations & open decisions
 

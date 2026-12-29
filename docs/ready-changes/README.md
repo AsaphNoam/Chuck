@@ -52,6 +52,8 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
+- [Import Antigravity models during first-chat setup](antigravity-model-import.md)
+
 ## Changes in progress
 
 - [Use installed provider CLIs only](installed-provider-clis-only.md) — provider-free

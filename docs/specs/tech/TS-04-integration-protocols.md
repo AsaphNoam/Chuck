@@ -3281,6 +3281,55 @@ Audit anchors in the v0.32.0 packaged adapters for FS-09.A72:
   control replies, native child evidence and file reports independently. Missing observations
   stay unavailable. Recheck these anchors against the actual lock and applied patches on change.
 
+### Antigravity model discovery before chat
+
+**R150 (planned) — Qualify the listing independently of login.** For FS-09.R106–R108
+supersede R130's JSON-only CLI rule and explicit-only setup trigger on delivery.
+Keep R130's saved selection and readiness rules. Reuse `providerexec.AntigravityModels`,
+the refresh deadline, probe slots and bounded child cleanup. Under the same selected
+executable and composed environment, require successful top-level help offering the
+`models` command and successful command-specific help identifying `agy models`.
+Accept help on either stream with separate line boundaries. Distinguish failed,
+truncated, generic or unrecognized help from a recognized flags list lacking JSON.
+Only the latter permits plain `agy models`. An advertised standalone `--json` selects
+`agy models --json` and the existing object with a non-null `models` array of ID
+records. A chosen command's failure or invalid result ends discovery. Never downgrade
+on errors, parse diagnostic prose, call usage for IDs or infer support from version.
+
+Require exit zero, complete stdout up to 64 KiB, valid UTF-8 and at most 256 records
+before deduplication. Discard listing stderr even when it contains plausible IDs.
+For plain output require one or more rows, LF or CRLF, optional final newline.
+Each row has exactly one tab separating the unmodified ID and a nonblank display
+name without control characters. Reject blank rows, headers, escape sequences,
+extra columns, malformed rows and conflicting names for one ID. Reject a recognized
+help or diagnostic listing even on exit zero. The format is empirical. Qualify against
+captured agy 1.6.5 stdout, help and failure samples before enabling it. An arbitrary
+diagnostic indistinguishable from a valid row cannot be ruled out by syntax alone.
+For both formats require every ID to match `agyModelID`, sort and deduplicate exact IDs.
+Discard labels. Reject the entire result on any violation. Record request, backend,
+model key, selected format, count and bounded outcome per INV §22 without raw streams,
+credentials or environment. Re-evaluate the format on each import.
+
+**R151 (planned) — Qualify pre-session ACP separately.** The
+[ACP session options standard](https://agentclientprotocol.com/announcements/session-options-stabilized)
+defines v1 `sessionCapabilities.options` and `session/options`.
+[Google's model picker](https://antigravity.google/docs/ide/extensions/acp/) establishes
+session choices, not pre-session support. The isolated local agy 1.5.20 initialization
+did not advertise options. Test 1.6.5 and current installed builds independently in a
+disposable signed-in environment. Capture version, platform, advertisement, redacted
+model-option values versus CLI IDs and evidence for scope, cleanup and absence of
+session creation, prompts, workspace hooks or writes to user configuration. Use no
+user project. Do not send an unadvertised request. Never open a throwaway chat.
+
+Only prefer ACP over R150 on a qualified build and interface with live advertisement
+and equivalent saved account and environment. Until proven safe even to initialize,
+use CLI directly. Reuse the bounded ACP transport with no tools or project context,
+the same overall deadline and guaranteed child teardown. Require a complete model
+select option with provider values, including grouped choices, under R150's ID,
+byte and count limits. Ignore labels and unrelated options. Missing support before
+the read selects R150. A refused, ambiguous or incomplete read fails closed. Keep
+CLI delivery independent of this gate. No change to R121 or chat launch and readback.
+
 ## 3. Interfaces & data shapes
 
 R97's internal check operation accepts a sanitized frozen provider selection (backend type,

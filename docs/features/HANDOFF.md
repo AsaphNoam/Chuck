@@ -886,8 +886,9 @@ This explains the report independently of #11. Live WSL2 was unavailable.
 TS-04.R130 explicitly requires advertised JSON for CLI import and preserves manual
 entry for text-only providers (FS-09.R92/A60, TS-03.R53, INV §§8/12/20).
 `internal/backend/providerexec/antigravity.go` still enforces that rule at `6c83c366`.
-No code defect or ambiguous requirement. [Text import](../ideas.md#antigravity-model-import-without-json)
-needs a product decision before implementation.
+The operator confirmed [automatic first-chat import](../specs/features/FS-09-backends.md#antigravity-model-import)
+and manual Settings refresh as a new feature. TS-03.R100 and TS-04.R150–R151
+cover the planned change. The investigation is closed.
 
 ### UPDATE-QUOTA-1 — [GitHub #12](https://github.com/AsaphNoam/Chuck/issues/12) — closed
 
