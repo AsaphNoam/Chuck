@@ -847,6 +847,17 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   titled “Extract the execution lifecycle into agentlife” for TS-01.R85–R86/R91.
   The active change records the package boundary, verification and next slices.
 
+- **FOLDER-TABS, desktop file-viewer folder tabs** — review the commit titled “Turn the
+  file viewer's tabs into folder tabs with Files and Follow-ups at the right” for
+  FS-03.R146/A115 and TS-08.R198. Cover the shape's carry-over across strip remounts,
+  keyboard and menu reordering, and the phone's retained Move buttons. Checks: 2,057 UI
+  tests, spec checks and `make embed`. Chromium on an isolated real server with the fake
+  provider passed in four skins at 1440px, Core at 1024px and with reduced motion.
+  `file-tabs-journey.mjs` had a stale stub and now runs again. Its remaining failures are
+  duplicate first reads under Vite's development build, also present before this change;
+  the production build reads once. Evidence is in project resources under
+  `file-viewer-tabs/`. The unsaved dot has no rendered check, and no physical phone was used.
+
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
 

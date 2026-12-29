@@ -123,7 +123,8 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   (operator request 2026-12-02). The desktop agent conversation has no Transcript/Files tab bar;
   a tab bar remains only to reach a Think Tank or Terminal view. A **Files** button beside the
   header's context meter opens the file viewer beside the conversation on a pinned, unsortable
-  **Files** tab that leads the open-file tabs and lists the same rows, Copy, Diff and open actions.
+  **Files** tab at the right end of the tab strip (FS-03.R146). It lists the same rows, Copy,
+  Diff and open actions.
   Opening a file from it selects that file's tab; selecting **Files** again returns to the list.
   The list's **Close** or a second press of the button hides the list, returning to the selected
   file or hiding the viewer when no file is open; file tabs are never closed by it.

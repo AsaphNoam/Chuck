@@ -446,7 +446,7 @@ async function run(browser, skin, width, archived) {
     // that tab and Focus stays open; the second closes the last tab and the reader.
     await dialog.getByRole("button", { name: "Close file" }).click();
     await page.waitForTimeout(100);
-    record(`${label}: Close file closes only the active tab`, await dialog.count() === 1 && await dialog.locator(".file-tab").count() === 1);
+    record(`${label}: Close file closes only the active tab`, await dialog.count() === 1 && await dialog.locator(".file-tabs-list .file-tab").count() === 1);
     await dialog.getByRole("button", { name: "Close file" }).click();
     await dialog.waitFor({ state: "detached" });
     await page.waitForTimeout(100);

@@ -10,7 +10,7 @@ agent, send it to another or new agent, or mark it addressed.
 
 ## 2. Behavior
 
-- **R1** — The chat file viewer has a subtly raised, always reachable Follow-ups tab,
+- **R1** — The chat file viewer has an always reachable Follow-ups tab at the right end (FS-03.R146),
   including with no files open. The project has a Follow-ups button beside Files. Both show the
   open count, including zero. The tab lists this chat's items. The project modal lists the
   project's existing follow-ups grouped by originating agent, including stopped and archived

@@ -338,6 +338,9 @@ body { min-height: 100dvh; -webkit-text-size-adjust: 100%; --ad-phone-wallpaper-
 .phone-file-preview .file-viewer-actions button { min-height: 44px; }
 .phone-file-preview :is(.file-tab-select, .file-tab-close, .file-tabs-icon) { min-height: 44px; }
 .phone-file-preview :is(.file-tab-close, .file-tabs-icon) { min-width: 44px; }
+.phone-file-preview .file-tab-close { position: static; opacity: 1; }
+.phone-file-preview .file-tab-select { padding-inline-end: 0; }
+.phone-file-preview .file-tab-unsaved { position: static; }
 /* The "Send to" picker is a control (role=radio), not the primary construction: its selected cue
    is foreground text over a subtle surface with an underline (FS-12.R68). */
 .phone-target-selected { background: var(--ad-surface-subtle); color: var(--ad-text-primary); text-decoration: underline; text-underline-offset: var(--ad-space-1); }

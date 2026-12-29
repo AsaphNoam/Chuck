@@ -42,6 +42,10 @@ export function FileIcon() {
   return <Icon><path d="M9.5 2H4v12h8V4.5zM9.5 2v3H12M6 9h4m-4 2.5h4" /></Icon>;
 }
 
+export function BookmarkIcon() {
+  return <Icon><path d="M4.5 2.5h7v11L8 10.8l-3.5 2.7z" /></Icon>;
+}
+
 export function CommandIcon() {
   return <Icon><path d="m3.5 5 3 3-3 3m5 0h4" /></Icon>;
 }

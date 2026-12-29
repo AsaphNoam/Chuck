@@ -667,11 +667,6 @@ a.agent-mini-card:focus-visible {
   color: var(--ad-text-primary);
 }
 
-/* The reader's pinned Files tab leads the open-file tabs and never moves. */
-.file-tab-pinned .file-tab-name {
-  font-weight: 600;
-}
-
 .files-list-view .file-viewer-body {
   padding: var(--ad-space-3) var(--ad-space-4);
 }
@@ -2584,69 +2579,131 @@ a.agent-mini-card:focus-visible {
   padding: var(--ad-space-3);
 }
 
-/* File tabs: one quiet strip above the open file. The strip scrolls sideways
-   inside the reader instead of widening it; the selected tab is marked by an
-   underline and weight as well as colour (FS-03.R102, TS-08.R145). */
+/* File tabs: a tinted strip whose selected tab is a folder shape joined to the
+   page below. Open files scroll sideways inside it; the pinned tabs hold the
+   right end (FS-03.R102/R146, TS-08.R145/R198). */
 .file-tabs {
-  border-bottom: var(--ad-border-thin) solid var(--ad-border-default);
+  container: file-tabs / inline-size;
   flex: none;
   min-width: 0;
+  width: 100%;
 }
 
 .file-tabs-row {
   align-items: stretch;
+  background: color-mix(in srgb, var(--ad-text-primary) 6%, var(--ad-surface-panel));
   display: flex;
+  isolation: isolate;
   min-width: 0;
+  padding: var(--ad-space-2) var(--ad-space-2) 0;
+  position: relative;
 }
 
-.file-tabs-list {
+/* The strip's bottom line runs behind the folder shape, which covers it. */
+.file-tabs-row::after {
+  background: var(--ad-border-default);
+  bottom: 0;
+  content: "";
+  height: var(--ad-border-thin);
+  inset-inline: 0;
+  position: absolute;
+  z-index: -2;
+}
+
+.file-tabs-bar {
   display: flex;
   flex: 1;
   min-width: 0;
+  position: relative;
+}
+
+.file-tabs-list {
+  --ad-file-tabs-fade-before: 0px;
+  --ad-file-tabs-fade-after: 0px;
+  display: flex;
+  flex: 1;
+  mask-image: linear-gradient(90deg, transparent, black var(--ad-file-tabs-fade-before), black calc(100% - var(--ad-file-tabs-fade-after)), transparent);
+  min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   overscroll-behavior-x: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+
+.file-tabs-list[data-more-before] { --ad-file-tabs-fade-before: 28px; }
+.file-tabs-list[data-more-after] { --ad-file-tabs-fade-after: 28px; }
+
+.file-tabs-pinned {
+  display: flex;
+  flex: none;
+  margin-inline-start: calc(var(--ad-space-2) * 2);
+  position: relative;
+}
+
+.file-tabs-pinned::before {
+  background: var(--ad-border-strong);
+  content: "";
+  height: 18px;
+  inset-inline-start: calc(-1 * var(--ad-space-2));
+  opacity: 0.6;
+  position: absolute;
+  top: 8px;
+  width: var(--ad-border-thin);
 }
 
 .file-tab {
   align-items: center;
-  border-bottom: var(--ad-border-thick) solid transparent;
-  border-right: var(--ad-border-thin) solid var(--ad-border-default);
   display: flex;
   flex: none;
   max-width: 14rem;
+  position: relative;
+  scroll-margin-inline: 28px;
   touch-action: pan-x;
 }
 
-.file-tab[data-state="active"] {
-  background: var(--ad-surface-raised);
-  border-bottom-color: var(--ad-action-secondary);
+.file-tab-shape {
+  background: var(--ad-surface-panel);
+  border: var(--ad-border-thin) solid var(--ad-border-default);
+  border-bottom: 0;
+  border-radius: var(--ad-radius-medium) var(--ad-radius-medium) 0 0;
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: -1;
+}
+
+.file-tabs-glider {
+  inset-inline-end: auto;
+  opacity: 0;
 }
 
 .file-tab[data-dragging="true"] {
   opacity: 0.7;
-  position: relative;
   z-index: 1;
 }
 
 .file-tab-select {
-  align-items: baseline;
+  align-items: center;
   background: none;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--ad-radius-small);
   color: var(--ad-text-secondary);
   display: flex;
   font-family: var(--ad-font-text);
   font-size: var(--ad-size-menu);
-  gap: var(--ad-space-1);
-  min-height: 2rem;
+  font-weight: 500;
+  gap: var(--ad-space-2);
+  min-height: 2.2rem;
   min-width: 0;
-  padding: var(--ad-space-1) var(--ad-space-1) var(--ad-space-1) var(--ad-space-3);
+  padding: 0 calc(var(--ad-space-2) * 3.5) 0 var(--ad-space-3);
 }
 
-.file-tab[data-state="active"] .file-tab-select {
+.file-tab-pinned .file-tab-select {
+  padding-inline-end: var(--ad-space-3);
+}
+
+:is(.file-tab:hover, .file-tab[data-state="active"]) .file-tab-select {
   color: var(--ad-text-primary);
-  font-weight: 600;
 }
 
 .file-tab-name,
@@ -2661,6 +2718,37 @@ a.agent-mini-card:focus-visible {
   font-family: var(--ad-font-text);
   font-size: var(--ad-size-compact);
   font-weight: 400;
+}
+
+.file-tab-count {
+  background: color-mix(in srgb, var(--ad-text-primary) 9%, transparent);
+  border-radius: var(--ad-radius-round);
+  font-size: var(--ad-size-compact);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  min-width: 1.5em;
+  padding: 0 var(--ad-space-1);
+  text-align: center;
+}
+
+.file-tab-count[data-empty] {
+  background: none;
+  color: var(--ad-text-muted);
+  min-width: 0;
+  padding: 0;
+}
+
+/* A dot marks unsaved edits; Close takes its place on hover and focus. */
+.file-tab-unsaved {
+  background: currentcolor;
+  border-radius: var(--ad-radius-round);
+  color: var(--ad-text-secondary);
+  flex: none;
+  height: 7px;
+  inset-inline-end: 11px;
+  pointer-events: none;
+  position: absolute;
+  width: 7px;
 }
 
 .file-tab-close,
@@ -2678,10 +2766,51 @@ a.agent-mini-card:focus-visible {
   padding: 0;
 }
 
+.file-tab-close {
+  inset-inline-end: var(--ad-space-1);
+  min-height: 1.5rem;
+  min-width: 1.5rem;
+  opacity: 0;
+  position: absolute;
+}
+
+.file-tab-close svg {
+  height: 12px;
+  width: 12px;
+}
+
+.file-tab[data-state="active"] .file-tab-select + .file-tab-close,
+.file-tab:hover .file-tab-close,
+.file-tab:focus-within .file-tab-close {
+  opacity: 1;
+}
+
+:is(.file-tab:hover, .file-tab:focus-within) .file-tab-unsaved {
+  opacity: 0;
+}
+
+@media (hover: none) {
+  .file-tab .file-tab-close {
+    opacity: 1;
+  }
+
+  .file-tab .file-tab-unsaved {
+    opacity: 0;
+  }
+}
+
 .file-tab-close:hover,
 .file-tabs-icon:hover:not(:disabled) {
-  background: var(--ad-surface-subtle);
+  background: color-mix(in srgb, var(--ad-text-primary) 11%, transparent);
   color: var(--ad-text-primary);
+}
+
+/* A narrow reader leaves the room to the files: pinned names stay in the
+   accessible label and tooltip. */
+@container file-tabs (max-width: 480px) {
+  .file-tab-pinned .file-tab-name {
+    display: none;
+  }
 }
 
 .file-tabs-move {
@@ -2703,6 +2832,12 @@ a.agent-mini-card:focus-visible {
   justify-content: space-between;
   margin: 0;
   padding: var(--ad-space-2) var(--ad-space-3);
+}
+
+/* Inside the strip the bottom line already separates the notice above it. */
+.file-tabs > .file-tabs-notice {
+  border-bottom: var(--ad-border-thin) solid var(--ad-border-default);
+  border-top: 0;
 }
 
 /* A failed tab-menu action reads as an error, like the reader's own (FS-03.R138). */

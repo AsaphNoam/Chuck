@@ -152,16 +152,66 @@ describe("file tabs on a conversation (FS-03.A80–A82)", () => {
     fireEvent.click(link("B"));
     await heading("b");
     const before = address;
-    fireEvent.click(screen.getByRole("button", { name: "Move b.md left" }));
+    // The keyboard opens the tab's menu, which returns focus to the tab.
+    const tab = screen.getByRole("tab", { name: "b.md" });
+    tab.focus();
+    fireEvent.keyDown(tab, { key: "F10", shiftKey: true });
+    expect(screen.getByRole("button", { name: "Move right" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Move left" }));
     expect(tabNames()).toEqual(["b.md", "a.md"]);
     expect(selected()).toBe("b.md");
     expect(address).toBe(before);
-    expect(screen.getByRole("button", { name: "Move b.md left" })).toBeDisabled();
+    expect(tab).toHaveFocus();
+    // The shortcut moves it too, and stops at either end.
+    fireEvent.keyDown(tab, { key: "ArrowLeft", altKey: true, shiftKey: true });
+    expect(tabNames()).toEqual(["b.md", "a.md"]);
+    fireEvent.keyDown(tab, { key: "ArrowRight", altKey: true, shiftKey: true });
+    expect(tabNames()).toEqual(["a.md", "b.md"]);
+    expect(tab).toHaveFocus();
+    // A background tab moves from its own pointer menu without being selected.
+    fireEvent.contextMenu(screen.getByRole("tab", { name: "a.md" }));
+    expect(screen.getByRole("button", { name: "Move left" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Move right" }));
+    expect(tabNames()).toEqual(["b.md", "a.md"]);
+    expect(selected()).toBe("b.md");
+    expect(address).toBe(before);
     // Arrow keys move focus along the tabs; Enter selects.
     screen.getByRole("tab", { name: "b.md" }).focus();
     fireEvent.keyDown(screen.getByRole("tab", { name: "b.md" }), { key: "ArrowRight" });
     expect(screen.getByRole("tab", { name: "a.md" })).toHaveFocus();
     expect(selected()).toBe("b.md");
+  });
+
+  it("slides the folder shape between selections, and never on first show or with reduced motion", async () => {
+    const box = (left: number) => ({ left, right: left + 80, top: 0, bottom: 35, width: 80, height: 35 }) as DOMRect;
+    const rects = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const name = this.classList.contains("file-tab") ? this.querySelector("[role=tab]")?.textContent : undefined;
+      if (this.classList.contains("file-tabs-list")) return { ...box(0), right: 500 };
+      return box(name === "b.md" ? 100 : 0);
+    });
+    const animate = vi.fn(() => ({ cancel: vi.fn() }));
+    const slides = () => (animate.mock.contexts as unknown as Element[]).flatMap((element, i) =>
+      element.classList.contains("file-tabs-glider") ? [(animate.mock.calls as unknown as [Keyframe[]][])[i][0].map((frame) => frame.left)] : []);
+    Object.assign(Element.prototype, { animate, getAnimations: () => [] });
+    try {
+      render(<App />);
+      fireEvent.click(link("A"));
+      await heading("a");
+      expect(slides()).toEqual([]);
+      fireEvent.click(link("B"));
+      await heading("b");
+      fireEvent.click(screen.getByRole("tab", { name: "a.md" }));
+      expect(slides()).toEqual([["0px", "100px"], ["100px", "0px"]]);
+      vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+      fireEvent.click(screen.getByRole("tab", { name: "b.md" }));
+      expect(selected()).toBe("b.md");
+      expect(slides()).toHaveLength(2);
+    } finally {
+      vi.unstubAllGlobals();
+      rects.mockRestore();
+      Reflect.deleteProperty(Element.prototype, "animate");
+      Reflect.deleteProperty(Element.prototype, "getAnimations");
+    }
   });
 
   it("adds one history entry; Back hides the reader and Forward reopens it", async () => {

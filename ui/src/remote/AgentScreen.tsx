@@ -724,6 +724,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
           ) : <FileTabsReader
             key={fileTabs.owner}
             hideNotice
+            moveButtons
             tabs={fileTabs.tabs}
             active={fileTabs.active}
             jumps={fileTabs.jumps}

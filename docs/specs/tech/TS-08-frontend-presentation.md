@@ -1890,7 +1890,8 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   intents and releases settled payloads; existing generation guards discard stale responses.
 - **R145 — Tab presentation and evidence extend existing seams.** Use existing
   semantic tokens, feature CSS, icons and installed drag primitives, without a new dependency,
-  theme provider or motion library. Keep document content dominant: one compact horizontal strip,
+  theme provider or motion library. R198 supersedes the desktop Move buttons and instant selection
+  below. Keep document content dominant: one compact horizontal strip,
   active indication beyond color, path/source disclosure, named Close and Move left/right actions,
   contained overflow and active-tab reveal. Desktop focus shares the strip; phone uses touch-sized
   controls and horizontal scrolling without page overflow. Use tablist/tab/panel semantics and
@@ -2945,6 +2946,15 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   of unused allowance. Wrap status, member links and counts within narrow panes. Preserve
   R126's routing and focus semantics. Verify FS-21.A48 without per-room detail requests,
   new persistence or changes to project and Archive cards.
+
+- **R198 — The folder shape carries across strip remounts.** For FS-03.R146 each selection mounts
+  the strip inside the newly selected view, so FileTabsReader keeps the previous selection and
+  scroll offset for its successor. The new strip restores the offset, reveals the selection, then
+  animates one glider element from the previous tab's box to the selected tab's, both measured in
+  the new strip and clamped to the visible list. The glider sits outside the scrolling list so it
+  can cross to the pinned tabs. At rest each selected tab owns its shape, so drag, scroll and
+  resize need no tracking. The narrow form is a container query on the strip. Move actions
+  extend the existing path menu. This supersedes R145's desktop Move buttons and instant selection.
 
 ## 3. Interfaces & data shapes
 

@@ -1349,6 +1349,20 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   Shared rendered Markdown on desktop and phone, including file previews and Mermaid
   source/fallback code, uses these controls. Rendered diagrams, inline code and raw source-file
   views retain their existing behavior. This supersedes R92's language-tagged scrolling default.
+- **R146 (implemented 2026-12-29) — Desktop file tabs are folder tabs, with Files and Follow-ups
+  at the right.** The selected tab is a folder shape joined to the page below it, on a tinted
+  strip. Open files start at the left edge and scroll within the strip, fading at an edge that
+  hides more. Files and Follow-ups, each with an icon, keep the right end behind a divider,
+  cannot be moved or closed, and never scroll away. Follow-ups shows its open count, including
+  zero. In a narrow reader both fold to their icons and count, keeping their accessible names
+  and tooltips. Changing the selection slides the folder shape to the new tab, including between
+  a file and a pinned tab. First display and reduced motion place it directly.
+  A file's close control shows on the selected tab and on hover or focus. A dot marks unsaved
+  edits until then, and the accessible name says unsaved. Tabs reorder by dragging, by
+  **Move left** and **Move right** in the tab's context menu, reachable with Shift+F10, and by
+  Alt or Option with Shift and an arrow key on the focused tab. Rooms use the same strip without
+  the pinned tabs. This supersedes the strip's visible Move buttons (R102) on desktop. The phone
+  keeps its Move buttons and always-visible close controls.
 
 ## 3. States & transitions
 
@@ -2494,6 +2508,15 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   Chromium: wrapped content fits, unwrapped content scrolls locally, and both buttons remain
   inside the block and reachable. Include the shared file preview and Mermaid source fallback.
   *Verify:* shared renderer tests and a rendered browser pass.
+
+- **A115** (R146) — With three and nine files open at normal and narrow reader widths, select each
+  kind of tab. The folder shape lands exactly on it and slides from the previous one, including
+  from a file to Follow-ups. Files and Follow-ups stay visible at the right while files scroll,
+  and the selected file is fully in view. Reorder from the pointer menu, Shift+F10 and the
+  shortcut without changing the selection or address. Focus stays on the moved tab. Close
+  from hover and Delete. Mark an unsaved edit. Repeat in Focus file and a room, in all four
+  appearances, with reduced motion, and confirm the phone keeps its Move buttons.
+  *Verify:* `FileTabs.test.tsx`, `ChatPanel.test.tsx` and a rendered browser pass.
 
 ## 6. Deviations & open decisions
 

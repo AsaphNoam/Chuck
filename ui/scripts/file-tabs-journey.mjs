@@ -1,4 +1,4 @@
-// Rendered evidence for saved file-viewer tabs (FS-03.R101–R106, FS-20.R56,
+// Rendered evidence for saved file-viewer tabs (FS-03.R101–R106/R146, FS-20.R56,
 // FS-21.R59, TS-08.R140–R145): desktop conversation tabs (follow, memory,
 // reorder, close, overflow), Focus file, history and reload, archived sharing,
 // a missing file, rooms with source-qualified tabs, the phone Files reader and
@@ -23,7 +23,7 @@ const ONLY_SKIN = process.argv[3];
 const ONLY_SECTION = process.argv[4];
 const ONLY_WIDTH = process.argv[5] ? Number(process.argv[5]) : null;
 
-const PORT = 5199;
+const PORT = Number(process.env.PORT) || 5199;
 const BASE = `http://localhost:${PORT}`;
 const AT = "2026-10-17T09:00:00Z";
 const SKINS = ["", "sky-grove", "studio", "boring-night"];
@@ -135,6 +135,7 @@ function apiHandler(skin, reads, trackedPaths = ["docs/a.md", "docs/b.md", "docs
   return (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
+    if (path.endsWith("/follow-ups")) return route.fulfill({ json: { collection: { collection_id: "c1", project: "demo", title: "Demo" }, open_total: 0, open_counts: {}, items: [] } });
     if (path === "/api/config") return route.fulfill({ json: { appearance_skin: skin, onboarding_complete: true } });
     if (path === "/api/remote/home") return route.fulfill({ json: { needs_you: [], active: [], recent: [] } });
     if (path === "/api/backends") return route.fulfill({ json: { backends: {} } });
@@ -208,9 +209,9 @@ const seedRecord = (owner, tabs, active) => ({
 
 const count = (reads, key) => reads.filter((r) => r === key).length;
 const pageOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
-const tabNames = (page) => page.evaluate(() => [...document.querySelectorAll(".file-tab .file-tab-name")].map((el) => el.textContent));
+const tabNames = (page) => page.evaluate(() => [...document.querySelectorAll(".file-tabs-list .file-tab-name")].map((el) => el.textContent));
 const activeName = (page) => page.evaluate(() => document.querySelector('.file-tab[data-state="active"] .file-tab-name')?.textContent ?? null);
-const tabCount = (page) => page.locator(".file-tab").count();
+const tabCount = (page) => page.locator(".file-tabs-list .file-tab").count();
 const urlParam = (page, key) => new URL(page.url()).searchParams.get(key);
 const savedTabs = (page) => page.evaluate((key) => {
   const raw = localStorage.getItem(key);
@@ -288,15 +289,17 @@ async function flowMain(browser, skin, width) {
     record(`${label}: cited line is in the address`, urlParam(page, "fileLine") === "12" && urlParam(page, "file") === "docs/a.md", page.url());
     record(`${label}: cited line adds no second A read`, count(reads, "a1:docs/a.md") === 1, reads.join(", "));
 
-    // Reorder by pointer drag, then by the Move buttons.
+    // Reorder by pointer drag, then by the tab menu and the shortcut.
     await dragTab(page, "c.md", "a.md");
     record(`${label}: pointer drag reorders`, sameList(await tabNames(page), ["c.md", "a.md", "b.md"]), (await tabNames(page)).join(","));
     record(`${label}: drag keeps the active tab`, await activeName(page) === "a.md");
-    await page.getByRole("button", { name: "Move a.md right", exact: true }).click();
-    record(`${label}: Move right`, sameList(await tabNames(page), ["c.md", "b.md", "a.md"]), (await tabNames(page)).join(","));
-    await page.getByRole("button", { name: "Move a.md left", exact: true }).click();
-    await page.getByRole("button", { name: "Move a.md left", exact: true }).click();
-    record(`${label}: Move left twice`, sameList(await tabNames(page), ["a.md", "c.md", "b.md"]), (await tabNames(page)).join(","));
+    await tab(page, "a.md").click({ button: "right" });
+    await page.locator(".context-menu").getByRole("button", { name: "Move right", exact: true }).click();
+    record(`${label}: Move right from the tab menu`, sameList(await tabNames(page), ["c.md", "b.md", "a.md"]), (await tabNames(page)).join(","));
+    await tab(page, "a.md").focus();
+    await page.keyboard.press("Alt+Shift+ArrowLeft");
+    await page.keyboard.press("Alt+Shift+ArrowLeft");
+    record(`${label}: shortcut moves left twice, keeping focus`, sameList(await tabNames(page), ["a.md", "c.md", "b.md"]) && await tab(page, "a.md").evaluate((el) => el === document.activeElement), (await tabNames(page)).join(","));
     record(`${label}: moves add no reads`, reads.length === 3);
     const aTab = tab(page, "a.md");
     await aTab.focus();
@@ -385,15 +388,14 @@ async function flowOverflow(browser, skin, width) {
       const select = css(".file-tab-select");
       const close = document.querySelector(".file-tab-close").getBoundingClientRect();
       return {
-        border: `${tabStyle.borderRightWidth} ${tabStyle.borderRightStyle}`,
         display: tabStyle.display,
         selectBorder: select.borderTopWidth,
         selectFont: select.fontFamily,
         closeW: close.width,
-        activeUnderline: getComputedStyle(document.querySelector('.file-tab[data-state="active"]')).borderBottomWidth,
+        shape: css('.file-tab[data-state="active"] .file-tab-shape').borderTopWidth,
       };
     });
-    record(`${label}: tab controls are styled`, styled.border !== "0px none" && styled.border.endsWith("solid") && styled.display === "flex" && styled.selectBorder === "0px" && styled.closeW >= 24 && styled.activeUnderline !== "0px" && !/Times|serif$/i.test(styled.selectFont.split(",")[0]), JSON.stringify(styled));
+    record(`${label}: tab controls are styled`, styled.display === "flex" && styled.selectBorder === "0px" && styled.closeW >= 24 && styled.shape !== "0px" && !/Times|serif$/i.test(styled.selectFont.split(",")[0]), JSON.stringify(styled));
     await shot("twelve");
     record(`${label}: no uncaught page errors`, errors.length === 0, errors.join(" | "));
   } catch (error) { await fail(page, label, shot, error, errors); } finally { await context.close(); }
@@ -431,12 +433,12 @@ async function flowFocus(browser, skin, width) {
     const dialog = page.getByRole("dialog", { name: "Focus file" });
     await dialog.waitFor();
     await dialog.locator(".file-tabs").waitFor();
-    record(`${label}: strip appears in Focus file`, await dialog.locator(".file-tabs").count() === 1 && await dialog.locator(".file-tab").count() === 2 && await page.locator(".chat-side-start .file-tabs").count() === 0);
+    record(`${label}: strip appears in Focus file`, await dialog.locator(".file-tabs").count() === 1 && await dialog.locator(".file-tabs-list .file-tab").count() === 2 && await page.locator(".chat-side-start .file-tabs").count() === 0);
     record(`${label}: Focus strip has no page overflow`, !(await pageOverflow(page)));
     await shot("dialog");
     await dialog.getByRole("button", { name: "Close b.md", exact: true }).click();
     await settle(page, 200);
-    record(`${label}: closing one of two keeps Focus open`, await dialog.count() === 1 && await dialog.locator(".file-tab").count() === 1 && await dialog.getByRole("heading", { name: "File A", exact: true }).count() === 1);
+    record(`${label}: closing one of two keeps Focus open`, await dialog.count() === 1 && await dialog.locator(".file-tabs-list .file-tab").count() === 1 && await dialog.getByRole("heading", { name: "File A", exact: true }).count() === 1);
     await dialog.getByRole("button", { name: "Close a.md", exact: true }).click();
     await dialog.waitFor({ state: "detached" });
     await settle(page, 200);
@@ -768,6 +770,9 @@ async function flowPhone(browser, skin, width) {
     const header = await region.locator(".file-viewer-header").boundingBox();
     record(`${label}: header stays at the top after file switching`, header.y >= 0 && header.y < 10, JSON.stringify(header));
     await shot("two-tabs");
+    await options();
+    await shot("tab-options");
+    await closeOptions();
 
     // A permitted link opens; a refused one is explained without a read.
     await region.locator(".file-viewer-rendered").getByRole("button", { name: "to c" }).click();

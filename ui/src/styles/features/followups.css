@@ -1,13 +1,7 @@
-/* Follow-ups (FS-23, TS-16.R9): the chat reader's raised pinned tab, the
+/* Follow-ups (FS-23, TS-16.R9): the chat reader's pinned tab, the
    project modal grouped by originating chat, the capture menu and Revisit. */
 
 @layer ad-features {
-  /* A standing destination rather than a file: subtly raised in the strip. */
-  .file-tab-raised {
-    background: var(--ad-surface-raised);
-    box-shadow: var(--ad-shadow-keyline);
-  }
-
   .follow-ups-badge {
     background: var(--ad-surface-subtle);
     border-radius: var(--ad-radius-round);

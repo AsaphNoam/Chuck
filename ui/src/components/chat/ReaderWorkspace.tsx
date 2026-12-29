@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { MaximizeIcon, MinimizeIcon } from "../ui/icons";
+import { BookmarkIcon, FileIcon, MaximizeIcon, MinimizeIcon } from "../ui/icons";
 import { createPortal } from "react-dom";
 import * as Dialog from "@radix-ui/react-dialog";
 import { copyText } from "../../lib/copyText";
@@ -27,7 +27,7 @@ import { FileEditorLeaveGuard } from "../../features/fileTabs/FileEditorLeaveGua
 // the forms never reads a file again, sends anything or drops a send in progress.
 /** The agent's tracked-file list, shown as the reader's pinned first tab (FS-05.R20). */
 export type FilesList = { open: boolean; setOpen: (open: boolean) => void; content: ReactNode };
-/** This chat's follow-ups, the reader's raised pinned tab (FS-23.R1). */
+/** This chat's follow-ups, the reader's pinned tab (FS-23.R1). */
 export type FollowUpsList = {
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -110,11 +110,11 @@ export function ReaderWorkspace({ agentId, tabs, annotationsEnabled, sourceActiv
   );
   const pinnedTabs: PinnedTabSpec[] = [];
   if (filesList) pinnedTabs.push({
-    key: "files", label: "Files", selected: filesList.open, onSelect: openPinned(filesList),
+    key: "files", label: "Files", icon: <FileIcon />, selected: filesList.open, onSelect: openPinned(filesList),
     render: pinnedView("Files", "Files this agent touched", closePinned(filesList), filesList.content),
   });
   if (followUpsList) pinnedTabs.push({
-    key: "follow-ups", label: `Follow-ups · ${followUpsList.count}`, selected: followUpsList.open, raised: true,
+    key: "follow-ups", label: "Follow-ups", icon: <BookmarkIcon />, count: followUpsList.count, selected: followUpsList.open,
     onSelect: openPinned(followUpsList),
     render: pinnedView("Follow-ups", "Follow-ups from this chat", closePinned(followUpsList),
       <FollowUpsPanel project={followUpsList.project} origin={followUpsList.origin} variant="tab" onOpenSource={followUpsList.onOpenSource} />,
