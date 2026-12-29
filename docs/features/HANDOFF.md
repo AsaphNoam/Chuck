@@ -685,20 +685,6 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-- **CODE-BLOCK-CONTROLS** — Review the commit introducing this entry (FS-03.R145/A114,
-  TS-08.R131, INV §§2/8/13/17). Markdown code blocks wrap by default and contain
-  independent Wrap lines and Copy controls. Shared chat, rendered file previews and Mermaid
-  source/fallback code use the same component. Copy preserves original code text and reports
-  success or failure inside the block. No open decisions. Passed npm test (2,043), make embed,
-  make build, presentation/type, spec and whitespace checks. Chromium exercised tagged and
-  untagged blocks, keyboard toggling, exact clipboard text, bounded horizontal overflow and
-  reachable controls at 1024/1440 px across four appearances and phone 360/390/430 px.
-  Desktop used the rebuilt isolated dashboard; phone used the working-tree Vite bundle.
-  API/SSE fixture data was controlled; no live provider or physical phone was used.
-  Script, report and labeled screenshots are in shared resources `code-block-controls/`.
-  Follow-up embed refresh includes the peer's `972a1932` launch-choice/glide changes;
-  `make embed` and whitespace checks passed. This remains the same review unit.
-
 - **FILE-LIMITS** — Review the commit introducing this entry (FS-03.R144/A113,
   TS-03.R40/R80–R81, TS-08.R131/R152/R155, INV §§8/16/17). Separate 5/10/25 MiB
   reads, 2 MiB editing and lightweight large source display. No open decisions.
