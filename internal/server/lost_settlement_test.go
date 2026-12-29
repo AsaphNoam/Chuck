@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -58,7 +57,7 @@ func TestStartRecoveryRetrySparesLaterResume(t *testing.T) {
 	task := newAgentTask(t, s, id, "review")
 	reserveWake(t, s, task, "ta_old")
 	restore := refuseWrites(t, s, "tasks", "state", "OLD.state='starting'")
-	if err := s.recoverTasks(t.Context()); err != nil {
+	if err := s.tasks.RecoverTasks(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	restore()
@@ -103,7 +102,7 @@ func TestStartRecoveryReapsOnlyReservedOrphan(t *testing.T) {
 				Generation: tc.generation, ProcessBirth: runtime.ProcessBirth(cmd.Process.Pid), StartedAt: time.Now().UTC()}); err != nil {
 				t.Fatal(err)
 			}
-			if err := s.recoverTasks(t.Context()); err != nil {
+			if err := s.tasks.RecoverTasks(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 			_, err := s.stateStore.ReadRunning(id)
@@ -146,7 +145,7 @@ func TestWokenTaskRunsUnderItsReservedGeneration(t *testing.T) {
 	execSQL(t, s, `CREATE TRIGGER see_start AFTER INSERT ON running BEGIN
 INSERT INTO seen SELECT NEW.generation, assigned_generation FROM tasks WHERE assigned_agent_id=NEW.agent_id AND state='starting'; END`)
 	s.dispatchReadyTasks(t.Context())
-	s.taskAdmission.workers.Wait()
+	s.tasks.WaitForStarts()
 	if err := s.stateStore.DB().QueryRow(`SELECT generation, reserved FROM seen`).Scan(&atStart, &reserved); err != nil {
 		t.Fatal(err)
 	}
@@ -167,9 +166,9 @@ func TestLiveStartSettlementSurvivesRefusedWrite(t *testing.T) {
 		state    string
 		attempts int
 	}{
-		{"liveness changed", func(s *Server, task state.Task) { s.startAdmittedTask(t.Context(), task) }, state.TaskReady, 0},
-		{"failed", func(s *Server, task state.Task) { s.taskProgress.failTaskStart(task, "launch failed") }, state.TaskReady, 1},
-		{"parked", func(s *Server, task state.Task) { s.taskProgress.parkTaskStart(task, "archived") }, state.TaskDependencyFailed, 0},
+		{"liveness changed", func(s *Server, task state.Task) { s.tasks.StartAdmittedTask(t.Context(), task) }, state.TaskReady, 0},
+		{"failed", func(s *Server, task state.Task) { s.tasks.FailTaskStart(task, "launch failed") }, state.TaskReady, 1},
+		{"parked", func(s *Server, task state.Task) { s.tasks.ParkTaskStart(task, "archived") }, state.TaskDependencyFailed, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s, ts, _ := activationTestServer(t)
@@ -204,7 +203,7 @@ func TestSupersededStartSettlementHasNoEffect(t *testing.T) {
 	task := newAgentTask(t, s, id, "work")
 	first := reserveWake(t, s, task, "ta_first")
 	restore := refuseWrites(t, s, "tasks", "state", "OLD.state='starting'")
-	s.taskProgress.failTaskStart(first, "launch failed")
+	s.tasks.FailTaskStart(first, "launch failed")
 	restore()
 	if _, ok, err := s.stateStore.AbandonTaskStart(task.TaskID, "ta_first"); err != nil || !ok {
 		t.Fatal(ok, err)
@@ -223,7 +222,7 @@ func TestAdmissionReadBackFailureReturnsReservation(t *testing.T) {
 	execSQL(t, s, `CREATE TRIGGER break_read_back AFTER UPDATE OF state ON tasks WHEN NEW.state='starting'
 BEGIN UPDATE tasks SET updated_at='invalid' WHERE task_id=NEW.task_id; END`)
 	s.dispatchReadyTasks(t.Context())
-	s.taskAdmission.workers.Wait()
+	s.tasks.WaitForStarts()
 	if row := readTaskRow(t, s, task.TaskID); row.State != state.TaskReady || row.RuntimeClaim != "" || row.StartAttemptCount != 0 {
 		t.Errorf("unread reservation = %s claim=%q attempts=%d", row.State, row.RuntimeClaim, row.StartAttemptCount)
 	}
@@ -330,15 +329,16 @@ func TestUnreadableRowsDoNotPinTaskTick(t *testing.T) {
 	}
 	execSQL(t, s, `UPDATE tasks SET created_at='invalid'`)
 	good := newLaunchTask(t, s, "good")
-	planned := ""
-	s.taskAdmission.plan = func(task state.Task) (state.TaskReservation, bool) {
-		planned = task.TaskID
-		return state.TaskReservation{}, false
-	}
+	unlock := s.tasks.LockStart(good.TaskID)
+	defer func() {
+		unlock()
+		s.tasks.WaitForStarts()
+	}()
 	s.dispatchReadyTasks(t.Context())
 	s.dispatchReadyTasks(t.Context())
-	if planned != good.TaskID {
-		t.Errorf("planned %q after a full unreadable page, want %q", planned, good.TaskID)
+	planned, err := s.stateStore.ReadTask(good.TaskID)
+	if err != nil || planned.State != state.TaskStarting || planned.StartAttemptID == "" {
+		t.Errorf("good task was not admitted after a full unreadable page: %+v, %v", planned, err)
 	}
 }
 
@@ -451,19 +451,22 @@ func TestRefusedSettlementsBoundNewClaims(t *testing.T) {
 			s.recoverStartingTasks(t.Context())
 			s.dispatchReadyTasks(t.Context())
 		}
-		if n := len(s.taskProgress.unsettledStarts); n != maxRefusedSettlements {
+		if n := s.tasks.PendingStartSettlements(); n != maxRefusedSettlements {
 			t.Errorf("retained %d starts, want %d", n, maxRefusedSettlements)
 		}
 		execSQL(t, s, "PRAGMA query_only=OFF")
-		admitted := false
-		s.taskAdmission.start = func(_ context.Context, got state.Task) { admitted = got.TaskID == task.TaskID }
 		for range maxRefusedSettlements/taskDispatchBatch + 1 {
 			s.recoverStartingTasks(t.Context())
 		}
+		unlock := s.tasks.LockStart(task.TaskID)
+		defer func() {
+			unlock()
+			s.tasks.WaitForStarts()
+		}()
 		s.dispatchReadyTasks(t.Context())
-		s.taskAdmission.workers.Wait()
-		if n := len(s.taskProgress.unsettledStarts); n != 0 || !admitted {
-			t.Errorf("after recovery: retained %d, admitted %t", n, admitted)
+		admitted, err := s.stateStore.ReadTask(task.TaskID)
+		if n := s.tasks.PendingStartSettlements(); n != 0 || err != nil || admitted.State != state.TaskStarting {
+			t.Errorf("after recovery: retained %d, admission %+v, %v", n, admitted, err)
 		}
 	})
 	t.Run("quota claims", func(t *testing.T) {

@@ -52,7 +52,7 @@ func TestActionableChangesWakeWaitingAssignment(t *testing.T) {
 				if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state=?, assigned_agent_id='a_child', assigned_generation='g-child', runtime_claim=? WHERE task_id=?`, state.TaskRunning, state.ClaimBorrowed, id); err != nil {
 					t.Fatal(err)
 				}
-				srv.interruptTaskOnExit("a_child", "g-child", "test exit")
+				srv.tasks.InterruptTaskOnExit("a_child", "g-child", "test exit")
 			case "delete":
 				req := httptest.NewRequest(http.MethodDelete, "/api/tasks/"+id, nil)
 				req.SetPathValue("id", id)
@@ -68,7 +68,7 @@ func TestActionableChangesWakeWaitingAssignment(t *testing.T) {
 				if _, err := srv.stateStore.RecordPersonTaskResult(id, state.TaskResult{Outcome: state.OutcomeSuccess, Summary: "committed before crash"}); err != nil {
 					t.Fatal(err)
 				}
-				if err := srv.recoverTasks(context.Background()); err != nil {
+				if err := srv.tasks.RecoverTasks(context.Background()); err != nil {
 					t.Fatal(err)
 				}
 			case "park":
@@ -80,7 +80,7 @@ func TestActionableChangesWakeWaitingAssignment(t *testing.T) {
 				if err != nil || !ok {
 					t.Fatalf("park child: %v %v", ok, err)
 				}
-				srv.taskProgress.propagateTaskFailure(parked)
+				srv.tasks.PropagateTaskFailure(parked)
 			}
 			ready, err := srv.stateStore.ReadTask(owner.TaskID)
 			if err != nil || ready.State != state.TaskReady || !ready.ResumeNeeded || !ready.ContinuationPending || ready.AssignedAgentID != "a_owner" || ready.WaitVersion != 1 {

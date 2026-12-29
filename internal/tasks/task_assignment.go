@@ -1,4 +1,4 @@
-package server
+package tasks
 
 import (
 	"encoding/json"
@@ -12,27 +12,27 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
-// errTaskTurnStale refuses a task turn whose starting reservation another
+// ErrTaskTurnStale refuses a task turn whose starting reservation another
 // owner already settled, so its assignment is never sent (TS-10.R64, INV §23).
-var errTaskTurnStale = errors.New("task start is no longer this execution's")
+var ErrTaskTurnStale = errors.New("task start is no longer this execution's")
 
-// prepareTaskTurn builds the current assignment for the task this agent's
+// PrepareTaskTurn builds the current assignment for the task this agent's
 // admitted turn executes and returns the binder that confirms it. It reads the
 // task when the turn is admitted, never when its wake was queued, and confirms
 // only the exact reserved attempt for the live generation and claimed turn
 // (FS-16.R60–R61, TS-10.R63–R65). A read or build failure sends nothing.
-func (s *Server) prepareTaskTurn(agentID, generation, turnID string, launched bool) (runtime.TaskTurn, error) {
-	task, err := s.stateStore.AssignedTask(agentID)
+func (s *Owner) PrepareTaskTurn(agentID, generation, turnID string, launched bool) (runtime.TaskTurn, error) {
+	task, err := s.store.AssignedTask(agentID)
 	continuing := !launched && task.State == state.TaskRunning && task.AssignedGeneration == generation &&
 		task.ExecutionHandle != "" && !task.PendingRelease && !task.PendingYield
 	if err == nil && !continuing && (task.State != state.TaskStarting || task.StartAttemptID == "") {
-		err = errTaskTurnStale
+		err = ErrTaskTurnStale
 	}
 	if err != nil {
 		s.log.Warn("task turn refused", "agent", agentID, "generation", generation, "turn", turnID, "task", task.TaskID, "op", "read_assignment", "err", err)
 		return runtime.TaskTurn{}, err
 	}
-	context, err := s.messaging.AssignmentContext(task)
+	context, err := s.effects.AssignmentContext(task)
 	if err != nil {
 		s.log.Warn("task turn refused", "agent", agentID, "generation", generation, "task", task.TaskID, "attempt", task.StartAttemptID, "op", "assignment_context", "err", err)
 		return runtime.TaskTurn{}, err
@@ -42,7 +42,7 @@ func (s *Server) prepareTaskTurn(agentID, generation, turnID string, launched bo
 	if !continuing {
 		context["execution_handle"] = task.StartAttemptID
 	}
-	if _, strict := s.registry.Chat().AntigravityTaskReportMode(agentID, generation); strict {
+	if _, strict := s.effects.ReportMode(agentID, generation); strict {
 		context["execution_turn"] = turnID
 		if _, stage := context["pipeline"]; !stage {
 			context["report_contract"] = messaging.OriginatingReportContract
@@ -58,19 +58,19 @@ func (s *Server) prepareTaskTurn(agentID, generation, turnID string, launched bo
 		var ok bool
 		var err error
 		if continuing {
-			confirmed, ok, err = s.stateStore.ConfirmTaskContinuation(task.TaskID, task.ExecutionHandle, generation, turnID)
+			confirmed, ok, err = s.store.ConfirmTaskContinuation(task.TaskID, task.ExecutionHandle, generation, turnID)
 		} else {
-			confirmed, ok, err = s.stateStore.ConfirmTaskExecution(task.TaskID, task.StartAttemptID, generation, turnID)
+			confirmed, ok, err = s.store.ConfirmTaskExecution(task.TaskID, task.StartAttemptID, generation, turnID)
 		}
 		if err == nil && !ok {
-			err = errTaskTurnStale
+			err = ErrTaskTurnStale
 		}
 		if err != nil {
 			s.log.Warn("task turn refused", "agent", agentID, "generation", generation, "turn", turnID, "task", task.TaskID, "attempt", task.StartAttemptID, "op", "confirm", "err", err)
 			return err
 		}
-		s.publishTaskPipelineOwner(confirmed.TaskID)
-		s.publishTaskUpdate(confirmed)
+		s.effects.PublishPipelineOwner(confirmed.TaskID)
+		s.effects.Publish(confirmed)
 		return nil
 	}
 	return runtime.TaskTurn{Prompt: prompt, Confirm: confirm}, nil
@@ -79,8 +79,9 @@ func (s *Server) prepareTaskTurn(agentID, generation, turnID string, launched bo
 // maxAssignmentBytes is TS-10.R65's finite ceiling on one rendered task turn,
 // derived from the admitted limits of every projected field at their worst
 // encoding rather than from mail's smaller allowance. Raw instruction text is
-// at most 4 bytes per rune; JSON-escaped text at most 6 (`<`, ` `,
-// control characters). Code-owned values with no authoring limit (ids,
+// at most 4 bytes per rune. JSON escaping takes at most 6 bytes per rune,
+// including angle brackets, the Unicode line separator and control characters.
+// Code-owned values with no authoring limit (ids,
 // states, attention reasons) get a stated per-value allowance. A turn over the
 // ceiling is refused, never clipped.
 const (
@@ -92,9 +93,9 @@ const (
 	maxPipelineStepBytes   = 2*codeOwnedValueBytes + (pipelineStepTitleRunes+pipelineObjectiveSummaryRunes)*maxEscapedBytesPerRune
 	maxPipelineBytes       = 6*codeOwnedValueBytes + state.MaxPipelineSteps*(maxPipelineStepBytes+2*codeOwnedValueBytes) +
 		len(messaging.PipelineDecisionContract)*maxEscapedBytesPerRune
-	maxAssignmentBytes = assignmentFrameBytes + maxTaskInstructionRunes*utf8.UTFMax +
-		maxTaskNameRunes*maxEscapedBytesPerRune + 2*codeOwnedValueBytes +
-		maxTaskAttachments*maxAttachmentBytes + state.MaxTaskWaitSources*maxObservedChangeBytes + maxPipelineBytes
+	maxAssignmentBytes = assignmentFrameBytes + MaxInstructionRunes*utf8.UTFMax +
+		MaxNameRunes*maxEscapedBytesPerRune + 2*codeOwnedValueBytes +
+		MaxAttachments*maxAttachmentBytes + state.MaxTaskWaitSources*maxObservedChangeBytes + maxPipelineBytes
 
 	// The pipeline plan projection's own clips (state.PipelineSteps) and the
 	// template title limit.

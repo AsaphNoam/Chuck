@@ -1,4 +1,4 @@
-package server
+package tasks
 
 import (
 	"context"
@@ -37,11 +37,11 @@ func TestReadyAdmissionReturnsToOldestAfterCapacityFrees(t *testing.T) {
 		t.Fatalf("reserve holder: ok=%v, err=%v", ok, err)
 	}
 	oldest := create("tk_oldest")
-	for i := 1; i < taskDispatchBatch; i++ {
+	for i := 1; i < DispatchBatch; i++ {
 		create(fmt.Sprintf("tk_first_page_%d", i))
 	}
 	borrowed := create("tk_borrowed")
-	for i := 1; i < taskDispatchBatch; i++ {
+	for i := 1; i < DispatchBatch; i++ {
 		create(fmt.Sprintf("tk_second_page_%d", i))
 	}
 	youngest := create("tk_youngest")
@@ -97,11 +97,11 @@ func TestReadyAdmissionReturnsToOldestAfterCapacityFrees(t *testing.T) {
 			t.Fatalf("%s changed before admission: %+v, err=%v", task.TaskID, row, err)
 		}
 	}
-	admission.dispatchReady(ctx)
+	admission.DispatchReady(ctx)
 	if len(published) != 0 {
 		t.Fatalf("published with a full runtime budget: %v", published)
 	}
-	admission.dispatchReady(ctx)
+	admission.DispatchReady(ctx)
 	if len(published) != 1 || published[0] != borrowed.TaskID {
 		t.Fatalf("published %v, want only the borrowed task on the second page", published)
 	}
@@ -111,13 +111,13 @@ func TestReadyAdmissionReturnsToOldestAfterCapacityFrees(t *testing.T) {
 	if err := store.CompleteTaskRelease(holder.TaskID); err != nil {
 		t.Fatal(err)
 	}
-	admission.dispatchReady(ctx)
+	admission.DispatchReady(ctx)
 	assertReady(oldest)
 	assertReady(youngest)
 	close(releaseBorrowed)
 	admission.workers.Wait()
 
-	admission.dispatchReady(ctx)
+	admission.DispatchReady(ctx)
 	if len(published) != 2 || published[1] != oldest.TaskID {
 		t.Fatalf("published %v, want the oldest charged task once capacity frees", published)
 	}

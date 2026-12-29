@@ -1,4 +1,4 @@
-package server
+package tasks
 
 import (
 	"context"
@@ -27,9 +27,9 @@ type taskProgression struct {
 	unsettledStarts []taskStartSettlement
 }
 
-// parkTaskStart stops a task whose target can never become startable, spending no
+// ParkTaskStart stops a task whose target can never become startable, spending no
 // attempt, because retrying it is not a repair (FS-16.R8, R19).
-func (p *taskProgression) parkTaskStart(task state.Task, reason string) {
+func (p *taskProgression) ParkTaskStart(task state.Task, reason string) {
 	p.settleTaskStart(taskStartSettlement{task: task, outcome: startParked, reason: reason})
 }
 
@@ -39,10 +39,10 @@ func (p *taskProgression) deferTaskStart(task state.Task, why string) {
 	p.settleTaskStart(taskStartSettlement{task: task, outcome: startDeferred, reason: why})
 }
 
-// failTaskStart spends one of the bounded attempts and parks the task on the
+// FailTaskStart spends one of the bounded attempts and parks the task on the
 // last one, so a start that keeps failing surfaces instead of retrying forever
 // (FS-16.R8, R25, INV §8).
-func (p *taskProgression) failTaskStart(task state.Task, reason string) {
+func (p *taskProgression) FailTaskStart(task state.Task, reason string) {
 	p.settleTaskStart(taskStartSettlement{task: task, outcome: startFailed, reason: reason})
 }
 
@@ -50,25 +50,25 @@ func (p *taskProgression) failTaskStart(task state.Task, reason string) {
 // either live dispatch or recovery. Only a dependency failure propagates.
 func (p *taskProgression) publishUnsuccessfulStart(task state.Task) {
 	p.publish(task)
-	p.propagateTaskFailure(task)
+	p.PropagateTaskFailure(task)
 	// Stage recovery may convert the park into an interruption. Evaluate
 	// its dependents while the park can still be read as a durable fact.
 	p.recoverParkedStage(task)
 }
 
-// evaluateTaskResult releases the arms waiting on a task that just recorded its
+// EvaluateTaskResult releases the arms waiting on a task that just recorded its
 // outcome. Evaluation reads the durable registration rather than an outcome
 // handed to it, so a dropped or repeated notification changes nothing
 // (TS-10.R3).
-func (p *taskProgression) evaluateTaskResult(taskID string) {
-	p.evaluateSourceResult(state.SourceTask, taskID)
-	p.notifyTaskWaiters(taskID)
+func (p *taskProgression) EvaluateTaskResult(taskID string) {
+	p.EvaluateSourceResult(state.SourceTask, taskID)
+	p.NotifyTaskWaiters(taskID)
 }
 
-// notifyTaskWaiters is the fast path for every actionable watched change — a
+// NotifyTaskWaiters is the fast path for every actionable watched change — a
 // result, an interruption, a park or a deletion (FS-16.R33, TS-10.R27). It is
-// only a hint: reconcileTaskWaits rediscovers anything it drops (TS-10.R49).
-func (p *taskProgression) notifyTaskWaiters(taskID string) {
+// only a hint: ReconcileTaskWaits rediscovers anything it drops (TS-10.R49).
+func (p *taskProgression) NotifyTaskWaiters(taskID string) {
 	changed, err := p.store.NotifyTaskWaiters(taskID)
 	if err != nil {
 		p.log.Debug("notify task waiters failed", "task", taskID, "err", err)
@@ -77,10 +77,10 @@ func (p *taskProgression) notifyTaskWaiters(taskID string) {
 	p.publishWokenWaiters(changed)
 }
 
-// reconcileTaskWaits wakes a bounded batch of waiters whose saved watches
+// ReconcileTaskWaits wakes a bounded batch of waiters whose saved watches
 // already name actionable work, so a crash or a lost hint never strands one.
-func (p *taskProgression) reconcileTaskWaits() {
-	changed, err := p.store.ReconcileTaskWaits(taskDispatchBatch)
+func (p *taskProgression) ReconcileTaskWaits() {
+	changed, err := p.store.ReconcileTaskWaits(DispatchBatch)
 	if err != nil {
 		p.log.Debug("reconcile task waits failed", "err", err)
 		return
@@ -103,37 +103,37 @@ func (p *taskProgression) publishAndDispatchReady(task state.Task) {
 	}
 }
 
-func (p *taskProgression) evaluateSourceResult(sourceKind, sourceID string) {
+func (p *taskProgression) EvaluateSourceResult(sourceKind, sourceID string) {
 	if changed, err := p.store.EvaluateSource(sourceKind, sourceID); err != nil {
 		p.log.Debug("evaluate work result failed", "source_kind", sourceKind, "source_id", sourceID, "err", err)
 	} else {
 		for _, task := range changed {
 			p.publish(task)
-			p.propagateTaskFailure(task)
+			p.PropagateTaskFailure(task)
 		}
 	}
 }
 
-func (p *taskProgression) reconcileParkedTaskSources() {
-	ids, err := p.store.ParkedTaskSourcesAfter(p.parkedTaskAfter, taskDispatchBatch)
+func (p *taskProgression) ReconcileParkedTaskSources() {
+	ids, err := p.store.ParkedTaskSourcesAfter(p.parkedTaskAfter, DispatchBatch)
 	if err != nil {
 		p.log.Warn("list parked prerequisites", "err", err)
 		return
 	}
 	for _, id := range ids {
 		p.parkedTaskAfter = id
-		p.evaluateSourceResult(state.SourceTask, id)
+		p.EvaluateSourceResult(state.SourceTask, id)
 	}
-	if len(ids) < taskDispatchBatch {
+	if len(ids) < DispatchBatch {
 		p.parkedTaskAfter = ""
 	}
 }
 
-func (p *taskProgression) propagateTaskFailure(task state.Task) {
+func (p *taskProgression) PropagateTaskFailure(task state.Task) {
 	if task.State != state.TaskDependencyFailed {
 		return
 	}
 	// The publication can outlive Retry or Re-arm. Re-evaluate the durable
 	// source through the same path as the missed-hint sweep.
-	p.evaluateTaskResult(task.TaskID)
+	p.EvaluateTaskResult(task.TaskID)
 }

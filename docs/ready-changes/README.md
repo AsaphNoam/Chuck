@@ -59,8 +59,8 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 - [Use installed provider CLIs only](installed-provider-clis-only.md) — provider-free
   archive layout verification under way. Writer transition, runtime and UI slices follow.
 
-- [Complete the server package extraction](complete-server-package-extraction.md) — R87
-  room review is closed. R88 tasks is next, then quota.
+- [Complete the server package extraction](complete-server-package-extraction.md) — R88
+  task extraction is ready for independent review. Quota follows.
   Assess Follow-ups and submission independently.
 
 - [Agent Think Tank operations](agent-think-tank-operations.md) — storage and agent

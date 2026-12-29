@@ -35,6 +35,7 @@ type Server struct {
 	budgetProvider    func() int
 	budgetByAgent     map[string]turnBudgetLimit
 	tasks             TaskControl
+	registerTaskWait  TaskWaitRegistration
 	peers             PeerControl
 	followUps         FollowUpControl
 	thinkTankAccess   ThinkTankAccess

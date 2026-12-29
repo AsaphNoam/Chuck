@@ -156,9 +156,7 @@ func TestWakingMailUsesWaitingAssignmentContinuation(t *testing.T) {
 			}
 			// Hold dispatch before admission, while allowing the real mail executor
 			// to prepare the continuation. A direct mail wake would still bypass this.
-			for i := 0; i < cap(srv.taskAdmission.slots); i++ {
-				srv.taskAdmission.slots <- struct{}{}
-			}
+			srv.recovering.Store(true)
 			taskID, err := srv.stateStore.NewTaskID()
 			if err != nil {
 				t.Fatal(err)
@@ -207,9 +205,7 @@ func TestWakingMailUsesWaitingAssignmentContinuation(t *testing.T) {
 			if got := promptCount(t, promptLog); got != 0 {
 				t.Fatalf("manual input produced %d prompts before continuation admission", got)
 			}
-			for i := 0; i < cap(srv.taskAdmission.slots); i++ {
-				<-srv.taskAdmission.slots
-			}
+			srv.recovering.Store(false)
 			if mode == "cancelled" {
 				if _, err := srv.stateStore.CancelTask(taskID); err != nil {
 					t.Fatal(err)

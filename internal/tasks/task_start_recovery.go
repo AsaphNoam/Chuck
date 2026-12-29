@@ -1,4 +1,4 @@
-package server
+package tasks
 
 import (
 	"context"
@@ -38,7 +38,7 @@ func startupAssignmentOf(task state.Task) startupAssignment {
 	}
 }
 
-func (r *taskStartRecovery) recover(ctx context.Context, task state.Task) {
+func (r *taskStartRecovery) RecoverStart(ctx context.Context, task state.Task) {
 	retain, interrupted := r.settle(ctx, task)
 	if interrupted {
 		r.publishInterruption(task.TaskID)
@@ -60,7 +60,7 @@ func (r *taskStartRecovery) recover(ctx context.Context, task state.Task) {
 
 func (r *taskStartRecovery) retry(ctx context.Context) {
 	r.mu.Lock()
-	limit := min(len(r.order), taskDispatchBatch)
+	limit := min(len(r.order), DispatchBatch)
 	batch := make([]startupAssignment, 0, limit)
 	for _, taskID := range r.order[:limit] {
 		batch = append(batch, r.attempts[taskID])

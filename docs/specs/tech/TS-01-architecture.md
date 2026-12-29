@@ -1486,9 +1486,10 @@ watch and yield decision. A watched change cannot resume the assignment before y
 releases capacity. A borrowed execution and a task-owned launch or resume retain distinct
 cleanup. Keep time and schedule work on R76.
 
-The private ready admission operation owns the bounded scan, capacity cursor and worker
-slots. Server supplies reservation planning, the charged reservation ordered against
-settings publication, post-commit publication and the guarded start effect. Shutdown
+The first ready admission checkpoint kept the bounded scan, capacity cursor and worker
+slots separate from Server's reservation planning and start decisions. R88 moves both
+into the task package. Server supplies the settings lock, post-commit publication
+and guarded execution effects. Shutdown
 serializes lifetime cancellation with the admission batch and drains its workers before
 returning ownership of the state store.
 
@@ -1636,7 +1637,7 @@ on the same room operation. Preserve synchronous sealing, hidden opening order, 
 and turn matching and late-launch cleanup. Pipeline reconciliation and the server's event
 and room loops retain their existing order and authority.
 
-**R88 (planned) — Extract task decisions and their synchronization.** Move R81 controls,
+**R88 (implemented 2026-12-29) — Extract task decisions and their synchronization.** Move R81 controls,
 reservation planning, ready admission, start decisions, assignment preparation and confirmation,
 progression, waits, failed-start settlement, recovery and release together with their shared
 task-start exclusion, cursors and capacity accounting. Preserve caller authorization under

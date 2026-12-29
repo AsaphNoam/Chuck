@@ -1,4 +1,4 @@
-package server
+package tasks
 
 import (
 	"context"
@@ -84,7 +84,7 @@ func (p *taskProgression) writeTaskStart(settlement taskStartSettlement) error {
 // behind unvisited ones so a lasting refusal cannot starve the rest.
 func (p *taskProgression) retryTaskStarts(ctx context.Context) {
 	p.startMu.Lock()
-	n := min(len(p.unsettledStarts), taskDispatchBatch)
+	n := min(len(p.unsettledStarts), DispatchBatch)
 	batch := slices.Clone(p.unsettledStarts[:n])
 	p.unsettledStarts = slices.Delete(p.unsettledStarts, 0, n)
 	p.startMu.Unlock()

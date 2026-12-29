@@ -90,10 +90,6 @@ func (s *workspaceOperations) planWorkspace(ctx context.Context, workspaceID, pr
 	return plan, nil
 }
 
-// targetWorkspaceMismatch is the bounded refusal for run work aimed at an agent
-// in another checkout, with both recoveries (FS-14.R95, TS-09.R63).
-const targetWorkspaceMismatch = "that agent works in a different checkout than this pipeline run; launch a new agent for this run by naming a role, or choose an agent in the run's checkout"
-
 // runWorkspaceClaimKey shares the per-checkout recreation claim with project
 // worktrees. Project ids are slugs, so the prefix cannot collide with one.
 func runWorkspaceClaimKey(workspaceID string) string { return "pipeline-workspace:" + workspaceID }

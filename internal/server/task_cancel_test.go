@@ -18,7 +18,7 @@ func TestTaskCancelSerializesWithStartBeforeAgentAuthorization(t *testing.T) {
 	srv := testServer(t, true)
 	task := newLaunchTask(t, srv, "cancel behind a start")
 	handler := srv.routes()
-	release := sync.OnceFunc(srv.lockTaskStart(task.TaskID))
+	release := sync.OnceFunc(srv.tasks.LockStart(task.TaskID))
 	var callers sync.WaitGroup
 	defer func() {
 		release()
@@ -38,10 +38,7 @@ func TestTaskCancelSerializesWithStartBeforeAgentAuthorization(t *testing.T) {
 	})
 
 	for deadline := time.Now().Add(5 * time.Second); ; {
-		srv.taskStartMu.Lock()
-		refs := srv.taskStartLocks[task.TaskID].refs
-		srv.taskStartMu.Unlock()
-		if refs == 3 {
+		if srv.tasks.StartClaimants(task.TaskID) == 3 {
 			break
 		}
 		select {

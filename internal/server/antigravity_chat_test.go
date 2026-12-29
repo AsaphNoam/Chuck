@@ -465,7 +465,7 @@ func TestAntigravityChatOrdinaryReportRetainsOriginThroughApproval(t *testing.T)
 	}
 	defer reopened.Close()
 	restarted := New(srv.configStore, reopened, runtime.NewRegistry(reopened), srv.cfg, srv.log)
-	if err := restarted.recoverTasks(t.Context()); err != nil {
+	if err := restarted.tasks.RecoverTasks(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	recovered, err := reopened.ReadTask(woken.TaskID)

@@ -229,7 +229,7 @@ func TestCorruptPipelineSnapshotFailsTaskStartWithoutLaunching(t *testing.T) {
 		if err != nil || !ok {
 			t.Fatalf("admit attempt %d = %+v, %v", attempt, admitted, err)
 		}
-		srv.startLaunchedTask(context.Background(), admitted)
+		srv.tasks.StartLaunchedTask(context.Background(), admitted)
 		task, err = srv.stateStore.ReadTask(task.TaskID)
 		if err != nil {
 			t.Fatal(err)

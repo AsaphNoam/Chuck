@@ -251,13 +251,13 @@ func TestCancellingATaskFinishesItAndReleasesItsRuntime(t *testing.T) {
 	// launch still holds the lifecycle claim gets its stop refused, which is why this
 	// asserts the released state rather than reading it off the response: driving the
 	// recovery backstop is a no-op once the cancel's own stop has succeeded.
-	released := srv.rereadTask(state.Task{TaskID: task.TaskID})
+	released := srv.tasks.Reread(state.Task{TaskID: task.TaskID})
 	for deadline := time.Now().Add(15 * time.Second); released.PendingRelease; {
 		if time.Now().After(deadline) {
 			t.Fatalf("cancel left the release unfinished: %+v", released)
 		}
-		srv.taskCleanup.finish(context.Background(), released.TaskID)
-		released = srv.rereadTask(state.Task{TaskID: task.TaskID})
+		srv.tasks.Finish(context.Background(), released.TaskID)
+		released = srv.tasks.Reread(state.Task{TaskID: task.TaskID})
 		time.Sleep(20 * time.Millisecond)
 	}
 	if released.RuntimeClaim != "" {
@@ -355,7 +355,7 @@ func TestRetryAndRearmRepairDifferentThings(t *testing.T) {
 			state.TaskResult{Outcome: prereq.outcome, Summary: "done"}); err != nil {
 			t.Fatalf("RecordAgentTaskResult: %v", err)
 		}
-		srv.taskProgress.evaluateTaskResult(prereq.task.TaskID)
+		srv.tasks.EvaluateTaskResult(prereq.task.TaskID)
 		srv.dispatchTurnEnd(running.AssignedAgentID, running.AssignedGeneration, "")
 	}
 	parked, err := srv.stateStore.ReadTask(dependent.TaskID)
@@ -507,7 +507,7 @@ func TestDeletionIsRefusedWhileATaskOwnsARuntime(t *testing.T) {
 	if _, err := srv.stateStore.CancelTask(task.TaskID); err != nil {
 		t.Fatalf("CancelTask: %v", err)
 	}
-	srv.taskCleanup.finish(context.Background(), task.TaskID)
+	srv.tasks.Finish(context.Background(), task.TaskID)
 	waitRunning(t, srv, running.AssignedAgentID, false)
 
 	req, _ = http.NewRequest(http.MethodDelete, ts.URL+"/api/tasks/"+task.TaskID, nil)
@@ -909,7 +909,7 @@ func TestConfirmedStageStartMovesAndPublishesRunningRun(t *testing.T) {
 
 	events, unsubscribe := srv.eventBus.Subscribe()
 	defer unsubscribe()
-	srv.confirmTaskStart(state.Task{TaskID: stageTaskID, StartAttemptID: "at_start"})
+	srv.tasks.ConfirmTaskStart(state.Task{TaskID: stageTaskID, StartAttemptID: "at_start"})
 
 	run, err := srv.stateStore.ReadPipelineRun(runID)
 	if err != nil || run.State != "running" {

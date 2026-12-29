@@ -42,7 +42,7 @@ func TestTaskReleaseFencesOrphanByRecordedGeneration(t *testing.T) {
 		t.Fatal(err)
 	}
 	task := state.Task{AssignedAgentID: id, AssignedGeneration: "old", PendingYield: true}
-	if settled, err := srv.stopTaskRuntime(t.Context(), task, "ending"); !settled || err != nil {
+	if settled, err := srv.tasks.StopTaskRuntime(t.Context(), task, "ending"); !settled || err != nil {
 		t.Fatalf("obsolete obligation did not settle: %v, %v", settled, err)
 	}
 	row, err := srv.stateStore.ReadRunning(id)
@@ -50,7 +50,7 @@ func TestTaskReleaseFencesOrphanByRecordedGeneration(t *testing.T) {
 		t.Fatalf("obsolete obligation affected the orphan: %+v, %v", row, err)
 	}
 	task.AssignedGeneration = row.Generation
-	if settled, err := srv.stopTaskRuntime(t.Context(), task, "ending"); !settled || err != nil {
+	if settled, err := srv.tasks.StopTaskRuntime(t.Context(), task, "ending"); !settled || err != nil {
 		t.Fatalf("matching obligation did not reap the orphan: %v, %v", settled, err)
 	}
 	select {

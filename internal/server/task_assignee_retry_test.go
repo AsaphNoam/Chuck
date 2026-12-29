@@ -48,7 +48,7 @@ func TestDeferredAssignmentResumesOriginalAgent(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				plan, ok := srv.planTaskStart(ready)
+				plan, ok := srv.tasks.PlanTaskStart(ready)
 				if !ok {
 					t.Fatal("retry was not plannable")
 				}

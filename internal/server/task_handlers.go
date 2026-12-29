@@ -13,17 +13,15 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/tasks"
 )
 
 // Bounded authoring limits for dependent work (FS-16.R15). They exist so one
 // request cannot create a graph or an assignment the rest of the plane has to
 // carry forever, not to express a product opinion about how work is organized.
 const (
-	maxTaskNameRunes        = 200
-	maxTaskInstructionRunes = 16000
-	maxTaskArms             = 32
-	maxTaskAttachments      = 32
-	maxSignalNameRunes      = 200
+	maxTaskArms        = 32
+	maxSignalNameRunes = 200
 )
 
 type createTaskRequest struct {
@@ -106,17 +104,17 @@ func (s *Server) composeTask(req createTaskRequest) (state.Task, *runtime.APIErr
 		return state.Task{}, apiError(runtime.CodeInternal, "The task operation could not be completed.")
 	}
 	name := strings.TrimSpace(req.DisplayName)
-	if name == "" || utf8.RuneCountInString(name) > maxTaskNameRunes {
+	if name == "" || utf8.RuneCountInString(name) > tasks.MaxNameRunes {
 		return state.Task{}, apiError(runtime.CodeValidation, "display_name is required and bounded")
 	}
 	instruction := strings.TrimSpace(req.Instruction)
-	if instruction == "" || utf8.RuneCountInString(instruction) > maxTaskInstructionRunes {
+	if instruction == "" || utf8.RuneCountInString(instruction) > tasks.MaxInstructionRunes {
 		return state.Task{}, apiError(runtime.CodeValidation, "instruction is required and bounded")
 	}
 	if len(req.Arms) > maxTaskArms {
 		return state.Task{}, apiError(runtime.CodeValidation, "too many prerequisites")
 	}
-	if len(req.Attachments) > maxTaskAttachments {
+	if len(req.Attachments) > tasks.MaxAttachments {
 		return state.Task{}, apiError(runtime.CodeValidation, "too many attachments")
 	}
 	if ae := validateTaskAttachments(req.Attachments); ae != nil {
@@ -455,7 +453,7 @@ func (s *Server) publishTaskUpdate(task state.Task) {
 // writeTaskError maps typed task refusals onto the shared envelope
 // (TS-03.R3, FS-16.R20).
 func (s *Server) writeTaskError(w http.ResponseWriter, err error) {
-	var ineligible retryAssigneeError
+	var ineligible tasks.RetryAssigneeError
 	switch {
 	case errors.Is(err, state.ErrNotFound):
 		writeAPIError(w, apiError(runtime.CodeNotFound, "no such task"))
@@ -508,7 +506,7 @@ func (s *Server) writeTaskError(w http.ResponseWriter, err error) {
 
 // handleCancelTask implements POST /api/tasks/{id}/cancel (FS-16.R3, R20).
 func (s *Server) handleCancelTask(w http.ResponseWriter, r *http.Request) {
-	task, err := s.cancelTask(r.Context(), r.PathValue("id"), nil)
+	task, err := s.tasks.CancelTask(r.Context(), r.PathValue("id"), nil)
 	if err != nil {
 		s.writeTaskError(w, err)
 		return
@@ -566,10 +564,10 @@ func (s *Server) handleRecordTaskResult(w http.ResponseWriter, r *http.Request) 
 		s.writeTaskError(w, err)
 		return
 	}
-	s.taskCleanup.finish(r.Context(), task.TaskID)
-	s.taskProgress.evaluateTaskResult(task.TaskID)
+	s.tasks.Finish(r.Context(), task.TaskID)
+	s.tasks.EvaluateTaskResult(task.TaskID)
 	s.publishTaskUpdate(task)
-	detail, err := s.taskDetail(s.rereadTask(task))
+	detail, err := s.taskDetail(s.tasks.Reread(task))
 	if err != nil {
 		s.writeTaskError(w, err)
 		return
@@ -584,7 +582,7 @@ func (s *Server) handleRetryTask(w http.ResponseWriter, r *http.Request) {
 		s.writeTaskError(w, err)
 		return
 	}
-	task, err := s.retryTask(existing)
+	task, err := s.tasks.RetryTask(existing)
 	if err != nil {
 		s.writeTaskError(w, err)
 		return
@@ -619,7 +617,7 @@ func (s *Server) handleRearmTask(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, ae)
 		return
 	}
-	task, err := s.rearmTask(r.PathValue("id"), arms)
+	task, err := s.tasks.RearmTask(r.PathValue("id"), arms)
 	if err != nil {
 		s.writeTaskError(w, err)
 		return
@@ -644,19 +642,10 @@ func (s *Server) handleDeleteTask(w http.ResponseWriter, r *http.Request) {
 	s.eventBus.Publish("task_update", nil, map[string]any{"task_id": r.PathValue("id"), "deleted": true})
 	for _, dependent := range parked {
 		s.publishTaskUpdate(dependent)
-		s.taskProgress.propagateTaskFailure(dependent)
+		s.tasks.PropagateTaskFailure(dependent)
 	}
-	s.taskProgress.notifyTaskWaiters(r.PathValue("id"))
+	s.tasks.NotifyTaskWaiters(r.PathValue("id"))
 	w.WriteHeader(http.StatusNoContent)
-}
-
-// rereadTask re-reads a task after an effect that may have changed it, falling
-// back to what the caller already holds.
-func (s *Server) rereadTask(task state.Task) state.Task {
-	if fresh, err := s.stateStore.ReadTask(task.TaskID); err == nil {
-		return fresh
-	}
-	return task
 }
 
 // validateTaskLaunchSpec checks a launch specification against the catalog when
@@ -731,7 +720,7 @@ func (s *Server) CreateAgentTask(req messaging.AgentTaskRequest) (state.Task, er
 		return state.Task{}, &messaging.ToolError{Code: "invalid_state", Message: "the governing pipeline stage is closing and cannot accept new work"}
 	}
 	if errors.Is(err, state.ErrTaskTargetWorkspace) {
-		return state.Task{}, &messaging.ToolError{Code: "target_ineligible", Message: targetWorkspaceMismatch}
+		return state.Task{}, &messaging.ToolError{Code: "target_ineligible", Message: tasks.TargetWorkspaceMismatch}
 	}
 	if err != nil {
 		return state.Task{}, err
@@ -751,10 +740,10 @@ func (s *Server) composeAgentTask(req messaging.AgentTaskRequest) (state.Task, e
 		CreatedByKind: "agent", CreatedByAgentID: req.CreatorAgentID,
 		CreatedByGeneration: req.CreatorGeneration,
 	}
-	if task.DisplayName == "" || utf8.RuneCountInString(task.DisplayName) > maxTaskNameRunes {
+	if task.DisplayName == "" || utf8.RuneCountInString(task.DisplayName) > tasks.MaxNameRunes {
 		return state.Task{}, &messaging.ToolError{Code: "validation", Message: "display_name is required and bounded"}
 	}
-	if task.Instruction == "" || utf8.RuneCountInString(task.Instruction) > maxTaskInstructionRunes {
+	if task.Instruction == "" || utf8.RuneCountInString(task.Instruction) > tasks.MaxInstructionRunes {
 		return state.Task{}, &messaging.ToolError{Code: "validation", Message: "instruction is required and bounded"}
 	}
 	timeArm, ae := startTimeArm(req.StartAt, req.RunOnlyOnTime)
@@ -802,7 +791,7 @@ func (s *Server) composeAgentTask(req messaging.AgentTaskRequest) (state.Task, e
 		task.Fast = req.Fast
 		task.Group = group
 	}
-	if len(req.Attachments) > maxTaskAttachments {
+	if len(req.Attachments) > tasks.MaxAttachments {
 		return state.Task{}, &messaging.ToolError{Code: "validation", Message: "too many attachments"}
 	}
 	for _, attachment := range req.Attachments {
@@ -923,7 +912,7 @@ func (s *Server) ReportAgentTaskResult(req messaging.AgentTaskResultRequest) (st
 // a caller must not be able to probe for work it does not own (FS-16.R24,
 // TS-05.R14, R17).
 func (s *Server) CancelAgentTask(taskID, creatorAgentID string) (state.Task, error) {
-	return s.cancelTask(context.Background(), taskID, func() error {
+	return s.tasks.CancelTask(context.Background(), taskID, func() error {
 		_, err := s.agentOwnedTask(taskID, creatorAgentID)
 		return err
 	})
@@ -978,8 +967,8 @@ func (s *Server) RetryAgentTask(taskID, creatorAgentID string) (state.Task, erro
 	if err != nil {
 		return state.Task{}, err
 	}
-	task, err := s.retryTask(existing)
-	var ineligible retryAssigneeError
+	task, err := s.tasks.RetryTask(existing)
+	var ineligible tasks.RetryAssigneeError
 	if errors.As(err, &ineligible) {
 		return state.Task{}, &messaging.ToolError{Code: "target_ineligible", Message: ineligible.Error()}
 	}
@@ -990,5 +979,5 @@ func (s *Server) RearmAgentTask(taskID, creatorAgentID string, arms []state.Task
 	if _, err := s.agentOwnedTask(taskID, creatorAgentID); err != nil {
 		return state.Task{}, err
 	}
-	return s.rearmTask(taskID, arms)
+	return s.tasks.RearmTask(taskID, arms)
 }

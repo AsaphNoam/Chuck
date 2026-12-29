@@ -31,11 +31,11 @@ func TestSelfAnnotationWaitingAssignmentContinuation(t *testing.T) {
 	// Hold the dispatcher until the synthetic restart/replay is done: admission
 	// schedules asynchronous dispatch, which would otherwise consume the input
 	// before replay and make replay correctly refuse uncertain delivery.
-	srv.taskAdmission.mu.Lock()
+	srv.recovering.Store(true)
 	locked := true
 	defer func() {
 		if locked {
-			srv.taskAdmission.mu.Unlock()
+			srv.recovering.Store(false)
 		}
 	}()
 	code, body := selfAnnotation(t, ts.URL, id, "assignment-1", false)
@@ -57,7 +57,7 @@ func TestSelfAnnotationWaitingAssignmentContinuation(t *testing.T) {
 		t.Fatalf("replay: %d %s", code, body)
 	}
 	locked = false
-	srv.taskAdmission.mu.Unlock()
+	srv.recovering.Store(false)
 	srv.dispatchReadyTasks(context.Background())
 	dispatchUntilTaskState(t, srv, task.TaskID, state.TaskRunning)
 	waitPrompts(t, promptLog, 1)

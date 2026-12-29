@@ -1,4 +1,4 @@
-package server
+package tasks
 
 import (
 	"context"
@@ -37,7 +37,7 @@ func deferredTaskCleanup(task state.Task) bool {
 	return task.PendingYield || task.OutcomeSource == "agent"
 }
 
-func (c *taskCleanup) onTurnEnd(ctx context.Context, agentID, generation, turnID string) {
+func (c *taskCleanup) OnTurnEnd(ctx context.Context, agentID, generation, turnID string) {
 	c.releaseYieldedTask(ctx, agentID, generation, turnID)
 	c.releaseReportedTask(ctx, agentID, generation, turnID)
 }
@@ -77,22 +77,22 @@ func (c *taskCleanup) releaseReportedTask(ctx context.Context, agentID, generati
 
 // reconcileDueTaskCleanup performs one bounded pass. The caller decides whether failure
 // to list due work is fatal (startup) or can wait for the next tick.
-func (c *taskCleanup) reconcileDueTaskCleanup(ctx context.Context) error {
-	due, err := c.store.DueTaskCleanup(taskDispatchBatch, c.dueAfter)
+func (c *taskCleanup) ReconcileDueTaskCleanup(ctx context.Context) error {
+	due, err := c.store.DueTaskCleanup(DispatchBatch, c.dueAfter)
 	if err != nil {
 		return err
 	}
 	for _, key := range due {
 		c.dueAfter = key
-		c.finish(ctx, key.TaskID)
+		c.Finish(ctx, key.TaskID)
 	}
-	if len(due) < taskDispatchBatch {
+	if len(due) < DispatchBatch {
 		c.dueAfter = state.TaskCleanupKey{}
 	}
 	return nil
 }
 
-func (c *taskCleanup) finish(ctx context.Context, taskID string) {
+func (c *taskCleanup) Finish(ctx context.Context, taskID string) {
 	c.finishObserved(ctx, taskID, taskCleanupTurn{})
 }
 
@@ -150,7 +150,7 @@ func (c *taskCleanup) finishObserved(ctx context.Context, taskID string, observe
 	if !settled {
 		// Turn end or a later retry settles a busy runtime once its turn or
 		// lifecycle transition ends. Keep the existing failure streak.
-		if err := c.store.DeferTaskCleanup(task.TaskID, time.Now().UTC().Add(taskDispatchInterval)); err != nil {
+		if err := c.store.DeferTaskCleanup(task.TaskID, time.Now().UTC().Add(DispatchInterval)); err != nil {
 			c.log.Debug("defer busy task cleanup", "task", task.TaskID, "err", err)
 		}
 		c.log.Debug("task cleanup waits for runtime quiescence or lifecycle release", "task", task.TaskID, "phase", phase)

@@ -30,6 +30,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/tasks"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
@@ -97,13 +98,11 @@ type Server struct {
 	activationCh      chan string
 	// activationSlots bounds mail activations in flight across sweeps (TS-01.R20).
 	activationSlots chan struct{}
-	taskAdmission   taskAdmission
 	// ownerStallNudgeOff lets fixtures whose fake owners never report keep a
 	// stage open; production always continues stalled owners (TS-09.R70).
 	ownerStallNudgeOff bool
 	// pipelineRecoveryAfter is the dispatcher's rotating visit cursor.
 	pipelineRecoveryAfter string
-	taskProgress          taskProgression
 	roomPhaseAfter        string // room dispatcher cursor
 	quotaDue              quotaDueDispatch
 	quotaControlMu        sync.Mutex
@@ -118,17 +117,12 @@ type Server struct {
 	// thinkTankKick nudges the Think Tank progression dispatcher.
 	thinkTankKick chan struct{}
 	rooms         *rooms.Owner
-	// taskStartMu protects taskStartLocks. The locks themselves are per task, so
-	// unrelated task launches retain the configured concurrency (INV §5).
-	taskStartMu    sync.Mutex
-	taskStartLocks map[string]*taskStartLock
+	tasks         *tasks.Owner
 	// Recovery can wake waiters and request immediate dispatch before
 	// the periodic dispatcher starts. Leave those rows ready until publication.
-	recovering        atomic.Bool
-	mailSweepMu       sync.Mutex
-	mailSweepAfter    state.Activation
-	taskStartRecovery taskStartRecovery
-	taskCleanup       taskCleanup
+	recovering     atomic.Bool
+	mailSweepMu    sync.Mutex
+	mailSweepAfter state.Activation
 
 	// switchMu guards switching: the set of agents with an in-flight
 	// switch-runtime (techspec §5.4 per-agent switch lock). A concurrent switch
@@ -236,11 +230,6 @@ type Server struct {
 	pushSend pushSendFunc
 }
 
-type taskStartLock struct {
-	mu   sync.Mutex
-	refs int
-}
-
 // New constructs a Server. The config supplies the port; the stores back the data
 // handlers; the registry drives agent runtimes; the logger is used by middleware.
 func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Registry, cfg config.Config, log *slog.Logger, knowledge ...agentknowledge.Installation) *Server {
@@ -344,7 +333,6 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		activationCh:              activationCh,
 		activationSlots:           make(chan struct{}, messaging.ActivationBatch),
 		thinkTankKick:             make(chan struct{}, 1),
-		taskStartLocks:            map[string]*taskStartLock{},
 		cfg:                       cfg,
 		log:                       log,
 		knowledge:                 installedKnowledge,
@@ -488,53 +476,12 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 	// gets no runtime, bus, or lifecycle handle, so no context operation can
 	// start a model turn (TS-01.R22, FS-15.R10).
 	msg.SetContextService(contextref.New(stateStore, cfgStore.Home()))
-	s.taskAdmission = taskAdmission{
-		store:     stateStore,
-		log:       log,
-		budget:    s.taskConcurrencyBudget,
-		plan:      s.planTaskStart,
-		admit:     s.admitReadyTask,
-		publish:   s.publishTaskUpdate,
-		start:     s.startAdmittedTask,
-		abandon:   func(task state.Task) { s.taskProgress.deferTaskStart(task, "read back admission") },
-		saturated: func() bool { return s.taskProgress.startsSaturated() },
-		slots:     make(chan struct{}, taskDispatchBatch),
-	}
-	s.taskProgress = taskProgression{
-		store:              stateStore,
-		log:                log,
-		publish:            s.publishTaskUpdate,
-		recoverParkedStage: s.recoverParkedStageTask,
-		dispatchCommitted:  s.dispatchCommittedTasks,
-		tryLockStart:       s.tryLockTaskStart,
-		stopOwned:          s.stopTaskRuntime,
-	}
-	s.taskStartRecovery = taskStartRecovery{
-		store:                    stateStore,
-		log:                      log,
-		tryLockStart:             s.tryLockTaskStart,
-		reap:                     s.execution.ReapInterruptedStart,
-		publishInterruption:      s.publishRestartInterruption,
-		publishUnsuccessfulStart: s.taskProgress.publishUnsuccessfulStart,
-	}
-	s.taskCleanup = taskCleanup{
-		store:           stateStore,
-		log:             log,
-		lockStart:       s.lockTaskStart,
-		stopOwned:       s.stopTaskRuntime,
-		borrowedSettled: registry.TaskTurnSettled,
-		cancelBorrowed:  registry.CancelGuarded,
-		publish:         s.publishTaskUpdate,
-		publishRelease: func(task state.Task) {
-			s.publishTaskUpdate(s.rereadTask(task))
-		},
-		publishYield:      s.taskProgress.publishAndDispatchReady,
-		reconcilePipeline: s.reconcilePipelineForTask,
-	}
+	s.tasks = tasks.New(s.taskDependencies())
 	// An accepted task result releases the arms waiting on it. The registration is
 	// already committed when this fires, so a dropped notification only delays the
 	// dependent's start until the next dispatch sweep (TS-10.R2, R3).
-	msg.SetTaskResultSink(s.taskProgress.evaluateTaskResult)
+	msg.SetTaskResultSink(s.tasks.EvaluateTaskResult)
+	msg.SetTaskWaitRegistration(s.tasks.WaitForTasks)
 	// The task tools own identity, resolution, and shape; validating a target and
 	// committing the record stay here, with the plane that owns them (TS-10.R13).
 	msg.SetTaskControl(s)
@@ -561,7 +508,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 			s.log.Error("release held attachments after restart", "err", s.attachmentStartupErr)
 		}
 		registry.SetQuotaManualBind(s.stateStore.BindQuotaManualTurn)
-		registry.SetTaskTurnPreparer(s.prepareTaskTurn)
+		registry.SetTaskTurnPreparer(s.tasks.PrepareTaskTurn)
 		registry.SetQuotaScopeResolver(s.quotaScope)
 		registry.SetModelSink(s.queueProviderModel)
 		registry.SetActivitySink(func(notice runtime.ActivityNotice) {
@@ -623,7 +570,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 // a late crash of launch N cannot clear launch N+1's state (INV §4).
 func (s *Server) handleAgentExit(agentID, generation, cause string, ending runtime.TurnOutcome) {
 	s.execution.RetireExitedRegistration(agentID, generation, cause == "process_exit")
-	s.interruptTaskOnExit(agentID, generation, cause)
+	s.tasks.InterruptTaskOnExit(agentID, generation, cause)
 	s.interruptThinkTankOnExit(agentID, generation, cause, ending)
 	s.clearPermissionTools(agentID, generation)
 	if s.pipelineMgr != nil {
@@ -782,7 +729,7 @@ func (s *Server) Start(ctx context.Context) error {
 	sweepCtx, stopSweep := s.lifetime, s.beginShutdown
 	// Even if graceful agent or HTTP shutdown times out, do not return the
 	// store to its caller while an admitted worker can still roll back a start.
-	defer s.taskAdmission.workers.Wait()
+	defer s.tasks.WaitForStarts()
 	defer stopSweep()
 	defer context.AfterFunc(ctx, stopSweep)()
 	if err := s.recoverAndPublish(sweepCtx); err != nil {
@@ -865,7 +812,7 @@ func (s *Server) recoverAndPublish(ctx context.Context) error {
 		return fmt.Errorf("recover mail activations: %w", err)
 	}
 	s.workspace.reconcileRemovingWorkspaces()
-	if err := s.recoverTasks(ctx); err != nil {
+	if err := s.tasks.RecoverTasks(ctx); err != nil {
 		return fmt.Errorf("recover dependent work: %w", err)
 	}
 	if err := s.recoverThinkTanks(ctx); err != nil {

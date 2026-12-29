@@ -1,4 +1,4 @@
-package server
+package tasks
 
 import (
 	"fmt"
@@ -70,7 +70,7 @@ assigned_generation='g_watcher', runtime_claim=?, execution_handle='exec_watcher
 		if err != nil || !ok {
 			t.Fatalf("admit attempt %d: ok=%v err=%v", i, ok, err)
 		}
-		progress.failTaskStart(admitted, "launch failed")
+		progress.FailTaskStart(admitted, "launch failed")
 	}
 
 	dependent, err := store.ReadTask(child.TaskID)
@@ -141,13 +141,13 @@ assigned_generation='g_watcher', runtime_claim=?, execution_handle='exec_watcher
 		},
 		dispatchCommitted: func() { dispatched <- struct{}{} },
 	}
-	progress.reconcileParkedTaskSources()
+	progress.ReconcileParkedTaskSources()
 	wantPublished := []string{child.TaskID, leaf.TaskID, watcher.TaskID}
 	if !slices.Equal(published, wantPublished) {
 		t.Fatalf("published %v, want %v from the parked-source pass", published, wantPublished)
 	}
-	progress.reconcileTaskWaits()
-	progress.reconcileParkedTaskSources()
+	progress.ReconcileTaskWaits()
+	progress.ReconcileParkedTaskSources()
 	if !slices.Equal(published, wantPublished) {
 		t.Fatalf("replay published additional updates: %v", published)
 	}

@@ -1,4 +1,4 @@
-package server
+package tasks
 
 import (
 	"encoding/json"
@@ -16,7 +16,7 @@ import (
 // themselves (16,000-rune instruction, 32 attachments, 64 watched changes, the
 // 32-step plan), not from the ceiling's own terms (INV §17).
 func TestLargestLegalAssignmentFitsItsCeiling(t *testing.T) {
-	escaped := func(n int) string { return strings.Repeat("< ", n/2) } // both escape to 6 bytes
+	escaped := func(n int) string { return strings.Repeat("<\u2028", n/2) } // both escape to 6 bytes
 	attachments := make([]map[string]any, 32)
 	for i := range attachments {
 		attachments[i] = map[string]any{"context_ref_id": strings.Repeat("r", 64), "label": escaped(200), "description": escaped(1000)}

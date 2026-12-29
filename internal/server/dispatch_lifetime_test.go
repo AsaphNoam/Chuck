@@ -319,7 +319,7 @@ func TestShutdownRetainsStoreUntilAdmittedStartSettles(t *testing.T) {
 	srv, _ := wakeTestServer(t)
 	srv.cfg.Port = freePort(t)
 	task := newLaunchTask(t, srv, "blocked shutdown start")
-	release := sync.OnceFunc(srv.lockTaskStart(task.TaskID))
+	release := sync.OnceFunc(srv.tasks.LockStart(task.TaskID))
 	closing := make(chan struct{})
 	srv.OnClosing = func() error { close(closing); return nil }
 	ctx, cancel := context.WithCancel(t.Context())
@@ -367,21 +367,40 @@ func TestShutdownRetainsStoreUntilAdmittedStartSettles(t *testing.T) {
 // process and cost an attempt at the next startup without any launch.
 func TestQueuedDispatchPassAdmitsNothingAfterShutdownBegins(t *testing.T) {
 	srv, _ := wakeTestServer(t)
+	// Give the real admission pass a held reservation boundary. A task
+	// created afterward belongs only to the pass queued behind it.
+	newLaunchTask(t, srv, "holding admission")
+	entered, release := make(chan struct{}), make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	srv.beforeTaskAdmission = sync.OnceFunc(func() {
+		close(entered)
+		<-release
+	})
+	first := make(chan struct{})
+	go func() {
+		defer close(first)
+		srv.dispatchCommittedTasks()
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first pass never reached admission")
+	}
 	task := newLaunchTask(t, srv, "queued behind shutdown")
 	if task.State != state.TaskReady {
 		t.Fatalf("new task = %s, want ready", task.State)
 	}
-	// Stand in for shutdown holding the sweep while the pass queues behind it.
-	srv.taskAdmission.mu.Lock()
 	passed := make(chan struct{})
 	go func() {
 		defer close(passed)
 		srv.dispatchCommittedTasks()
 	}()
-	time.Sleep(100 * time.Millisecond)
 	srv.cancelLifetime()
-	srv.taskAdmission.mu.Unlock()
+	unblock()
+	<-first
 	<-passed
+	srv.tasks.WaitForStarts()
 	got, err := srv.stateStore.ReadTask(task.TaskID)
 	if err != nil || got.State != state.TaskReady || got.Revision != task.Revision {
 		t.Fatalf("task after shutdown = %s/%d err=%v, want it untouched at ready/%d", got.State, got.Revision, err, task.Revision)
@@ -393,6 +412,14 @@ func TestQueuedDispatchPassAdmitsNothingAfterShutdownBegins(t *testing.T) {
 func TestShutdownWaitsForTheDispatchPassInProgress(t *testing.T) {
 	srv, _ := wakeTestServer(t)
 	srv.cfg.Port = freePort(t)
+	newLaunchTask(t, srv, "admitted before shutdown")
+	entered, release := make(chan struct{}), make(chan struct{})
+	unblock := sync.OnceFunc(func() { close(release) })
+	defer unblock()
+	srv.beforeTaskAdmission = sync.OnceFunc(func() {
+		close(entered)
+		<-release
+	})
 	published := make(chan struct{})
 	srv.OnReady = func() error { close(published); return nil }
 	ctx, cancel := context.WithCancel(context.Background())
@@ -400,16 +427,19 @@ func TestShutdownWaitsForTheDispatchPassInProgress(t *testing.T) {
 	stopped := make(chan error, 1)
 	go func() { stopped <- srv.Start(ctx) }()
 	<-published
-
-	srv.taskAdmission.mu.Lock()
+	go srv.dispatchCommittedTasks()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("dispatcher never reached admission")
+	}
 	cancel()
 	select {
 	case <-srv.lifetime.Done():
-		srv.taskAdmission.mu.Unlock()
 		t.Fatal("shutdown began while a pass was admitting")
 	case <-time.After(200 * time.Millisecond):
 	}
-	srv.taskAdmission.mu.Unlock()
+	unblock()
 	select {
 	case err := <-stopped:
 		if err != nil {

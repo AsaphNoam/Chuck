@@ -200,8 +200,20 @@ Follow the selected skill. Archives are not live queues.
   The original tests passed with early release or a missing full-pool retry.
   Both defects failed the revised tests in isolated copies. Both revised tests
   passed three times with FTS5 and the race detector. No production changes.
-  R88 tasks is next, R89 quota follows the execution, room and task boundaries,
-  and R90 assesses both Follow-ups and submission separately.
+  R88 moves task Cancel, Retry and Re-arm, reservation planning and admission,
+  start and assignment binding, wait registration and progression, refused start
+  settlement, restart recovery and cleanup into `internal/tasks`. One owner holds
+  task-start exclusion, admission and shutdown ordering, workers and capacity cursors.
+  Server supplies the settings guard, execution and pipeline effects and retains
+  transport, caller authorization, the tick and schedule processing.
+  Pre-move characterization and final focused plain SQLite and FTS5 race checks passed
+  for authorization, budget changes, assignment binding, wait recovery and exact
+  cleanup. The R91 inventories cover task startup recovery, guarded execution, the
+  dispatch tick and the application import boundary. Isolated controls detected a
+  forbidden Server import, duplicate runtime control and omitted task-start retry.
+  Evidence is under `server-package-extraction/r88/` in project resources. The combined
+  Go and build pin includes the R87 review tests at `41839b3d`.
+  R89 quota follows R88 review. R90 assesses Follow-ups and submission separately.
 
 - [Agent Think Tank operations](../ready-changes/agent-think-tank-operations.md) —
   TS-14.R34/R36/R37 checkpoint. Migration 111 keeps legacy human and pipeline
@@ -885,7 +897,9 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-No units awaiting review.
+- **Complete the server package extraction, R88 task checkpoint** — review the commit
+  titled “Extract dependent task decisions and controls” for TS-01.R85/R88/R91.
+  The active change records the package boundary, verification and next slices.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

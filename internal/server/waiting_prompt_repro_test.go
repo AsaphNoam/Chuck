@@ -35,11 +35,11 @@ func TestPromptToWaitingAssigneeIsDeliveredByContinuation(t *testing.T) {
 	// has been checked: in production that release runs at startup before any
 	// dispatch, and a live turn claiming the input meanwhile would read as
 	// released or already sent (WAIT-PROMPT-3).
-	srv.taskAdmission.mu.Lock()
+	srv.recovering.Store(true)
 	sweepHeld := true
 	defer func() {
 		if sweepHeld {
-			srv.taskAdmission.mu.Unlock()
+			srv.recovering.Store(false)
 		}
 	}()
 	// A network retry of the same submission returns the same acceptance.
@@ -56,7 +56,7 @@ func TestPromptToWaitingAssigneeIsDeliveredByContinuation(t *testing.T) {
 		t.Fatalf("queued receipt after restart release = %+v %v", rec, err)
 	}
 	sweepHeld = false
-	srv.taskAdmission.mu.Unlock()
+	srv.recovering.Store(false)
 	srv.dispatchReadyTasks(context.Background())
 	dispatchUntilTaskState(t, srv, taskID, state.TaskRunning)
 	waitPrompts(t, promptLog, 1)

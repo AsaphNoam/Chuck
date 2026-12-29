@@ -368,7 +368,7 @@ func TestQuotaTaskAssignmentSurvivesProviderInterruptionAndRestart(t *testing.T)
 				}
 			}
 		}
-		return s.prepareTaskTurn(agentID, generation, turnID, launched)
+		return s.tasks.PrepareTaskTurn(agentID, generation, turnID, launched)
 	})
 	s.dispatchReadyTasks(context.Background())
 	task = waitTaskState(t, s, task.TaskID, state.TaskRunning)
@@ -388,7 +388,7 @@ func TestQuotaTaskAssignmentSurvivesProviderInterruptionAndRestart(t *testing.T)
 	if q.Owner.Kind != "task" || q.Owner.TaskID != task.TaskID || q.NextAction != state.QuotaActionCheck || q.ResetAt != nil {
 		t.Fatalf("lost owner: %+v", q)
 	}
-	if err := s.recoverTasks(context.Background()); err != nil {
+	if err := s.tasks.RecoverTasks(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	task, err := s.stateStore.ReadTask(task.TaskID)

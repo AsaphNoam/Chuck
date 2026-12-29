@@ -136,7 +136,13 @@ func (s *Server) handleWaitForTasks(_ context.Context, req *mcp.CallToolRequest,
 	for _, item := range input.Tasks {
 		observations = append(observations, state.TaskWaitObservation{TaskID: item.TaskID, AfterRevision: item.AfterRevision})
 	}
-	changes, task, err := s.store.WaitForTasks(identity.AgentID, identity.Generation, input.ExecutionHandle, observations)
+	s.mu.RLock()
+	wait := s.registerTaskWait
+	s.mu.RUnlock()
+	if wait == nil {
+		wait = s.store.WaitForTasks
+	}
+	changes, task, err := wait(identity.AgentID, identity.Generation, input.ExecutionHandle, observations)
 	switch {
 	case errors.Is(err, state.ErrTaskWaitConflict):
 		return errResult(map[string]any{"ok": false, "error": "wait_conflict", "message": "The assignment or execution handle is stale, the wait set is invalid, or it includes this task."})
@@ -319,6 +325,15 @@ type TaskControl interface {
 	PauseAgentSchedule(scheduleID, creatorAgentID string) (state.TaskSchedule, error)
 	ResumeAgentSchedule(scheduleID, creatorAgentID string) (state.TaskSchedule, error)
 	DeleteAgentSchedule(scheduleID, creatorAgentID string) error
+}
+
+// TaskWaitRegistration records the authenticated assignment's watch and yield.
+type TaskWaitRegistration func(agentID, generation, executionHandle string, observations []state.TaskWaitObservation) ([]state.TaskWaitChange, state.Task, error)
+
+func (s *Server) SetTaskWaitRegistration(register TaskWaitRegistration) {
+	s.mu.Lock()
+	s.registerTaskWait = register
+	s.mu.Unlock()
 }
 
 // SetTaskControl wires the task tools to the control plane.

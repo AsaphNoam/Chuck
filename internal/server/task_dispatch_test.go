@@ -18,17 +18,18 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/pipeline"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/tasks"
 )
 
 // INV §5 / FS-16.R7 — cancellation serializes with only its own task's effect;
 // an unrelated launch must retain the dispatcher's configured parallelism.
 func TestTaskStartLocksArePerTask(t *testing.T) {
 	srv := testServer(t, true)
-	releaseFirst := srv.lockTaskStart("tk_first")
+	releaseFirst := srv.tasks.LockStart("tk_first")
 	defer releaseFirst()
 
 	enteredSecond := make(chan func(), 1)
-	go func() { enteredSecond <- srv.lockTaskStart("tk_second") }()
+	go func() { enteredSecond <- srv.tasks.LockStart("tk_second") }()
 	select {
 	case releaseSecond := <-enteredSecond:
 		releaseSecond()
@@ -184,7 +185,7 @@ func TestRestartReevaluationPublishesAndPropagatesDependencyFailure(t *testing.T
 		SourceID: "pr_failed", Outcome: state.OutcomeFailure}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.recoverTasks(context.Background()); err != nil {
+	if err := srv.tasks.RecoverTasks(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	assertDependencyChainParked(t, srv, first, second)
@@ -231,7 +232,7 @@ func TestRestartInterruptedStageRecoversAutomatically(t *testing.T) {
 	// FS-14.R101 / TS-09.R70: a restart-interrupted owner is resumed through
 	// ordinary admission automatically, spending one recovery round, rather
 	// than waiting for a person's Retry.
-	if err := srv.recoverTasks(context.Background()); err != nil {
+	if err := srv.tasks.RecoverTasks(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	task, err := srv.stateStore.ReadTask(taskID)
@@ -376,7 +377,7 @@ func TestTheBudgetLimitsRuntimesWithoutNarrowingReadiness(t *testing.T) {
 	if err != nil {
 		t.Fatalf("finish first: %v", err)
 	}
-	srv.taskCleanup.finish(context.Background(), done.TaskID)
+	srv.tasks.Finish(context.Background(), done.TaskID)
 	assertSlotWait(second.TaskID, false)
 	srv.dispatchReadyTasks(context.Background())
 	waitTaskState(t, srv, second.TaskID, state.TaskRunning)
@@ -432,7 +433,7 @@ func TestTaskAdmissionUsesPublishedBudget(t *testing.T) {
 				srv.beforeTaskAdmission = func() { save(4) }
 			}
 			srv.dispatchReadyTasks(context.Background())
-			srv.taskAdmission.workers.Wait()
+			srv.tasks.WaitForStarts()
 			srv.beforeTaskAdmission = nil
 			task, err := srv.stateStore.ReadTask(fifth.TaskID)
 			if err != nil || task.State != state.TaskReady || task.Revision != fifth.Revision {
@@ -446,7 +447,7 @@ func TestTaskAdmissionUsesPublishedBudget(t *testing.T) {
 			}
 			save(5)
 			srv.dispatchReadyTasks(context.Background())
-			srv.taskAdmission.workers.Wait()
+			srv.tasks.WaitForStarts()
 			waitTaskState(t, srv, fifth.TaskID, state.TaskRunning)
 		})
 	}
@@ -717,7 +718,7 @@ func TestDispatcherReconcilesDueTaskCleanupWithoutRetryingWork(t *testing.T) {
 	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET cleanup_next_retry_at = ? WHERE task_id = ?`, time.Now().UTC().Add(-time.Second).Format(time.RFC3339), task.TaskID); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.taskCleanup.reconcileDueTaskCleanup(t.Context()); err != nil {
+	if err := srv.tasks.ReconcileDueTaskCleanup(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	settled, err := srv.stateStore.ReadTask(task.TaskID)
@@ -735,7 +736,7 @@ func TestBorrowedCancellationWithoutTurnIsUnsafeNotAnUnguardedCancel(t *testing.
 	if _, err := srv.stateStore.DB().Exec(`UPDATE tasks SET state = ?, outcome = ?, pending_release = 1, runtime_claim = ?, assigned_agent_id = ?, assigned_generation = ?, execution_turn = '' WHERE task_id = ?`, state.TaskFinished, state.OutcomeCancelled, state.ClaimBorrowed, "a_borrowed", "g1", task.TaskID); err != nil {
 		t.Fatal(err)
 	}
-	srv.taskCleanup.finish(context.Background(), task.TaskID)
+	srv.tasks.Finish(context.Background(), task.TaskID)
 	retained, err := srv.stateStore.ReadTask(task.TaskID)
 	if err != nil {
 		t.Fatal(err)
@@ -760,8 +761,8 @@ func TestTaskWithRefusedBindingSettlesItsAttempt(t *testing.T) {
 			generation := srv.registry.Generation(agentID)
 			task := newAgentTask(t, srv, agentID, "attempt then refuse")
 			srv.registry.SetTaskTurnPreparer(func(agentID, generation, turnID string, launched bool) (runtime.TaskTurn, error) {
-				turn, err := srv.prepareTaskTurn(agentID, generation, turnID, launched)
-				turn.Confirm = func() error { return errTaskTurnStale }
+				turn, err := srv.tasks.PrepareTaskTurn(agentID, generation, turnID, launched)
+				turn.Confirm = func() error { return tasks.ErrTaskTurnStale }
 				return turn, err
 			})
 			srv.dispatchReadyTasks(context.Background())
@@ -912,7 +913,7 @@ func TestBorrowedTaskRefreshesGenerationBeforeAssignment(t *testing.T) {
 	if err != nil || !ok {
 		t.Fatalf("AdmitReadyTask: %+v, %v, %v", reserved, ok, err)
 	}
-	srv.startAdmittedTask(context.Background(), reserved)
+	srv.tasks.StartAdmittedTask(context.Background(), reserved)
 	running := waitTaskState(t, srv, task.TaskID, state.TaskRunning)
 	current := srv.registry.Generation(agentID)
 	if current == "" || running.AssignedGeneration != current || running.AssignedGeneration == "g_stale" {
@@ -959,7 +960,7 @@ func TestADependentStartsWhenItsPrerequisiteRecordsItsResult(t *testing.T) {
 		state.TaskResult{Outcome: state.OutcomeSuccess, Summary: "done"}); err != nil {
 		t.Fatalf("RecordAgentTaskResult: %v", err)
 	}
-	srv.taskProgress.evaluateTaskResult(first.TaskID)
+	srv.tasks.EvaluateTaskResult(first.TaskID)
 
 	ready, err := srv.stateStore.ReadTask(second.TaskID)
 	if err != nil {
@@ -1001,7 +1002,7 @@ func TestAnUnsatisfyingResultParksTheDependent(t *testing.T) {
 		state.TaskResult{Outcome: state.OutcomeFailure, Summary: "could not"}); err != nil {
 		t.Fatalf("RecordAgentTaskResult: %v", err)
 	}
-	srv.taskProgress.evaluateTaskResult(first.TaskID)
+	srv.tasks.EvaluateTaskResult(first.TaskID)
 
 	parked, err := srv.stateStore.ReadTask(second.TaskID)
 	if err != nil {
@@ -1086,7 +1087,7 @@ func TestRestartResolvesUnfinishedTasksFromTheirOwnRows(t *testing.T) {
 		t.Fatalf("RecordAgentTaskResult: %v", err)
 	}
 
-	if err := srv.recoverTasks(context.Background()); err != nil {
+	if err := srv.tasks.RecoverTasks(context.Background()); err != nil {
 		t.Fatalf("recoverTasks: %v", err)
 	}
 
@@ -1118,7 +1119,7 @@ func TestRestartResolvesUnfinishedTasksFromTheirOwnRows(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("recovery did not finish the promised release: %+v", released)
 		}
-		if err := srv.taskCleanup.reconcileDueTaskCleanup(t.Context()); err != nil {
+		if err := srv.tasks.ReconcileDueTaskCleanup(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 		time.Sleep(10 * time.Millisecond)
@@ -1152,7 +1153,7 @@ func TestStartingTaskRecoveryRetriesAfterLifecycleContention(t *testing.T) {
 			Generation: "g_recovery", Claim: state.ClaimCreated}, 10); err != nil || !ok {
 		t.Fatalf("admit starting task: %v, %v", err, ok)
 	}
-	startUnlock := srv.lockTaskStart(task.TaskID)
+	startUnlock := srv.tasks.LockStart(task.TaskID)
 	srv.recoverStartingTasks(context.Background())
 	startUnlock()
 	untouched, err := srv.stateStore.ReadTask(task.TaskID)
@@ -1162,7 +1163,7 @@ func TestStartingTaskRecoveryRetriesAfterLifecycleContention(t *testing.T) {
 	if !srv.claimLifecycle("a_recovery") {
 		t.Fatal("claim lifecycle for contention")
 	}
-	if err := srv.recoverTasks(context.Background()); err != nil {
+	if err := srv.tasks.RecoverTasks(context.Background()); err != nil {
 		t.Fatalf("recoverTasks: %v", err)
 	}
 	starting, err := srv.stateStore.ReadTask(task.TaskID)
@@ -1201,13 +1202,13 @@ func TestStartingTaskRecoveryRetainsEveryStartupFailure(t *testing.T) {
 		}
 		tasks = append(tasks, task)
 	}
-	if err := srv.recoverTasks(context.Background()); err != nil {
+	if err := srv.tasks.RecoverTasks(context.Background()); err != nil {
 		t.Fatalf("recoverTasks: %v", err)
 	}
 	for i := range tasks {
 		srv.releaseLifecycle(fmt.Sprintf("a_recovery_%d", i))
 	}
-	held := srv.lockTaskStart(tasks[0].TaskID)
+	held := srv.tasks.LockStart(tasks[0].TaskID)
 	srv.recoverStartingTasks(context.Background())
 	srv.recoverStartingTasks(context.Background())
 	held()
@@ -1595,7 +1596,7 @@ func TestCleanupTickWaitsForDeferredTurnEnd(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			if err := srv.taskCleanup.reconcileDueTaskCleanup(t.Context()); err != nil {
+			if err := srv.tasks.ReconcileDueTaskCleanup(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 			if mode == "person" {
@@ -1616,7 +1617,7 @@ func TestCleanupTickWaitsForDeferredTurnEnd(t *testing.T) {
 			}
 			deadline := time.Now().Add(5 * time.Second)
 			for {
-				if err := srv.taskCleanup.reconcileDueTaskCleanup(t.Context()); err != nil {
+				if err := srv.tasks.ReconcileDueTaskCleanup(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 				settled, err := srv.stateStore.ReadTask(task.TaskID)
@@ -1662,11 +1663,11 @@ func TestBorrowedTaskCleanupWaitsForDeferredTurnEnd(t *testing.T) {
 					[]state.TaskWaitObservation{{TaskID: child.TaskID, AfterRevision: child.Revision}}); err != nil {
 					t.Fatal(err)
 				}
-				if _, err := srv.cancelTask(t.Context(), child.TaskID, nil); err != nil {
+				if _, err := srv.tasks.CancelTask(t.Context(), child.TaskID, nil); err != nil {
 					t.Fatal(err)
 				}
 			}
-			if err := srv.taskCleanup.reconcileDueTaskCleanup(t.Context()); err != nil {
+			if err := srv.tasks.ReconcileDueTaskCleanup(t.Context()); err != nil {
 				t.Fatal(err)
 			}
 			srv.dispatchTurnEnd(id, generation, "stale-turn")

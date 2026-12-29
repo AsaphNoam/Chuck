@@ -64,7 +64,7 @@ func TestParkedOwnerAfterRestartIsRecovered(t *testing.T) {
 		t.Fatal(err)
 	}
 	task, _ = srv.stateStore.ReadTask(task.TaskID)
-	srv.taskStartRecovery.recover(context.Background(), task)
+	srv.tasks.RecoverStart(context.Background(), task)
 	assertOwnerRecovered(t, srv, "pr_start", task.TaskID)
 
 	stranded := createPipelineSnapshotTask(t, srv, "pr_stranded", "tk_stranded", stallSnapshot)
@@ -112,7 +112,7 @@ func TestPipelineOwnerBindFailureRollsBackConfirmation(t *testing.T) {
 		t.Fatal(err)
 	}
 	task.StartAttemptID = "bind"
-	srv.confirmTaskStart(task)
+	srv.tasks.ConfirmTaskStart(task)
 	if current, err := srv.stateStore.ReadTask(task.TaskID); err != nil || current.State != state.TaskStarting || current.ExecutionHandle != "" {
 		t.Fatalf("failed binding committed task execution: %+v, %v", current, err)
 	}
@@ -122,7 +122,7 @@ func TestPipelineOwnerBindFailureRollsBackConfirmation(t *testing.T) {
 	if _, err := srv.stateStore.DB().Exec(`DROP TRIGGER fail_pipeline_bind`); err != nil {
 		t.Fatal(err)
 	}
-	srv.confirmTaskStart(task)
+	srv.tasks.ConfirmTaskStart(task)
 	run, err := srv.stateStore.ReadPipelineRun("pr_bind")
 	visit, visitErr := srv.stateStore.LatestPipelineStageTask("pr_bind")
 	if err != nil || visitErr != nil || run.State != "running" || visit.StandingAgentID != "a_owner" {

@@ -178,7 +178,7 @@ func TestRecoverTasksPropagatesAlreadyParkedPrerequisite(t *testing.T) {
 	if _, err := srv.stateStore.EvaluateSource(state.SourcePipelineRun, "pr_failed"); err != nil {
 		t.Fatal(err)
 	}
-	if err := srv.recoverTasks(context.Background()); err != nil {
+	if err := srv.tasks.RecoverTasks(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	assertDependencyChainParked(t, srv, first, second)

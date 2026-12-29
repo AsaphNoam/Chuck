@@ -1,4 +1,4 @@
-package server
+package tasks
 
 import (
 	"context"
@@ -31,7 +31,7 @@ type taskAdmission struct {
 
 // stop runs server lifetime cancellation between admission batches. A queued
 // pass then sees cancellation before it can reserve anything (TS-10.R17).
-func (a *taskAdmission) stop(cancel context.CancelFunc) {
+func (a *taskAdmission) StopAdmission(cancel context.CancelFunc) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	cancel()
@@ -41,7 +41,7 @@ func (a *taskAdmission) stop(cancel context.CancelFunc) {
 // budget. Admission is serial and the effect is not: the admitting statement is
 // one fast write whose order is the promise (FS-16.R7), while a launch takes
 // seconds and must not hold the pass behind it. ctx must outlive those launches.
-func (a *taskAdmission) dispatchReady(ctx context.Context) {
+func (a *taskAdmission) DispatchReady(ctx context.Context) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	// Checked under the lock stop takes, so it holds for the whole pass.
@@ -63,7 +63,7 @@ func (a *taskAdmission) dispatchReady(ctx context.Context) {
 			capacityBlocked = false
 		}
 	}
-	ready, err := a.store.ReadyTasksAfter(taskDispatchBatch, a.after)
+	ready, err := a.store.ReadyTasksAfter(DispatchBatch, a.after)
 	if err != nil {
 		a.log.Debug("task dispatch list ready failed", "err", err)
 		return
@@ -116,7 +116,7 @@ func (a *taskAdmission) dispatchReady(ctx context.Context) {
 			a.start(ctx, admitted)
 		})
 	}
-	if len(ready) < taskDispatchBatch {
+	if len(ready) < DispatchBatch {
 		a.after = state.ReadyTaskCursor{}
 		a.capacityBlocked = false
 	} else {
