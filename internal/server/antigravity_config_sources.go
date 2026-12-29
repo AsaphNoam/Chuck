@@ -55,13 +55,18 @@ func (s *Server) sourceTarget(id string, backends config.BackendsConfig, sources
 	if backend, ok := backends.Backends[id]; !ok || backend.Type != "antigravity-acp" {
 		return configsource.AntigravityTarget{}, apiError(runtime.CodeApprovalRequired, "Select a saved Antigravity backend and preview again.")
 	}
+	return configsource.AntigravityTarget{BackendID: id, Incarnation: s.catalogItemIncarnation(id), Revision: sources.Sources[id].Revision}, nil
+}
+
+// catalogItemIncarnation is called under catalogMu with an existing saved ID.
+func (s *Server) catalogItemIncarnation(id string) string {
 	if s.sourceCatalogItems == nil {
 		s.sourceCatalogItems = map[string]string{}
 	}
 	if s.sourceCatalogItems[id] == "" {
 		s.sourceCatalogItems[id] = rand.Text()
 	}
-	return configsource.AntigravityTarget{BackendID: id, Incarnation: s.sourceCatalogItems[id], Revision: sources.Sources[id].Revision}, nil
+	return s.sourceCatalogItems[id]
 }
 
 func (s *Server) currentSourceTarget(id string) (configsource.AntigravityTarget, *runtime.APIError) {

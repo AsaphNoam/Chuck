@@ -1,6 +1,6 @@
 import React from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
@@ -28,6 +28,107 @@ function show() {
 }
 
 describe("first chat setup", () => {
+  // FS-09.A73: sign-in readiness and discovery use distinct requests and
+  // outcomes. Neither a model change nor another check replays the import.
+  it("imports once after confirmed sign-in and keeps the selected model, folder and focus", async () => {
+    const starter = { name: "Starter", model: "starter" };
+    const extra = { name: "New model", model: "new-model" };
+    let signedIn = false;
+    let imported = false;
+    let imports = 0;
+    let checks = 0;
+    const etag = () => imported ? '"imported"' : '"catalog"';
+    server.use(
+      http.get("/api/backends", () => HttpResponse.json({ ...catalog, backends: { ...catalog.backends, google: {
+        name: "Google work", type: "antigravity-acp", default: false, default_model: "starter",
+        models: imported ? { starter, "new-model": extra } : { starter },
+      } } }, { headers: { ETag: etag() } })),
+      http.post("/api/backends/:id/refresh-provider", async ({ params, request }) => {
+        if (params.id !== "google") return HttpResponse.json(ready);
+        const body = await request.json() as { check_only?: boolean; model_id?: string };
+        expect(request.headers.get("If-Match")).toBe(etag());
+        if (body.check_only) {
+          checks++;
+          return HttpResponse.json({ ...ready, credentials: signedIn ? ready.credentials :
+            { status: "skipped", detail: "status_check_unavailable" } }, { headers: { ETag: etag() } });
+        }
+        imports++;
+        if (imports === 1) {
+          expect(body).toEqual({ model_id: "starter" });
+          imported = true;
+          return HttpResponse.json({ ...ready, credentials: { status: "skipped", detail: "status_check_unavailable" },
+            catalog: { status: "added", added_count: 1 } }, { headers: { ETag: etag() } });
+        }
+        expect(body).toEqual({ model_id: "new-model" });
+        return HttpResponse.json({ ...ready, catalog: { status: "unavailable", added_count: 0 } }, { headers: { ETag: etag() } });
+      }),
+    );
+    show();
+    await screen.findByText(/Chuck imports available models/);
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "/tmp/kept" } });
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "google" } });
+    expect(await screen.findByRole("button", { name: "Try first chat" })).toBeEnabled();
+    expect(imports).toBe(0);
+    signedIn = true;
+    const check = screen.getByRole("button", { name: "Check again" });
+    check.focus();
+    fireEvent.click(check);
+    await screen.findByText("Added 1 model. Choose a model above.");
+    await screen.findByRole("option", { name: "New model" });
+    expect(check).toHaveFocus();
+    expect(screen.getByLabelText("Model")).toHaveValue("starter");
+    expect(screen.getByLabelText("Project folder")).toHaveValue("/tmp/kept");
+    expect(screen.getByRole("button", { name: "Try first chat" })).toBeEnabled();
+    fireEvent.change(screen.getByLabelText("Model"), { target: { value: "new-model" } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start chat" })).toBeEnabled());
+    fireEvent.click(check);
+    await waitFor(() => expect(checks).toBe(4));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Start chat" })).toBeEnabled());
+    expect(imports).toBe(1);
+    fireEvent.click(screen.getByRole("button", { name: "Import models" }));
+    await screen.findByText(/Antigravity returned no usable model list/);
+    expect(imports).toBe(2);
+    expect(screen.getByRole("button", { name: "Start chat" })).toBeEnabled();
+  });
+
+  it("drops a confirmed check superseded by a provider change before import", async () => {
+    let finishCheck!: () => void;
+    const barrier = new Promise<void>((resolve) => { finishCheck = resolve; });
+    let waiting = false;
+    let refetchAfterCheck = false;
+    let responded = false;
+    let imports = 0;
+    server.use(
+      http.get("/api/backends", () => {
+        refetchAfterCheck ||= responded;
+        return HttpResponse.json({ ...catalog, backends: { ...catalog.backends, google: {
+        name: "Google work", type: "antigravity-acp", default: false, default_model: "starter",
+        models: { starter: { name: "Starter", model: "starter" } },
+        } } }, { headers: { ETag: '"catalog"' } });
+      }),
+      http.post("/api/backends/:id/refresh-provider", async ({ params, request }) => {
+        if (params.id !== "google") return HttpResponse.json(ready);
+        if ((await request.json() as { check_only?: boolean }).check_only) {
+          waiting = true;
+          await barrier;
+          responded = true;
+        } else imports++;
+        return HttpResponse.json(ready, { headers: { ETag: '"catalog"' } });
+      }),
+    );
+    show();
+    await waitFor(() => expect(screen.getByLabelText("Provider")).toHaveValue("claude"));
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "google" } });
+    await waitFor(() => expect(waiting).toBe(true));
+    fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "claude" } });
+    await act(async () => {
+      finishCheck();
+      await waitFor(() => expect(refetchAfterCheck).toBe(true));
+    });
+    expect(screen.getByLabelText("Provider")).toHaveValue("claude");
+    expect(imports).toBe(0);
+  });
+
   it("disables a selected provider removed during Settings repair while preserving input", async () => {
     let removed = false;
     server.use(

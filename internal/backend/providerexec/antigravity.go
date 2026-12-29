@@ -1,6 +1,7 @@
 package providerexec
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,6 +13,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/AsaphNoam/Chuck/internal/release"
 )
@@ -132,36 +135,153 @@ func AntigravitySignIn(ctx context.Context, sel Selection, env []string) (signed
 
 var agyModelID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_./:+-]{0,127}$`)
 
-// AntigravityModels reads a structured model catalog only. Human-readable
-// output can contain display names, examples and diagnostics and is never
-// interpreted as a list of provider IDs.
-func AntigravityModels(ctx context.Context, sel Selection, env []string) ([]string, bool) {
-	if !agyHelpOffers(ctx, sel, env, "models", "--help") ||
-		!agyHelpOffers(ctx, sel, env, "--json", "models", "--help") {
-		return nil, false
+// AntigravityModels reads the pre-chat catalog using the installed CLI's help
+// contract. A failed chosen listing never falls back to another format.
+func AntigravityModels(ctx context.Context, sel Selection, env []string) (ids []string, format, outcome string) {
+	if !agyHelpOffers(ctx, sel, env, "models", "--help") {
+		return nil, "", "command_unavailable"
 	}
-	out, code := agyRead(ctx, sel, env, 64<<10, "models", "--json")
+	help, code := agyRead(ctx, sel, env, probeOutputCap, "models", "--help")
+	format = agyModelFormat(string(help))
+	if code != 0 || !utf8.Valid(help) || format == "" {
+		return nil, "", "unrecognized_help"
+	}
+	args := []string{"models"}
+	if format == "json" {
+		args = append(args, "--json")
+	}
+	out, code := agyRead(ctx, sel, env, 64<<10, args...)
 	if code != 0 {
-		return nil, false
+		return nil, format, "listing_failed"
 	}
-	type model struct {
-		ID string `json:"id"`
+	if !utf8.Valid(out) {
+		return nil, format, "invalid_listing"
 	}
-	var catalog struct {
-		Models []model `json:"models"`
+	if format == "json" {
+		ids = agyJSONModels(out)
+	} else {
+		ids = agyTabModels(string(out))
 	}
-	if err := json.Unmarshal(out, &catalog); err != nil || catalog.Models == nil || len(catalog.Models) > 256 {
-		return nil, false
-	}
-	ids := make([]string, 0, len(catalog.Models))
-	for _, item := range catalog.Models {
-		if !agyModelID.MatchString(item.ID) {
-			return nil, false
-		}
-		ids = append(ids, item.ID)
+	if ids == nil {
+		return nil, format, "invalid_listing"
 	}
 	slices.Sort(ids)
-	return slices.Compact(ids), true
+	return slices.Compact(ids), format, "listed"
+}
+
+func agyModelFormat(help string) string {
+	var usage, flags, helpFlag, jsonFlag bool
+	for line := range strings.SplitSeq(help, "\n") {
+		switch strings.TrimSpace(line) {
+		case "Usage: agy models [flags]":
+			usage = true
+			continue
+		case "Flags:":
+			flags = usage
+			continue
+		}
+		if !flags {
+			continue
+		}
+		fields := strings.Fields(line)
+		if len(fields) == 0 {
+			continue
+		}
+		if !strings.HasPrefix(fields[0], "-") {
+			flags = false
+			continue
+		}
+		// In an alias declaration the comma separates the two flag tokens.
+		if strings.HasSuffix(fields[0], ",") && len(fields) > 1 {
+			fields = fields[1:]
+		}
+		switch fields[0] {
+		case "-h", "--help":
+			helpFlag = true
+		case "--json":
+			jsonFlag = true
+		}
+	}
+	if jsonFlag {
+		return "json"
+	}
+	if helpFlag {
+		return "tsv"
+	}
+	return ""
+}
+
+func agyJSONModels(out []byte) []string {
+	if !json.Valid(out) {
+		return nil
+	}
+	var models []json.RawMessage
+	if err := json.Unmarshal(agyJSONField(out, "models"), &models); err != nil || models == nil || len(models) > 256 {
+		return nil
+	}
+	ids := make([]string, 0, len(models))
+	for _, item := range models {
+		var id string
+		if err := json.Unmarshal(agyJSONField(item, "id"), &id); err != nil || !agyModelID.MatchString(id) {
+			return nil
+		}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
+// agyJSONField reads one field from an already validated object. A repeated
+// catalog or ID key makes the listing ambiguous even if both values are valid.
+func agyJSONField(raw []byte, field string) json.RawMessage {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if opening, err := decoder.Token(); err != nil || opening != json.Delim('{') {
+		return nil
+	}
+	var result json.RawMessage
+	for decoder.More() {
+		key, err := decoder.Token()
+		if err != nil {
+			return nil
+		}
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return nil
+		}
+		if name, ok := key.(string); ok && strings.EqualFold(name, field) {
+			if result != nil {
+				return nil
+			}
+			result = value
+		}
+	}
+	return result
+}
+
+func agyTabModels(out string) []string {
+	out = strings.ReplaceAll(out, "\r\n", "\n")
+	rows := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	if len(rows) > 256 {
+		return nil
+	}
+	names := make(map[string]string, len(rows))
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		id, name, found := strings.Cut(row, "\t")
+		if !found || !agyModelID.MatchString(id) || strings.TrimSpace(name) == "" ||
+			strings.ContainsFunc(name, unicode.IsControl) {
+			return nil
+		}
+		switch strings.ToLower(strings.TrimSuffix(id, ":")) {
+		case "id", "model", "model_id", "usage", "warning", "error", "info", "progress":
+			return nil
+		}
+		if previous, exists := names[id]; exists && previous != name {
+			return nil
+		}
+		names[id] = name
+		ids = append(ids, id)
+	}
+	return ids
 }
 
 func agyRead(ctx context.Context, sel Selection, env []string, limit int, args ...string) ([]byte, int) {

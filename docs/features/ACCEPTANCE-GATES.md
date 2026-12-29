@@ -340,6 +340,13 @@ Keep each route unavailable until its own receipt qualifies it.
   until that evidence qualifies it. The isolated reader and fake-ACP evidence are recorded in
   the [implementation review handoff](../archive/state/HANDOFF-through-2026-12-25.md#antigravity-configuration-implementation-review).
 
+- **Antigravity model import (FS-09.A73–A74, TS-04.R150–R151).** The provider qualification
+  operator runs packaged Chuck with a disposable signed-in home on Mac and WSL2. Compare
+  the saved model IDs with the installed provider's list and launch a non-default choice.
+  Qualify pre-session ACP advertisement, scope and cleanup separately in that disposable
+  environment. CLI discovery uses the saved refresh route while ACP discovery awaits
+  qualification.
+
 - **FS-07.A12 — real tmux/iTerm2 ownership receipts (ASW-3):** neither tmux nor iTerm2 is
   installed on the implementing machine. On a host with both: two terminal agents against an
   already-running tmux server and a real iTerm2 launch; verify each CLI's environment/hook identity,

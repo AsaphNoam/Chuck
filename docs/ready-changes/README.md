@@ -50,11 +50,10 @@ required for actual ownership or recovery risk, not every local state addition.>
 Keep this file short. It points to the specifications; it does not repeat them or become a detailed
 implementation plan. A large change may have a temporary plan in `docs/plans/` for sequencing.
 
-## Changes waiting to start
-
-- [Import Antigravity models during first-chat setup](antigravity-model-import.md)
-
 ## Changes in progress
+
+- [Import Antigravity models during first-chat setup](antigravity-model-import.md) —
+  saved refresh and setup verified with fixtures. Combined checks follow R88.
 
 - [Use installed provider CLIs only](installed-provider-clis-only.md) — provider-free
   archive layout verification under way. Writer transition, runtime and UI slices follow.

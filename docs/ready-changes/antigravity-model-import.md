@@ -1,6 +1,6 @@
 # Import Antigravity models during first-chat setup
 
-**State:** Waiting to start
+**State:** In progress
 **Why:** [Issue #13](https://github.com/AsaphNoam/Chuck/issues/13) and confirmed first-chat automation.
 **Relevant requirements:** [FS-09.R106–R108, A73–A74](../specs/features/FS-09-backends.md#antigravity-model-import),
 FS-04.R62–R63, [TS-03.R100](../specs/tech/TS-03-http-api.md),

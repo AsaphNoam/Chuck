@@ -1372,7 +1372,7 @@ returning from a requested repair. No route or field is exposed through remote a
 
 For Antigravity, report the installed executable with no bundle alternative. Check-only and item
 save check readiness. A request with neither field explicitly imports models from the saved
-target's qualified catalog interface (TS-04.R130). It does not enable startup autosync.
+target's qualified catalog interface (TS-04.R150). It does not enable startup autosync.
 
 **R88 (implemented 2026-11-24) — Save & check writes one backend before probing its committed settings.** For
 FS-09.R84 and the explicit first-run bundle choice, reuse R87's backend-definition request with
@@ -1531,7 +1531,7 @@ the decision are resolved through exact status or an explicit retry of that requ
 Transfer tokens, ranges and draft revisions stay in the browser. Clients that omit the marker
 keep their existing behavior.
 
-**R100 (planned) — First-chat Antigravity import uses the saved refresh route.**
+**R100 (implemented) — First-chat Antigravity import uses the saved refresh route.**
 For FS-09.R106–R108 reuse R53/R87 without a new wire field. Only for Antigravity,
 allow the selected CLI to query its provider for TS-04.R150–R151 choices. Retain the
 desktop-only boundary, concurrency limits, catalog precondition and response shape.
@@ -1968,6 +1968,9 @@ Retained collapse preferences are not migrated.
 
 ## 6. Traceability
 
+- First-chat Antigravity import (R100): `ui/src/features/onboarding/FirstChatSetup.tsx`
+  and `internal/server/provider_refresh.go`. The setup component and saved-route fixture tests
+  cover the separate sign-in check, import scope and refusal of stale results.
 - Operator wire contract (R64–R69): `internal/cli/operator_client.go`, `operator_output.go`,
   `operator_follow.go`, `operator_attachments.go`, agent/status/management/workflow command
   files and `pipeline.go`; independent wire, input/error, SSE race and built-binary process

@@ -67,6 +67,14 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+- [Antigravity model import](../ready-changes/antigravity-model-import.md) —
+  the saved refresh replays issue #13's agy 1.6.5 help and tab-separated rows.
+  The focused FTS5 race check passed with malformed listings and a same-ETag
+  backend replacement. All 2,059 UI tests and the shared embed passed after
+  Folder tabs. Full Go checks, build and Chromium follow R88. Evidence is under
+  `antigravity-model-import/` in project resources. Signed-in Mac, WSL2 and
+  ACP qualification remain separate acceptance gates.
+
 - [Use installed provider CLIs only](../ready-changes/installed-provider-clis-only.md)
   — TS-06.R49–R50 layout checkpoint. The verifier distinguishes provider-free
   archives from predecessor layouts and rejects mixed inventories and nested

@@ -664,7 +664,7 @@ agent preserves unrelated private work.
 
 ### Antigravity model import
 
-- **R106 (planned)** — In desktop first-chat setup (FS-04.R62–R63), explain before
+- **R106 (implemented)** — In desktop first-chat setup (FS-04.R62–R63), explain before
   adding or selecting Antigravity that confirming sign-in adds available models to that
   saved backend. On the first confirmed check for that backend in this setup visit,
   try once automatically. This includes an existing sign-in and **Check again** after
@@ -676,7 +676,7 @@ agent preserves unrelated private work.
   import. Unknown sign-in retains explicit import and Try first chat. Confirmed sign-out
   offers sign-in guidance and skips import.
 
-- **R107 (planned)** — Extend R92 to installed versions offering a verified pre-chat
+- **R107 (implemented, signed-in acceptance owed)** — Extend R92 to installed versions offering a verified pre-chat
   model list, including the tab-separated listing reported for agy 1.6.5. Use the
   saved backend and model's provider environment. Discovery may contact that provider
   to list choices. It must not open a chat, run workspace hooks, send a prompt or
@@ -687,7 +687,7 @@ agent preserves unrelated private work.
   removed ID again. Retain no raw listing or discovery history. Agents and API clients
   see additions through ordinary catalog reads. Check-only requests stay read-only.
 
-- **R108 (planned)** — Show sign-in and import separately. Announce loading, the count
+- **R108 (implemented)** — Show sign-in and import separately. Announce loading, the count
   added, no new models, or the failed step. If sign-in succeeded but the provider
   supplied no usable list, say so without guessing the cause. Refresh the picker in place
   without moving focus or changing selection. Access is confirmed at launch. Reject
@@ -1459,6 +1459,10 @@ implementation but cannot activate a production route.
 
 ## 7. Traceability
 
+- **Antigravity model import (R106–R108):** `internal/backend/providerexec/antigravity.go`,
+  `internal/server/provider_refresh.go`, `internal/config/modelautosync.go`,
+  `ui/src/features/onboarding/FirstChatSetup.tsx` and
+  `ui/src/features/settings/BackendsEditor.tsx`. See TS-03.R100 and TS-04.R150.
 - **Catalog/validation/seeds:** `internal/config/types.go`, `internal/config/validate.go`,
   `internal/config/seed.go`, `internal/server/config_handlers.go`.
 - **Model autosync (R28/R45):** `internal/config/codexmodels.go` (`ReadCodexModelCatalog`,

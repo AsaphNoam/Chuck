@@ -137,7 +137,11 @@ function refreshSummary(res: RefreshProviderResponse, antigravity: boolean): str
     added: `${res.catalog?.added_count ?? 0} new model${res.catalog?.added_count === 1 ? "" : "s"} added`,
     unchanged: "no new models",
     disabled: "model import is off",
-    unavailable: antigravity ? "model discovery unavailable. You can enter a model ID below" : "no local model list found",
+    unavailable: antigravity
+      ? res.runtime.state !== "available" || res.credentials.detail === "not_logged_in"
+        ? "model import skipped. Repair the provider or sign in, then try again"
+        : "Antigravity returned no usable model list. Retry or enter a model ID below"
+      : "no local model list found",
   }[res.catalog?.status ?? "unavailable"];
   return `${version}; ${signIn}; ${models}.`;
 }
@@ -430,7 +434,9 @@ export function BackendsEditor({ requestedBackendId }: { requestedBackendId?: st
       await reconcileProviderCatalog(id, backend, res);
     } catch (e) {
       setRefreshMessages((prev) => ({ ...prev, [id]: `Refresh failed: ${configErrorMessage(e)}` }));
-      if ((e as { body?: { error?: { code?: string } } })?.body?.error?.code === "backend_catalog_changed") {
+      const failure = e as { status?: number; body?: { error?: { code?: string } } };
+      if (failure.body?.error?.code === "backend_catalog_changed" ||
+          (!checkOnly && backend.type === "antigravity-acp" && (!failure.status || failure.status >= 500))) {
         setStaleCatalog(true);
         await refetch();
       }

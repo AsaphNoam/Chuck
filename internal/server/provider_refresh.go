@@ -3,10 +3,12 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"maps"
 	"net/http"
 	"os"
@@ -307,6 +309,27 @@ func (s *Server) handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 	sel, _ := providerexec.ForBackend(be, model)
 	env := composeEnv(os.Environ(), be.Env, model.Env)
 	obs := providerObservation{identity: executableIdentity(sel), checkedAt: time.Now()}
+	importAntigravity := sel.Provider.ID == "antigravity" && !req.CheckOnly && committed == nil
+	var importIdentity, incarnation string
+	if importAntigravity {
+		s.catalogMu.Lock()
+		latest, err := s.configStore.ReadBackends()
+		if err == nil && backendCatalogETag(latest) == original {
+			incarnation = s.catalogItemIncarnation(backendID)
+		}
+		s.catalogMu.Unlock()
+		if incarnation == "" {
+			failCheck(runtime.CodeBackendCatalogChanged, "backend catalog changed; reload before importing")
+			return
+		}
+	}
+	if importAntigravity && sel.Available() {
+		importIdentity = sel.AntigravityExecutionIdentity()
+		if importIdentity == "" {
+			failCheck(runtime.CodeBackendCatalogChanged, "Antigravity changed or could not be verified; reload before importing")
+			return
+		}
+	}
 	if sel.Available() {
 		obs.version = providerexec.ProbeSelectedVersion(ctx, sel, env)
 	}
@@ -317,11 +340,21 @@ func (s *Server) handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 	} else {
 		credentials = s.credCheck(ctx, be, model, credcheck.MergeEnv(be.Env, model.Env))
 	}
-	importAntigravity := antigravity && !req.CheckOnly && committed == nil
 	var modelIDs []string
 	var modelsAvailable bool
-	if importAntigravity && credentials.Detail != "not_logged_in" {
-		modelIDs, modelsAvailable = providerexec.AntigravityModels(ctx, sel, env)
+	if importAntigravity && sel.Available() && credentials.Detail != "not_logged_in" {
+		var format, outcome string
+		modelIDs, format, outcome = providerexec.AntigravityModels(ctx, sel, env)
+		modelsAvailable = outcome == "listed" && ctx.Err() == nil
+		if ctx.Err() != nil {
+			outcome = "interrupted"
+		}
+		level := slog.LevelInfo
+		if !modelsAvailable {
+			level = slog.LevelWarn
+		}
+		s.log.Log(r.Context(), level, "Antigravity model listing", "operation", "refresh-provider", "request_id", rand.Text(), "backend", backendID,
+			"model", modelID, "format", format, "count", len(modelIDs), "outcome", outcome)
 	}
 	observedRuntime := s.providerRuntimeFor(backendID, modelID, sel)
 	observedRuntime.Version, observedRuntime.CheckedAt = obs.version, obs.checkedAt.UTC().Format(time.RFC3339)
@@ -329,11 +362,13 @@ func (s *Server) handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 
 	s.catalogMu.Lock()
 	latest, err := s.configStore.ReadBackends()
-	if errors.Is(err, config.ErrNotFound) || errors.Is(err, config.ErrCorrupt) {
+	if !importAntigravity && (errors.Is(err, config.ErrNotFound) || errors.Is(err, config.ErrCorrupt)) {
 		latest, err = config.DefaultBackends(), nil
 	}
 	latestSelection, _ := providerexec.ForBackend(latest.Backends[backendID], latest.Backends[backendID].Models[modelID])
-	if err != nil || backendCatalogETag(latest) != original || executableIdentity(latestSelection) != obs.identity {
+	if err != nil || backendCatalogETag(latest) != original || executableIdentity(latestSelection) != obs.identity ||
+		(importAntigravity && s.sourceCatalogItems[backendID] != incarnation) ||
+		(importIdentity != "" && importIdentity != latestSelection.AntigravityExecutionIdentity()) {
 		s.catalogMu.Unlock()
 		failCheck(runtime.CodeBackendCatalogChanged, "backend catalog changed during the check; reload and retry")
 		return
@@ -342,9 +377,11 @@ func (s *Server) handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 	enabled, available, added := false, false, 0
 	if importAntigravity {
 		enabled, available = true, modelsAvailable
-		if modelsAvailable {
+		if modelsAvailable && ctx.Err() == nil {
 			added = config.ImportAntigravityModels(&be, model, modelIDs)
 			latest.Backends[backendID] = be
+		} else {
+			available = false
 		}
 	} else if !antigravity && !req.CheckOnly {
 		enabled, available, added = config.RefreshBackendModels(&latest, backendID)
@@ -356,6 +393,20 @@ func (s *Server) handleRefreshProvider(w http.ResponseWriter, r *http.Request) {
 	case added == 0:
 		catalog.Status = "unchanged"
 	default:
+		if importAntigravity {
+			// Validation may normalize legacy fields. Publish only the merge.
+			candidate := latest
+			candidate.Backends = maps.Clone(latest.Backends)
+			for id, entry := range candidate.Backends {
+				entry.Models = maps.Clone(entry.Models)
+				candidate.Backends[id] = entry
+			}
+			if config.ValidateBackendsConfig(&candidate) != nil {
+				s.catalogMu.Unlock()
+				failCheck(runtime.CodeInternal, "provider checked; imported models could not be saved to this catalog")
+				return
+			}
+		}
 		if err := s.configStore.WriteBackends(latest); err != nil {
 			s.catalogMu.Unlock()
 			s.log.Error("backends: refresh import", "err", err)

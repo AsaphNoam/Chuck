@@ -2294,10 +2294,11 @@ keep the affected slice open. Other operations in that unit may ship independent
 returned backend ID in both setup paths. Route readiness, login, discovery and launch through one
 effective executable/environment selection. Detect supported subcommands before calling them.
 Accept command and flag listings from either stdout or stderr of a successful bounded help
-probe. Parse structured model output from stdout alone. Use
+probe. Parse the model catalog from stdout alone (R150). Use
 bounded, noninteractive status for readiness and reserve interactive login for the operator's
 terminal; older installations retain the unknown-status/try-chat path. Read provider model IDs via a
-bounded structured catalog or advertised session options. Merge using the catalog revision and the
+bounded CLI catalog (R150). ACP catalog discovery requires separate qualification (R151).
+Merge using the catalog revision and the
 existing add-only merge. Derive effort/Fast from verified per-interface delivery, apply model first,
 refresh options, confirm required settings before turn admission and retain normal-speed fallback
 for optional Fast. Negotiate permission mode per live session. On start and resume, fold the
@@ -2307,15 +2308,15 @@ A complete config list without a mode option withdraws any previous config-backe
 For runtime sign-in refusals, name the saved backend and model catalog keys in the terminal
 recovery command so login uses the refused launch's selection. Share the resulting support
 projection with launch forms, validation and CLI. First-chat creation goes through the same
-item-scoped API as Add backend. The saved-backend refresh handler owns recheck and explicit model
-import. Check-only leaves the catalog untouched. A stale catalog revision requires a reload before
+item-scoped API as Add backend. The saved-backend refresh handler owns recheck and model
+import. First chat can request it automatically under TS-03.R100. Check-only leaves the
+catalog untouched. A stale catalog revision requires a reload before
 merging. Prefer the CLI's `login --status`, `login` and `models` commands when qualified. The
 status result establishes sign-in only. On older CLIs retain `agy acp --login` in the operator's
 terminal and a launch-time check. Never open an interactive login during a server-side refresh.
-Read command help before running optional verbs or flags. A structured catalog must advertise
-JSON output and return bounded model IDs. New entries inherit the saved model environment used
-for discovery, so launch reaches that same provider scope. A CLI that only offers human-readable
-output leaves import unavailable and manual model entry usable. Without verified ACP effort or
+Read command help before running optional verbs or flags. New entries inherit the saved model
+environment used for discovery, so launch reaches that same provider scope. If the CLI supplies
+no qualified list, manual model entry remains usable. Without verified ACP effort or
 Fast delivery, those controls stay unavailable in the shared support projection.
 
 **R131 (planned) — Display Antigravity quota and recover interrupted work.** Qualify display
@@ -3283,9 +3284,8 @@ Audit anchors in the v0.32.0 packaged adapters for FS-09.A72:
 
 ### Antigravity model discovery before chat
 
-**R150 (planned) — Qualify the listing independently of login.** For FS-09.R106–R108
-supersede R130's JSON-only CLI rule and explicit-only setup trigger on delivery.
-Keep R130's saved selection and readiness rules. Reuse `providerexec.AntigravityModels`,
+**R150 (implemented, signed-in acceptance owed) — Qualify the listing independently of login.**
+Use R130's saved selection and readiness for FS-09.R106–R108. Reuse `providerexec.AntigravityModels`,
 the refresh deadline, probe slots and bounded child cleanup. Under the same selected
 executable and composed environment, require successful top-level help offering the
 `models` command and successful command-specific help identifying `agy models`.
@@ -3494,6 +3494,9 @@ durable/public contract. FS-01.A34 verifies these callbacks at the actual ACP fr
 
 ## 6. Traceability
 
+- Antigravity CLI model discovery (R150): `internal/backend/providerexec/antigravity.go`
+  and `TestAntigravitySetupRefresh` in `internal/server/antigravity_setup_test.go`, including
+  the agy 1.6.5 Issue #13 excerpt, failure fixtures, and exact command assertions.
 - R146–R147, FS-03.A111–A112. Extend `internal/runtime/question.go`,
   `chat.go`, `internal/bus/bus.go`, the existing question route, CLI and shared
   QuestionCard, notification store and NotificationCenter. Extend
