@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
@@ -14,6 +16,11 @@ import (
 )
 
 func taskChatServer(t *testing.T, env map[string]string) (*Server, *httptest.Server, string) {
+	t.Helper()
+	return taskChatServerFor(t, "", env)
+}
+
+func taskChatServerFor(t *testing.T, backend string, env map[string]string) (*Server, *httptest.Server, string) {
 	t.Helper()
 	fake := buildFakeACP(t)
 	t.Setenv("FAKEACP_SCENARIO", "task_flow")
@@ -31,7 +38,12 @@ func taskChatServer(t *testing.T, env map[string]string) (*Server, *httptest.Ser
 	ts := httptest.NewServer(srv.routes())
 	t.Cleanup(ts.Close)
 	t.Cleanup(func() { srv.registry.Shutdown(context.Background()) })
-	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
+	resp, raw := post(t, ts.URL+"/api/sessions", map[string]string{"role": "impl", "project": "tmpproj", "backend": backend})
+	var launched sessionResponse
+	if resp.StatusCode != http.StatusCreated || json.Unmarshal(raw, &launched) != nil || launched.Agent.AgentID == "" {
+		t.Fatalf("launch = %d %s", resp.StatusCode, raw)
+	}
+	id := launched.Agent.AgentID
 	if resp, body := post(t, ts.URL+"/api/sessions/"+id+"/prompt", map[string]string{"text": "serve"}); resp.StatusCode != http.StatusAccepted {
 		t.Fatalf("prompt status = %d: %s", resp.StatusCode, body)
 	}
@@ -71,7 +83,8 @@ func TestBackgroundTaskStopRoute(t *testing.T) {
 func TestBackgroundTaskStopRouteWithoutControl(t *testing.T) {
 	_, ts, id := taskChatServer(t, nil)
 	resp, body := post(t, ts.URL+"/api/sessions/"+id+"/background-task-stop", map[string]string{"task_id": "task_1"})
-	if resp.StatusCode != http.StatusUnprocessableEntity || apiErrorCode(t, body) != "background_task_control_unavailable" {
+	if resp.StatusCode != http.StatusUnprocessableEntity || apiErrorCode(t, body) != "background_task_control_unavailable" ||
+		strings.Contains(string(body), "reason") || strings.Contains(string(body), "Update Codex") {
 		t.Fatalf("stop without control = %d %s", resp.StatusCode, body)
 	}
 }
@@ -94,19 +107,28 @@ func TestBackgroundTaskMethodRefusalWithdrawsOnlyTheLiveStop(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	writeMode("unsupported")
-	srv, ts, id := taskChatServer(t, map[string]string{"FAKEACP_CAPS": "1", "FAKEACP_TASK_STOP_MODE_FILE": mode})
+	writeMode("unsupported-codex-cli")
+	srv, ts, id := taskChatServerFor(t, "codex", map[string]string{"FAKEACP_CAPS": "1", "FAKEACP_TASK_STOP_MODE_FILE": mode})
 	stop := func() {
 		t.Helper()
 		resp, body := post(t, ts.URL+"/api/sessions/"+id+"/background-task-stop", map[string]string{"task_id": "task_1"})
 		if resp.StatusCode != http.StatusUnprocessableEntity || apiErrorCode(t, body) != "background_task_control_unavailable" {
 			t.Fatalf("unsupported stop = %d %s", resp.StatusCode, body)
 		}
+		var result struct{ Error runtime.APIError }
+		if err := json.Unmarshal(body, &result); err != nil || result.Error.Details["reason"] != "codex_cli_method_unsupported" ||
+			!strings.Contains(result.Error.Message, "Update Codex") || !strings.Contains(result.Error.Message, "next start") ||
+			strings.Contains(result.Error.Message, "private diagnostic") {
+			t.Fatalf("unsupported stop guidance = %s", body)
+		}
 	}
 	stop()
 	update, err := srv.stateMgr.Touch(id)
 	if err != nil || update.RuntimeCapabilities.BackgroundTaskStop || !update.RuntimeCapabilities.BackgroundTasks {
 		t.Fatalf("runtime_capabilities = %+v err %v", update.RuntimeCapabilities, err)
+	}
+	if wire, _ := json.Marshal(update.RuntimeCapabilities); !strings.Contains(string(wire), `"background_task_stop_reason":"codex_cli_method_unsupported"`) {
+		t.Fatalf("refusal projection = %s", wire)
 	}
 	writeMode("accepted")
 	stop()
@@ -119,5 +141,8 @@ func TestBackgroundTaskMethodRefusalWithdrawsOnlyTheLiveStop(t *testing.T) {
 	update, err = srv.stateMgr.Touch(id)
 	if err != nil || !update.RuntimeCapabilities.BackgroundTaskStop {
 		t.Fatalf("replacement capabilities = %+v err %v", update.RuntimeCapabilities, err)
+	}
+	if wire, _ := json.Marshal(update.RuntimeCapabilities); strings.Contains(string(wire), "background_task_stop_reason") {
+		t.Fatalf("replacement retained refusal = %s", wire)
 	}
 }

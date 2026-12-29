@@ -840,6 +840,13 @@ func handle(msg *rpcMessage) {
 			respondErr(*msg.ID, -32601, "Method not found")
 			return
 		}
+		if behavior == "unsupported-codex-cli" {
+			writeMessage(rpcMessage{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{
+				Code: -32601, Message: "private diagnostic",
+				Data: json.RawMessage(`{"method":"_session/async_task/stop","chuckReason":"codex_cli_method_unsupported"}`),
+			}})
+			return
+		}
 		if behavior == "refuse" || toolCallID == "" || p.SessionID != currentSession() {
 			respond(*msg.ID, map[string]any{"stopped": false})
 			return

@@ -3272,7 +3272,11 @@ Audit anchors in the v0.32.0 packaged adapters for FS-09.A72:
   The Codex background Stop patch preserves the app-server's structured
   method-not-found reply for `thread/backgroundTerminals/terminate`.
   Chuck withdraws targeted Stop for that process and session while retaining
-  task reports. A refusal with any other code leaves the capability intact.
+  task reports. Carry the bounded installed Codex refusal reason in the ACP
+  reply, the live capability projection and the 422 response. Provide update
+  and next-start guidance while the affected session owns the running tasks.
+  A fresh handshake reevaluates Stop. A refusal with any other code leaves
+  the capability intact.
 - Exercise both adapters' static steering claims against refusing providers. Check background
   control replies, native child evidence and file reports independently. Missing observations
   stay unavailable. Recheck these anchors against the actual lock and applied patches on change.

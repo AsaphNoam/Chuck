@@ -1180,6 +1180,7 @@ func (s *Server) handleBackgroundTaskStop(w http.ResponseWriter, r *http.Request
 		return
 	}
 	err := s.registry.StopBackgroundTask(r.Context(), id, body)
+	var refusal *runtime.BackgroundTaskControlRefusal
 	switch {
 	case err == nil:
 		writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true})
@@ -1187,6 +1188,10 @@ func (s *Server) handleBackgroundTaskStop(w http.ResponseWriter, r *http.Request
 		writeAPIError(w, apiError(runtime.CodeNotFound, "agent not started"))
 	case errors.Is(err, runtime.ErrUnknownBackgroundTask):
 		writeAPIError(w, apiError(runtime.CodeNotFound, "that background task is not running"))
+	case errors.As(err, &refusal):
+		ae := apiError(runtime.CodeBackgroundTaskControlUnavailable, refusal.Error())
+		ae.Details = map[string]any{"reason": refusal.Reason}
+		writeAPIError(w, ae)
 	case errors.Is(err, runtime.ErrBackgroundTaskControlUnavailable):
 		writeAPIError(w, apiError(runtime.CodeBackgroundTaskControlUnavailable, "this agent cannot stop background tasks"))
 	default:

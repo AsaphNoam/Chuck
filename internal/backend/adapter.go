@@ -441,7 +441,7 @@ func LaunchCommand(ad BackendAdapter, managedRoot string) (string, []string) {
 // sidecar fork, installed steering and background Stop). It must equal
 // CODEX_ACP_PATCHED_SHA256 in scripts/release/assemble.sh
 // (checked by test).
-const CodexACPPatchedSHA256 = "6c89b4d4202996474399c8223519e8f4fcc26524b7cfe8c384f99f3b4201648b"
+const CodexACPPatchedSHA256 = "337b29b2d3664cfc87a3902a62eb779d47d9f707b9cf6a63a1ebf5de968e157c"
 
 // SteerArtifactVerified reports whether the adapter artifact that LaunchCommand
 // selects is proven to honour `idleBehavior:promptRequired` (TS-04.R101). Codex

@@ -5,10 +5,11 @@ import { useTranscriptStore } from "../../store/transcriptStore";
 import { stopBackgroundTask } from "../../api/client";
 import { collectTasks, isHiddenChildDetail, type BackgroundTask } from "./runtimeActivity";
 import { toolLine } from "./toolLine";
-import type { AgentState, TranscriptEvent } from "../../api/types";
+import type { AgentState, RuntimeCapabilities, TranscriptEvent } from "../../api/types";
 
 const EMPTY: TranscriptEvent[] = [];
-type StopState = "stopping" | "error" | "unavailable";
+type StopState = "stopping" | "error";
+type StopRefusal = RuntimeCapabilities["background_task_stop_reason"] | "unavailable";
 
 // Both desktop composers share the durable lifecycle projection (INV §2).
 export function RunningTasks({ agentId }: { agentId: string }) {
@@ -24,20 +25,39 @@ export function RunningTaskControls({ agent, events, offline = false, phone = fa
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
   // Stop state outlives the dismissible popover content (FS-03.R107, INV §8).
-  const [stops, setStops] = useState<Record<string, StopState>>({});
+  const [stops, setStops] = useState<Partial<Record<string, StopState>>>({});
+  const [stopRefusal, setStopRefusal] = useState<StopRefusal>();
   const stop = (task: BackgroundTask) => {
     setStops((current) => ({ ...current, [task.taskId]: "stopping" }));
     const request = task.generation
       ? stopBackgroundTask(agentId, task.taskId, task.activityId, task.generation)
       : stopBackgroundTask(agentId, task.taskId, task.activityId);
-    void request.catch((error: { code?: string }) => {
-      const state = error?.code === "background_task_control_unavailable" ? "unavailable" : "error";
-      setStops((current) => ({ ...current, [task.taskId]: state }));
+    void request.catch((error: { code?: string; details?: { reason?: unknown } }) => {
+      if (error?.code === "background_task_control_unavailable") {
+        const reason = error.details?.reason;
+        setStopRefusal((current) => reason === "codex_cli_method_unsupported" || reason === "adapter_method_unsupported"
+          ? reason : current ?? "unavailable");
+        setStops((current) => ({ ...current, [task.taskId]: undefined }));
+        return;
+      }
+      setStops((current) => ({ ...current, [task.taskId]: "error" }));
     });
   };
   const visible = agent?.running && tasks.length > 0;
-  const canStop = !offline && Boolean(agent.runtime_capabilities?.background_task_stop) &&
-    !Object.values(stops).includes("unavailable");
+  const refusal = agent.runtime_capabilities?.background_task_stop_reason ?? stopRefusal;
+  const canStop = !offline && Boolean(agent.runtime_capabilities?.background_task_stop) && !refusal;
+  let stopGuidance;
+  switch (refusal) {
+    case "codex_cli_method_unsupported":
+      stopGuidance = "The installed Codex CLI does not support background Stop. Update Codex. Chuck checks again on the next start or resume.";
+      break;
+    case "adapter_method_unsupported":
+      stopGuidance = "This session's adapter does not support background Stop.";
+      break;
+    case "unavailable":
+      stopGuidance = "Stop is unavailable for this session.";
+      break;
+  }
   useEffect(() => {
     if (!visible) { setOpen(false); return; }
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
@@ -52,6 +72,7 @@ export function RunningTaskControls({ agent, events, offline = false, phone = fa
           onKeyDownCapture={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setOpen(false); } }}
           onEscapeKeyDown={(event) => { event.preventDefault(); setOpen(false); }}>
           <Dialog.Title>Running commands</Dialog.Title>
+          {stopGuidance && <p className="background-task-error" role="alert">{stopGuidance}</p>}
           <ul className="background-task-rows">
             {tasks.map((task) => {
               const call = events.slice().reverse().find((event) => (event.kind ?? event.type) === "tool_call" && event.tool_call_id === task.toolCallId);
@@ -77,6 +98,5 @@ function RunningTask({ task, stop, onStop, label, elapsed, controllable, onJump 
     <span className="background-task-meta">{[elapsed, task.owner].filter(Boolean).join(" · ")}</span>
     {controllable && task.canStop && !task.fenced && <button type="button" className="ad-button-danger" disabled={stopping} onClick={onStop}>Stop</button>}
     {stop === "error" && controllable && <p className="background-task-error" role="alert">Could not stop this task. Try again.</p>}
-    {stop === "unavailable" && <p className="background-task-error" role="alert">Stop is unavailable for this session.</p>}
   </li>;
 }

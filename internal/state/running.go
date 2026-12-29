@@ -46,12 +46,12 @@ WHERE agent_id=? AND generation=? AND session_id=? AND steering_available<>0`, i
 
 // DisableRunningBackgroundTaskStop updates only the Stop capability of the
 // running owner that received the definitive method refusal.
-func (s *Store) DisableRunningBackgroundTaskStop(id, generation, session string) (bool, error) {
+func (s *Store) DisableRunningBackgroundTaskStop(id, generation, session string, reason BackgroundTaskStopReason) (bool, error) {
 	result, err := s.db.Exec(`UPDATE sessions
-SET runtime_capabilities_json=json_set(runtime_capabilities_json, '$.background_task_stop', json('false'))
+SET runtime_capabilities_json=json_set(runtime_capabilities_json, '$.background_task_stop', json('false'), '$.background_task_stop_reason', ?)
 WHERE agent_id=? AND last_session_id=?
 AND EXISTS(SELECT 1 FROM running WHERE agent_id=? AND generation=? AND session_id=?)`,
-		id, session, id, generation, session)
+		reason, id, session, id, generation, session)
 	if err != nil {
 		return false, err
 	}

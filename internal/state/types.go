@@ -100,6 +100,14 @@ func contextCountsColumns(c *ContextCounts) (any, any) {
 	return c.ContextUsed, c.ContextSize
 }
 
+// BackgroundTaskStopReason records a confirmed Stop refusal for a live session.
+type BackgroundTaskStopReason string
+
+const (
+	BackgroundTaskStopAdapterUnsupported  BackgroundTaskStopReason = "adapter_method_unsupported"
+	BackgroundTaskStopCodexCLIUnsupported BackgroundTaskStopReason = "codex_cli_method_unsupported"
+)
+
 // RuntimeCapabilities is Chuck's normalized, provider-independent vocabulary
 // of native session capabilities (TS-01.R35, TS-02.R35). It is populated only
 // from a live ACP initialize response, frozen onto the session snapshot for
@@ -109,14 +117,15 @@ func contextCountsColumns(c *ContextCounts) (any, any) {
 // negotiation always records an explicit boolean for both, including
 // unsupported. Other capabilities default to false.
 type RuntimeCapabilities struct {
-	ImageInput         *bool            `json:"image_input,omitempty"`
-	AttachmentInput    *AttachmentInput `json:"attachment_input,omitempty"`
-	Fork               *bool            `json:"fork,omitempty"`
-	Subagents          bool             `json:"subagents"`
-	BackgroundTasks    bool             `json:"background_tasks"`
-	BackgroundTaskStop bool             `json:"background_task_stop"`
-	FileChangeReports  bool             `json:"file_change_reports"`
-	SessionFailure     bool             `json:"session_failure"`
+	ImageInput               *bool                    `json:"image_input,omitempty"`
+	AttachmentInput          *AttachmentInput         `json:"attachment_input,omitempty"`
+	Fork                     *bool                    `json:"fork,omitempty"`
+	Subagents                bool                     `json:"subagents"`
+	BackgroundTasks          bool                     `json:"background_tasks"`
+	BackgroundTaskStop       bool                     `json:"background_task_stop"`
+	BackgroundTaskStopReason BackgroundTaskStopReason `json:"background_task_stop_reason,omitempty"`
+	FileChangeReports        bool                     `json:"file_change_reports"`
+	SessionFailure           bool                     `json:"session_failure"`
 	// CompleteTurnFork is the packaged adapter's private complete-turn fork
 	// proof (TS-04.R113); legacy snapshots default to false.
 	CompleteTurnFork bool `json:"complete_turn_fork"`

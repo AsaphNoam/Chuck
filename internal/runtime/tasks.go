@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/strutil"
 )
 
@@ -38,6 +39,21 @@ var (
 	// task keeps its last state and the request may be retried.
 	ErrBackgroundTaskStopRefused = errors.New("runtime: the agent could not stop that background task")
 )
+
+// BackgroundTaskControlRefusal classifies a definitive lack of Stop support
+// after this live session originally offered it.
+type BackgroundTaskControlRefusal struct {
+	Reason state.BackgroundTaskStopReason
+}
+
+func (e *BackgroundTaskControlRefusal) Error() string {
+	if e.Reason == state.BackgroundTaskStopCodexCLIUnsupported {
+		return "The installed Codex CLI does not support background Stop. Update Codex. Chuck checks again on the next start or resume."
+	}
+	return "This session's adapter does not support background Stop."
+}
+
+func (e *BackgroundTaskControlRefusal) Unwrap() error { return ErrBackgroundTaskControlUnavailable }
 
 // BackgroundTaskData is a background task's lifecycle payload. TaskID and
 // ToolCallID are Chuck-normalized (activity-scoped for a child).
@@ -175,6 +191,9 @@ func (c *ChatRuntime) StopBackgroundTaskTarget(ctx context.Context, agentID stri
 			return ErrUnknownBackgroundTask
 		}
 		if !as.caps.BackgroundTaskStop {
+			if reason := as.caps.BackgroundTaskStopReason; reason != "" {
+				return &BackgroundTaskControlRefusal{Reason: reason}
+			}
 			return ErrBackgroundTaskControlUnavailable
 		}
 		if ref == nil || !ref.running || (strict && (!ref.canStop || ref.scope.ActivityID != target.ActivityID)) {
@@ -231,19 +250,35 @@ func (c *ChatRuntime) StopBackgroundTaskTarget(ctx context.Context, agentID stri
 		}
 		var refusal *rpcError
 		if !strict && errors.As(err, &refusal) && refusal.Code == -32601 {
-			as.mu.Lock()
-			current := as.caps.BackgroundTaskStop && as.sessionID == session && as.transport == transport &&
-				!as.stopping && !as.stopped
-			if current {
-				as.caps.BackgroundTaskStop = false
+			reason := state.BackgroundTaskStopAdapterUnsupported
+			var data struct {
+				Method string                         `json:"method"`
+				Reason state.BackgroundTaskStopReason `json:"chuckReason"`
 			}
+			if as.adapter.Type() == "codex-acp" && json.Unmarshal(refusal.Data, &data) == nil &&
+				data.Method == asyncTaskStopMethod && data.Reason == state.BackgroundTaskStopCodexCLIUnsupported {
+				reason = data.Reason
+			}
+			as.mu.Lock()
+			ownsSession := as.sessionID == session && as.transport == transport && !as.stopping && !as.stopped
+			withdraw := ownsSession && as.caps.BackgroundTaskStop
+			if withdraw {
+				as.caps.BackgroundTaskStop = false
+				as.caps.BackgroundTaskStopReason = reason
+			}
+			reason = as.caps.BackgroundTaskStopReason
 			as.mu.Unlock()
-			if current {
-				if updated, err := c.store.DisableRunningBackgroundTaskStop(agentID, as.generation, session); err != nil {
+			if withdraw {
+				slog.Warn("runtime: background Stop unsupported", "agent", boundedMessageIdentity(agentID),
+					"generation", as.generation, "method", asyncTaskStopMethod, "rpc_code", refusal.Code, "reason", reason)
+				if updated, err := c.store.DisableRunningBackgroundTaskStop(agentID, as.generation, session, reason); err != nil {
 					slog.Warn("runtime: publish unavailable background task control", "agent", boundedMessageIdentity(agentID), "err", err)
 				} else if updated {
 					c.touchState(agentID)
 				}
+			}
+			if ownsSession && reason != "" {
+				return &BackgroundTaskControlRefusal{Reason: reason}
 			}
 			return ErrBackgroundTaskControlUnavailable
 		}

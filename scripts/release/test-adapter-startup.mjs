@@ -171,7 +171,10 @@ async function start(name, env, { steering, resume, exchange, onRequest, setting
                 assert.deepEqual(stopped.result, { stopped: true }, JSON.stringify(stopped));
                 const refused = await stop(21, "fixture-refused");
                 assert.ok(refused.error, JSON.stringify(refused));
-                if (name === "codex-acp") assert.equal(refused.error.code, -32601, JSON.stringify(refused));
+                if (name === "codex-acp") {
+                    assert.equal(refused.error.code, -32601, JSON.stringify(refused));
+                    assert.deepEqual(refused.error.data, { method: "_session/async_task/stop", chuckReason: "codex_cli_method_unsupported" });
+                }
                 assert.deepEqual(messages().filter(({ sessionUpdate, state }) =>
                     sessionUpdate === "async_task_state_update" && state === "stopped").map(({ asyncTaskId }) => asyncTaskId),
                 ["fixture-stoppable"]);

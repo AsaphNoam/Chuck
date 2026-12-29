@@ -1,5 +1,5 @@
 import React from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as client from "../../api/client";
 import type { AgentState, TranscriptEvent } from "../../api/types";
@@ -60,13 +60,36 @@ describe("running background work (FS-03.A83)", () => {
     cleanup(); setup(running, true, false); fireEvent.click(screen.getByRole("button", { name: "1 running" })); expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
   });
   it("withdraws Stop for every running command after a definitive capability refusal", async () => {
-    vi.spyOn(client, "stopBackgroundTask").mockRejectedValue(Object.assign(new Error("unsupported"), { code: "background_task_control_unavailable" }));
-    setup([...running, wire(3, "background_task_state", { task_id: "two", name: "Second command", state: "running", can_stop: true })]);
+    vi.spyOn(client, "stopBackgroundTask").mockRejectedValue(Object.assign(new Error("unsupported"), {
+      code: "background_task_control_unavailable", details: { reason: "codex_cli_method_unsupported" },
+    }));
+    const both = [...running, wire(3, "background_task_state", { task_id: "two", name: "Second command", state: "running", can_stop: true })];
+    setup(both);
     fireEvent.click(screen.getByRole("button", { name: "2 running" }));
     fireEvent.click(screen.getAllByRole("button", { name: "Stop" })[0]);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Stop is unavailable for this session.");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Update Codex");
     expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
     expect(screen.getAllByText("Running")).toHaveLength(2);
+    const secondOnly = [...both, wire(4, "background_task_state", { task_id: "one", state: "completed" })];
+    useTranscriptStore.setState({ byAgent: { a1: foldTranscript(secondOnly) } });
+    expect(await screen.findByRole("button", { name: "1 running" })).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Update Codex");
+
+    cleanup();
+    useAgentStore.setState({ agents: { a1: { agent_id: "a1", running: true, runtime_capabilities: {
+      background_task_stop: false, background_task_stop_reason: "codex_cli_method_unsupported",
+    } } as AgentState } });
+    render(<RunningTasks agentId="a1" />);
+    fireEvent.click(screen.getByRole("button", { name: "1 running" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("next start");
+    expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+    act(() => useAgentStore.setState({ agents: { a1: { agent_id: "a1", generation: "replacement", running: true,
+      runtime_capabilities: { background_task_stop: true },
+    } as AgentState } }));
+    const restored = await screen.findByRole("button", { name: "1 running" });
+    fireEvent.click(restored);
+    expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
   it("keeps pending Stop and a late refusal across closing the popover", async () => {
     let refuse!: (error: Error) => void;
