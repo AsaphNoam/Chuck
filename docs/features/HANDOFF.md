@@ -749,6 +749,19 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 
 ## Confirmed investigations
 
+### UPDATE-QUOTA-1 — [GitHub #12](https://github.com/AsaphNoam/Chuck/issues/12) — closed
+
+The updater and installer now explain exhausted GitHub API quota and when to retry
+(FS-10.R7/R14/R30, TS-06.R19/R35/R40, INV §§8/10/17/22). Unrelated denials retain
+their HTTP status and give retry guidance. The installer also offers `--version`.
+Independent Astra 6.3 Medium check `tk_1747abfb7e849b67` passed. All ten regression
+cases failed before the repair. Focused FTS5 checks covered the two entry points,
+explicit-version selection, tag validation and missing assets. Both full Go variants,
+spec checks and `make build` passed on isolated `86b3beb0` plus the quota repair and
+its committed embed. The pin and logs are under `issue12/` in shared resources.
+Verification used injected responses on Darwin arm64. WSL2 and live GitHub were unavailable
+for this check.
+
 ### CODEX-ASYNC-1 — Question not shown in Misc (2026-12-25) — **Fix model** none, working as specified
 
 **Confirmed.** The operator annotated event 3 of Codex chat `a_95e15b` (gpt-6.1-sol)
@@ -1732,19 +1745,6 @@ Next · `/fix FILE-LIMITS`. Isolated Chromium with the real viewer and fixture
 loader confirmed both failures. The 52,000-line citation with loaded fonts
 and selection across blocks passed. Shared resources hold `limits-review.cjs`
 (run from ui) and `limits-review-*.png`.
-
-### UPDATE-QUOTA-1 — [GitHub #12](https://github.com/AsaphNoam/Chuck/issues/12) — closed
-
-The updater and installer now explain exhausted GitHub API quota and when to retry
-(FS-10.R7/R14/R30, TS-06.R19/R35/R40, INV §§8/10/17/22). Unrelated denials retain
-their HTTP status and give retry guidance. The installer also offers `--version`.
-Independent Astra 6.3 Medium check `tk_1747abfb7e849b67` passed. All ten regression
-cases failed before the repair. Focused FTS5 checks covered the two entry points,
-explicit-version selection, tag validation and missing assets. Both full Go variants,
-spec checks and `make build` passed on isolated `86b3beb0` plus the quota repair and
-its committed embed. The pin and logs are under `issue12/` in shared resources.
-Verification used injected responses on Darwin arm64. WSL2 and live GitHub were unavailable
-for this check.
 
 ### ARCH-POST031 — combined architecture through `99d93c93` — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
