@@ -836,6 +836,10 @@ func handle(msg *rpcMessage) {
 				behavior = strings.TrimSpace(string(data))
 			}
 		}
+		if behavior == "unsupported" {
+			respondErr(*msg.ID, -32601, "Method not found")
+			return
+		}
 		if behavior == "refuse" || toolCallID == "" || p.SessionID != currentSession() {
 			respond(*msg.ID, map[string]any{"stopped": false})
 			return

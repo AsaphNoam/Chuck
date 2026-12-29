@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/strutil"
@@ -196,9 +197,8 @@ func (c *ChatRuntime) StopBackgroundTaskTarget(ctx context.Context, agentID stri
 	}
 	callCtx, cancel := context.WithTimeout(ctx, taskStopTimeout)
 	defer cancel()
-	var beforeWrite func() error
+	claimed := false
 	if strict {
-		claimed := false
 		defer func() {
 			if claimed {
 				as.mu.Lock()
@@ -206,26 +206,46 @@ func (c *ChatRuntime) StopBackgroundTaskTarget(ctx context.Context, agentID stri
 				as.mu.Unlock()
 			}
 		}()
-		beforeWrite = func() error {
-			as.mu.Lock()
-			defer as.mu.Unlock()
-			if as.tasks[target.TaskID] != ref {
-				return ErrUnknownBackgroundTask
-			}
-			if err := check(ref); err != nil {
-				return err
-			}
+	}
+	beforeWrite := func() error {
+		as.mu.Lock()
+		defer as.mu.Unlock()
+		if as.tasks[target.TaskID] != ref || as.sessionID != session || as.transport != transport {
+			return ErrUnknownBackgroundTask
+		}
+		if err := check(ref); err != nil {
+			return err
+		}
+		if strict {
 			if ref.stopping {
 				return ErrBackgroundTaskStopRefused
 			}
 			ref.stopping, claimed = true, true
-			return nil
 		}
+		return nil
 	}
 	res, err := transport.CallBeforeWrite(callCtx, asyncTaskStopMethod, map[string]any{"sessionId": session, "asyncTaskId": ref.rawID}, beforeWrite)
 	if err != nil {
 		if errors.Is(err, ErrUnknownBackgroundTask) || errors.Is(err, ErrBackgroundTaskControlUnavailable) {
 			return err
+		}
+		var refusal *rpcError
+		if !strict && errors.As(err, &refusal) && refusal.Code == -32601 {
+			as.mu.Lock()
+			current := as.caps.BackgroundTaskStop && as.sessionID == session && as.transport == transport &&
+				!as.stopping && !as.stopped
+			if current {
+				as.caps.BackgroundTaskStop = false
+			}
+			as.mu.Unlock()
+			if current {
+				if updated, err := c.store.DisableRunningBackgroundTaskStop(agentID, as.generation, session); err != nil {
+					slog.Warn("runtime: publish unavailable background task control", "agent", boundedMessageIdentity(agentID), "err", err)
+				} else if updated {
+					c.touchState(agentID)
+				}
+			}
+			return ErrBackgroundTaskControlUnavailable
 		}
 		return fmt.Errorf("%w: %v", ErrBackgroundTaskStopRefused, err)
 	}

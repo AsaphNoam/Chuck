@@ -438,9 +438,10 @@ func LaunchCommand(ad BackendAdapter, managedRoot string) (string, []string) {
 // CodexACPPatchedSHA256 is the SHA-256 of the managed Codex ACP entrypoint after
 // the release's version-locked patches (`promptRequired` steering, then the
 // `_chuck/quota/read` passthrough, the complete-turn fork proof, then the ephemeral
-// sidecar fork). It must equal CODEX_ACP_PATCHED_SHA256 in scripts/release/assemble.sh
+// sidecar fork, installed steering and background Stop). It must equal
+// CODEX_ACP_PATCHED_SHA256 in scripts/release/assemble.sh
 // (checked by test).
-const CodexACPPatchedSHA256 = "72eb8c8f27dd36894db979de4048705e9be5b38437dda9090bd4e479b8122d50"
+const CodexACPPatchedSHA256 = "6c89b4d4202996474399c8223519e8f4fcc26524b7cfe8c384f99f3b4201648b"
 
 // SteerArtifactVerified reports whether the adapter artifact that LaunchCommand
 // selects is proven to honour `idleBehavior:promptRequired` (TS-04.R101). Codex

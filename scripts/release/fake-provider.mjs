@@ -12,6 +12,7 @@
 //   an assigned Chuck task   reports success for it
 //   anything else            is repeated back
 import { randomUUID } from "node:crypto";
+import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline";
@@ -108,6 +109,15 @@ function claude() {
             // The adapter sends servers and settings here and ends a session
             // whose CLI does not confirm them.
             if (message.request.subtype === "initialize") server = message.request.mcpServers?.["chuck-messaging"];
+            if (label === "background" && message.request.subtype === "stop_task") {
+                const taskID = message.request.task_id;
+                assert.ok(["fixture-stoppable", "fixture-refused"].includes(taskID));
+                const response = taskID === "fixture-stoppable"
+                    ? { subtype: "success", response: {} }
+                    : { subtype: "error", error: "Task cannot be stopped while it is finishing" };
+                send({ type: "control_response", response: { ...response, request_id: message.request_id } });
+                return;
+            }
             const response = message.request.subtype === "initialize" ? {
                 hooks_applied: true, settings_applied: true, mcp_servers_applied: true, plugins_applied: true,
                 disallowed_tools_applied: true, additional_directories_applied: true,
@@ -121,8 +131,23 @@ function claude() {
                 emit({ type: "system", subtype: "init", cwd: process.cwd(), tools: [], mcp_servers: [], model, permissionMode: "default", slash_commands: [], apiKeySource: "user", output_style: "default", skills: [], plugins: [], claude_code_version: version });
                 emit({ type: "system", subtype: "session_state_changed", state: "running" });
                 emit({ ...message, isReplay: true, uuid: message.uuid });
+                if (label === "background") {
+                    for (const taskID of ["fixture-stoppable", "fixture-refused"]) {
+                        emit({ type: "system", subtype: "task_started", task_id: taskID,
+                            tool_use_id: `tool-${taskID}`, description: taskID, task_type: "local_bash", is_backgrounded: true });
+                    }
+                }
                 const text = await answer(textOf(message.message.content), server, resumed !== undefined, process.cwd());
                 const usage = { input_tokens: 1, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+                if (label === "steering" && textOf(message.message.content) === "start") {
+                    emit({ type: "assistant", parent_tool_use_id: null, message: { id: `msg_${randomUUID()}`, type: "message", role: "assistant", model,
+                        content: [{ type: "text", text: "waiting for the steering fixture" }], stop_reason: null, stop_sequence: null, usage } });
+                    return;
+                }
+                if (label === "steering") {
+                    assert.equal(message.priority, "now");
+                    assert.equal(textOf(message.message.content), "correction");
+                }
                 emit({ type: "assistant", parent_tool_use_id: null, message: { id: `msg_${randomUUID()}`, type: "message", role: "assistant", model, content: [{ type: "text", text }], stop_reason: "end_turn", stop_sequence: null, usage } });
                 emit({ type: "result", subtype: "success", is_error: false, duration_ms: 1, duration_api_ms: 1, num_turns: 1, result: text, stop_reason: "end_turn", total_cost_usd: 0, usage, modelUsage: {}, permission_denials: [], user_message_uuid: message.uuid });
                 emit({ type: "system", subtype: "session_state_changed", state: "idle" });
@@ -143,7 +168,20 @@ function codex() {
     }
     const model = "fake";
     const threads = new Map();
+    const terminals = new Map();
+    const modelRow = (id, efforts, additionalSpeedTiers) => ({
+        id, model: id, displayName: id, description: "Fixture model", hidden: false, isDefault: id === model,
+        inputModalities: ["text"], supportedReasoningEfforts: efforts.map((reasoningEffort) => ({ reasoningEffort, description: "" })),
+        defaultReasoningEffort: "medium", supportsPersonality: false, additionalSpeedTiers,
+    });
+    const callbacks = new Map();
+    let nextCallback = 0;
     let releaseSteeringFixture;
+    const request = (method, params) => new Promise((resolve, reject) => {
+        const id = `fixture-${++nextCallback}`;
+        callbacks.set(id, { resolve, reject });
+        send({ id, method, params });
+    });
     const open = (id, params, resumed) => {
         const server = params.config?.mcp_servers?.["chuck-messaging"];
         threads.set(id, { server: server && { url: server.url, headers: server.http_headers }, resumed, cwd: params.cwd });
@@ -166,6 +204,45 @@ function codex() {
             await waiting;
             notify("item/completed", { turnId, item });
         }
+        if (label === "interactive" && !resumed) {
+            for (const decision of ["accept", "decline"]) {
+                const approval = await request("item/commandExecution/requestApproval", {
+                    threadId, turnId, itemId: randomUUID(), command: "fixture-command",
+                    cwd, availableDecisions: ["accept", "decline", "cancel"],
+                });
+                assert.deepEqual(approval, { decision });
+            }
+            const input = await request("item/tool/requestUserInput", {
+                threadId, turnId, itemId: randomUUID(), autoResolutionMs: null,
+                questions: [{ id: "branch", header: "Branch", question: "Which branch?", isOther: false, isSecret: false,
+                    options: [{ label: "main", description: "Primary" }, { label: "test", description: "Test" }] }],
+            });
+            assert.deepEqual(input, { answers: { branch: { answers: ["test"] } } });
+            const child = "fixture-native-child";
+            notify("item/completed", { turnId, item: {
+                type: "collabAgentToolCall", id: "fixture-spawn", tool: "spawnAgent", status: "completed",
+                senderThreadId: threadId, receiverThreadIds: [child, "fixture-unobserved-child"],
+                prompt: "Fixture child work", agentsStates: {},
+            } });
+            notify("item/completed", { turnId, item: {
+                type: "subAgentActivity", id: "fixture-child-activity", agentThreadId: child,
+                agentPath: "/root/worker", kind: "message", model: "fake",
+            } });
+            send({ method: "turn/completed", params: { threadId: child, turn: { ...state("completed"), id: "fixture-child-turn" } } });
+            send({ method: "turn/completed", params: {
+                threadId: "fixture-unobserved-child", turn: { ...state("failed"), id: "fixture-unobserved-turn" },
+            } });
+            for (const id of ["fixture-stoppable", "fixture-refused"]) {
+                const terminal = { itemId: id, processId: id, command: id, cwd };
+                terminals.set(id, terminal);
+                notify("item/started", { turnId, item: { ...terminal, id, type: "commandExecution",
+                    status: "inProgress", commandActions: [] } });
+            }
+            notify("turn/diff/updated", { turnId, diff: [
+                "diff --git a/fixture.txt b/fixture.txt",
+                "--- a/fixture.txt", "+++ b/fixture.txt", "@@ -1 +1 @@", "-old", "+new", "",
+            ].join("\n") });
+        }
         const text = await answer(textOf(input), server, resumed, cwd);
         const item = { type: "agentMessage", id: randomUUID(), text };
         notify("item/started", { turnId, item: { ...item, text: "" } });
@@ -179,7 +256,11 @@ function codex() {
         "config/read": () => ({ config: {}, origins: {}, layers: [] }),
         "skills/list": () => ({ data: [] }),
         "mcpServerStatus/list": () => ({ data: [], nextCursor: null }),
-        "model/list": () => ({ nextCursor: null, data: [{ id: model, model, displayName: "Fake", description: "Fake model", hidden: false, isDefault: true, inputModalities: ["text"], supportedReasoningEfforts: [{ reasoningEffort: "medium", description: "" }], defaultReasoningEffort: "medium", supportsPersonality: false, additionalSpeedTiers: [] }] }),
+        "model/list": () => ({
+            nextCursor: null, data: label === "interactive"
+                ? [modelRow(model, ["medium"], []), modelRow("fake-fast", ["medium", "high"], ["fast"])]
+                : [modelRow(model, ["medium"], [])],
+        }),
         "thread/start": (params) => open(randomUUID(), params, false),
         "thread/resume": (params) => {
             if (!known(params.threadId)) throw new Error(`no rollout found for thread id ${params.threadId}`);
@@ -189,17 +270,39 @@ function codex() {
         "thread/turns/list": () => ({ data: [], nextCursor: null }),
         "thread/items/list": () => ({ data: [], nextCursor: null }),
         "thread/goal/get": () => ({ goal: null }),
-        "thread/backgroundTerminals/list": () => ({ data: [], nextCursor: null }),
+        "thread/backgroundTerminals/list": () => ({ data: [...terminals.values()], nextCursor: null }),
     };
     lines.on("line", (line) => {
-        const { id, method, params } = JSON.parse(line);
+        const { id, method, params, result, error } = JSON.parse(line);
         if (id === undefined) return;
+        if (method === undefined) {
+            const callback = callbacks.get(id);
+            callbacks.delete(id);
+            if (error) callback?.reject(new Error(error.message));
+            else callback?.resolve(result);
+            return;
+        }
         if (method === "turn/steer" && label === "unsupported-steering") {
             send({ id, error: { code: -32601, message: "Method not found" } });
             releaseSteeringFixture?.();
             return;
         }
+        if (method === "thread/backgroundTerminals/terminate" && label === "interactive") {
+            assert.ok(threads.has(params.threadId));
+            assert.ok(terminals.has(params.processId));
+            if (params.processId === "fixture-refused") send({ id, error: { code: -32601, message: "Method not found" } });
+            else {
+                terminals.delete(params.processId);
+                send({ id, result: { terminated: true } });
+            }
+            return;
+        }
         if (method === "turn/start") {
+            if (label === "interactive") {
+                assert.equal(params.model, "fake-fast");
+                assert.equal(params.effort, "high");
+                assert.equal(params.serviceTier, "fast");
+            }
             const turnId = randomUUID();
             send({ id, result: { turn: { id: turnId, items: [], status: "inProgress", error: null } } });
             void turn(params.threadId, turnId, params.input);
@@ -215,7 +318,8 @@ function codex() {
 }
 
 if (args.includes("--version")) {
-    process.stdout.write(provider === "claude" ? `${version} (Claude Code)\n` : `codex-cli ${version}\n`);
+    const identity = provider === "claude" ? `${version} (Claude Code)` : `codex-cli ${version}`;
+    process.stdout.write(`${label === "unknown-version" ? "development snapshot" : identity}\n`);
 } else if (provider === "claude") {
     claude();
 } else {

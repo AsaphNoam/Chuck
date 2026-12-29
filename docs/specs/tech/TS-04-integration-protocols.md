@@ -3269,6 +3269,10 @@ Audit anchors in the v0.32.0 packaged adapters for FS-09.A72:
   original turn ended while the adapter waited. Chuck withdraws Steer for that
   process and session while preserving ordinary Send. Other provider refusals
   or uncertain replies retain their existing settlement and capability rules.
+  The Codex background Stop patch preserves the app-server's structured
+  method-not-found reply for `thread/backgroundTerminals/terminate`.
+  Chuck withdraws targeted Stop for that process and session while retaining
+  task reports. A refusal with any other code leaves the capability intact.
 - Exercise both adapters' static steering claims against refusing providers. Check background
   control replies, native child evidence and file reports independently. Missing observations
   stay unavailable. Recheck these anchors against the actual lock and applied patches on change.

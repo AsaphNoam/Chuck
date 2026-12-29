@@ -44,6 +44,21 @@ WHERE agent_id=? AND generation=? AND session_id=? AND steering_available<>0`, i
 	return updated != 0, err
 }
 
+// DisableRunningBackgroundTaskStop updates only the Stop capability of the
+// running owner that received the definitive method refusal.
+func (s *Store) DisableRunningBackgroundTaskStop(id, generation, session string) (bool, error) {
+	result, err := s.db.Exec(`UPDATE sessions
+SET runtime_capabilities_json=json_set(runtime_capabilities_json, '$.background_task_stop', json('false'))
+WHERE agent_id=? AND last_session_id=?
+AND EXISTS(SELECT 1 FROM running WHERE agent_id=? AND generation=? AND session_id=?)`,
+		id, session, id, generation, session)
+	if err != nil {
+		return false, err
+	}
+	updated, err := result.RowsAffected()
+	return updated != 0, err
+}
+
 // ProcessProof stores either Darwin's kernel timestamp or Linux's boot-scoped
 // start ticks. Linux never derives the second form from a legacy timestamp.
 type ProcessProof struct {

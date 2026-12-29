@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
@@ -81,5 +83,41 @@ func TestBackgroundTaskStopRouteRefusalIsRetryable(t *testing.T) {
 		if resp.StatusCode != http.StatusConflict {
 			t.Fatalf("refused stop %d = %d %s", i, resp.StatusCode, body)
 		}
+	}
+}
+
+func TestBackgroundTaskMethodRefusalWithdrawsOnlyTheLiveStop(t *testing.T) {
+	mode := filepath.Join(t.TempDir(), "stop-mode")
+	writeMode := func(value string) {
+		t.Helper()
+		if err := os.WriteFile(mode, []byte(value), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeMode("unsupported")
+	srv, ts, id := taskChatServer(t, map[string]string{"FAKEACP_CAPS": "1", "FAKEACP_TASK_STOP_MODE_FILE": mode})
+	stop := func() {
+		t.Helper()
+		resp, body := post(t, ts.URL+"/api/sessions/"+id+"/background-task-stop", map[string]string{"task_id": "task_1"})
+		if resp.StatusCode != http.StatusUnprocessableEntity || apiErrorCode(t, body) != "background_task_control_unavailable" {
+			t.Fatalf("unsupported stop = %d %s", resp.StatusCode, body)
+		}
+	}
+	stop()
+	update, err := srv.stateMgr.Touch(id)
+	if err != nil || update.RuntimeCapabilities.BackgroundTaskStop || !update.RuntimeCapabilities.BackgroundTasks {
+		t.Fatalf("runtime_capabilities = %+v err %v", update.RuntimeCapabilities, err)
+	}
+	writeMode("accepted")
+	stop()
+	if resp, body := post(t, ts.URL+"/api/sessions/"+id+"/stop", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("stop session = %d %s", resp.StatusCode, body)
+	}
+	if resp, body := post(t, ts.URL+"/api/sessions/"+id+"/resume", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("resume session = %d %s", resp.StatusCode, body)
+	}
+	update, err = srv.stateMgr.Touch(id)
+	if err != nil || !update.RuntimeCapabilities.BackgroundTaskStop {
+		t.Fatalf("replacement capabilities = %+v err %v", update.RuntimeCapabilities, err)
 	}
 }

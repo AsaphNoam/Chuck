@@ -128,8 +128,16 @@ Follow the selected skill. Archives are not live queues.
   and all 2,054 UI tests passed. Chromium confirmed update guidance and a
   successful explicit retry in the retained project after a required effort
   refusal. Evidence is under `installed-cli-fix/7e454fc6/` in project resources.
-  Next, qualify the remaining downstream adapter operations under TS-04.R149
-  and complete Ubuntu and signed-in provider acceptance.
+  The TS-04.R149 adapter checkpoint uses pinned Node 22.22.0 with the
+  packaged patch stack and no bundled provider CLI. External fixtures prove
+  native resume on both replacement executables, Claude Steer and background
+  Stop, Codex settings delivery, approval and question replies, native child
+  evidence, incomplete file reports and structured Steer refusal. A Codex
+  background Stop method refusal originally became a generic error. The pinned
+  adapter preserves it and the server withdraws Stop for that live session.
+  Focused FTS5 checks verified the actionable error, retained task display and
+  renewed Stop offer on resume. The coordinated full verification follows Think
+  Tank controls. Ubuntu packaging and signed-in provider acceptance remain owed.
 
 - [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)
   — R86 review of `8a4e2a21` closed with the EXEC-PACKAGE-1 repair in `7edcd7ac`
