@@ -856,7 +856,7 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   `file-tabs-journey.mjs` had a stale stub and now runs again. Its remaining failures are
   duplicate first reads under Vite's development build, also present before this change;
   the production build reads once. Evidence is in project resources under
-  `file-viewer-tabs/`. The unsaved dot has no rendered check, and no physical phone was used.
+  `file-viewer-tabs/`, including the unsaved dot. No physical phone was used.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
