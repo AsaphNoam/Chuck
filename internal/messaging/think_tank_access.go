@@ -211,7 +211,9 @@ func (s *Server) thinkTankAccessResult(out map[string]any, err error) (*mcp.Call
 		return jsonResult(out)
 	}
 	code, message := "internal", "Could not complete the Think Tank action."
+	var field string
 	var api *runtime.APIError
+	var staleLimit *state.ThinkTankStaleLimitError
 	switch {
 	case errors.Is(err, ErrThinkTankSession):
 		return sessionUnknown()
@@ -221,12 +223,16 @@ func (s *Server) thinkTankAccessResult(out map[string]any, err error) (*mcp.Call
 		code, message = "room_not_found", "This request created a room that has since been deleted."
 	case errors.Is(err, state.ErrNotFound):
 		code, message = "room_not_found", "No Think Tank room or template matches that ID."
+	case errors.Is(err, state.ErrThinkTankMemberIntervention):
+		code, message = "room_forbidden", "Use the room turn tools to contribute to this Think Tank."
+	case errors.Is(err, state.ErrThinkTankControlRevision):
+		code, field = "validation_failed", "expected_revision"
+		message = strings.TrimPrefix(err.Error(), state.ErrThinkTankControlRevision.Error()+": ") + ". Inspect the room again and use its current revision."
+	case errors.As(err, &staleLimit):
+		code, field = "validation_failed", "expected_limit"
+		message = strings.TrimPrefix(err.Error(), state.ErrThinkTankConflict.Error()+": ") + ". Inspect the room again and use the participant's current limit."
 	case errors.Is(err, state.ErrThinkTankConflict):
 		code, message = "room_command_conflict", strings.TrimPrefix(err.Error(), state.ErrThinkTankConflict.Error()+": ")
-	case errors.Is(err, state.ErrThinkTankMemberIntervention):
-		code, message = "room_turn_required", "Use the room turn tools to contribute to this Think Tank."
-	case errors.Is(err, state.ErrThinkTankControlRevision):
-		code, message = "room_revision_changed", strings.TrimPrefix(err.Error(), state.ErrThinkTankControlRevision.Error()+": ")
 	case errors.Is(err, state.ErrThinkTankLaunchChoice):
 		reason := strings.TrimPrefix(err.Error(), state.ErrThinkTankLaunchChoice.Error()+": ")
 		code, message = "validation_failed", strings.TrimSuffix(reason, ".")+". Use list_think_tank_options to choose available settings."
@@ -244,7 +250,11 @@ func (s *Server) thinkTankAccessResult(out map[string]any, err error) (*mcp.Call
 	default:
 		s.log.Warn("Think Tank supervision failed", "err", err)
 	}
-	return errResult(map[string]any{"ok": false, "error": code, "message": message, toolresult.PrivateThinkTankResult: true})
+	refusal := map[string]any{"ok": false, "error": code, "message": message, toolresult.PrivateThinkTankResult: true}
+	if field != "" {
+		refusal["field"] = field
+	}
+	return errResult(refusal)
 }
 
 func (s *Server) registerThinkTankAccess() {

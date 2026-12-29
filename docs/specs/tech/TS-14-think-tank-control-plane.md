@@ -447,7 +447,10 @@ host activations, and REST/SSE for the UI. Shipped 2026-10-06; §5 lists the dev
   Legacy human input and existing pipeline records retain their meanings. Actor metadata
   never grants authority or resolves to a replacement. Project it through room detail,
   controls, template detail, history, mentions, annotations, private delivery, turn
-  guidance and desktop reload. Never label an agent as the user, including a reused
+  guidance and desktop reload. In turn reads, the shared-input entry kind stays
+  stable and the `actor` field identifies the sender, even when a display name
+  equals a human label. Mention guidance applies to human and agent senders.
+  Never label an agent as the user, including a reused
   judge brief. Keep control attribution room-owned and outside discussion sequencing.
   Redact internal tool payloads and echoed instructions in capture, transcript events,
   SSE and logs under R10/R32, without removing explicit inspection from its caller.
@@ -470,6 +473,8 @@ host activations, and REST/SSE for the UI. Shipped 2026-10-06; §5 lists the dev
   Reject shared input from recorded participants (including leavers) and judges, and
   any increase directed at self. Guard all three annotation targets before any launch
   or mail and again at publication since even private delivery records an immediate entry.
+  The launch claim and committed input receipt share the same request identity
+  across destinations. Each writer checks both under its write transaction.
   Permit selected and new agent targets for members only after End has settled with no
   judge or a finalized synthesis. Only R6 permits their contributions.
   Preserve normal nonmember intervention ordering, held input and mention offsets.

@@ -629,6 +629,11 @@ func (s *Store) addThinkTankInput(roomID, commandID, kind, body, context string,
 			if err != nil {
 				return err
 			}
+			if kind == ThinkTankEntryAnnotation {
+				if _, err := readThinkTankAnnotationLaunch(tx, *command); err != nil {
+					return err
+				}
+			}
 			if replay {
 				input, err = scanThinkTankInput(tx.QueryRow(`SELECT `+thinkTankInputColumns+` FROM think_tank_inputs WHERE input_id = ?`, id))
 				if err != nil {

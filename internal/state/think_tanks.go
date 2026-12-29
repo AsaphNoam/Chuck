@@ -1614,7 +1614,7 @@ func increaseThinkTankLimitTx(tx *sql.Tx, d ThinkTankDetail, c ThinkTankLimitCha
 		return thinkTankInvalid("%s is not a participant", c.AgentID)
 	}
 	if member.Cap != c.Expected {
-		return thinkTankConflict("the turn limit is now %d", member.Cap)
+		return &ThinkTankStaleLimitError{Current: member.Cap}
 	}
 	state := member.State
 	if state == ThinkTankMemberExhausted && member.Completed < c.Limit {

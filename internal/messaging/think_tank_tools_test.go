@@ -343,6 +343,72 @@ func tokenOf(t *testing.T, store *state.Store, agent string) string {
 	return running[0].Token
 }
 
+func TestThinkTankQueuedMentionsRetainActorThroughMCP(t *testing.T) {
+	st := newStore(t)
+	srv := New(st, nil)
+	srv.Register("tok-b", "b")
+	client := connect(t, srv, "tok-b")
+	if err := st.WriteAgent(state.Agent{AgentID: "b", Name: "Bea", Interface: "chat"}); err != nil {
+		t.Fatal(err)
+	}
+	d, _, err := st.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "openings", Goal: "Pick storage", OriginProject: "p", Openings: true,
+		Members: []state.ThinkTankMember{{AgentID: "a", AgentName: "Ari", Cap: 3}, {AgentID: "b", AgentName: "Bea", Cap: 3}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	room := d.Room.RoomID
+	mentions := []state.ThinkTankMention{{AgentID: "b", Start: 0, End: 4}}
+	command := state.ThinkTankAgentCommand{RoomID: room, Actor: state.ThinkTankActor{Kind: state.ThinkTankActorAgent, ID: "outside", Name: "user"},
+		RequestID: "mention", Operation: "message", Intent: []byte("agent mention")}
+	if in, _, err := st.CommitAgentThinkTankMessage(command, "@Bea compare SQLite", mentions); err != nil || in.EntrySeq != 0 {
+		t.Fatalf("queued agent mention = %+v, %v", in, err)
+	}
+	if in, _, err := st.AddThinkTankMessage(room, "human-mention", "@Bea compare files", mentions); err != nil || in.EntrySeq != 0 {
+		t.Fatalf("queued human mention = %+v, %v", in, err)
+	}
+	for _, agent := range []string{"a", "b"} {
+		cur, err := st.ReadThinkTank(room)
+		if err != nil {
+			t.Fatal(err)
+		}
+		attempt, err := st.BeginThinkTankAttempt(state.ThinkTankBegin{RoomID: room, Revision: cur.Room.Revision,
+			AgentID: agent, Turn: state.ThinkTankTurnOpening, Generation: "g", TurnID: agent})
+		if err != nil {
+			t.Fatal(err)
+		}
+		page, err := st.ReadThinkTankPage(state.ThinkTankReadRequest{CallerAgentID: agent})
+		if err != nil || len(page.Items) != 0 {
+			t.Fatalf("opening saw withheld entries = %+v, %v", page.Items, err)
+		}
+		if _, err := st.StageThinkTankTurn(agent, attempt.Token, state.ThinkTankReply, "An opening", page.ReadReceipt); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.FinalizeThinkTankAttempt(agent, "g", agent); err != nil {
+			t.Fatal(err)
+		}
+	}
+	out, failed := callRoomTool(t, client, "read_think_tank", map[string]any{"room_id": room, "view": "history"})
+	if failed {
+		t.Fatalf("history = %v", out)
+	}
+	entries := out["entries"].([]any)
+	if len(entries) != 4 {
+		t.Fatalf("published entries = %v", entries)
+	}
+	for i, want := range []struct{ kind, id, name string }{{"agent", "outside", "user"}, {"human", "", "You"}} {
+		entry := entries[i+2].(map[string]any)
+		actor, ok := entry["actor"].(map[string]any)
+		if !ok || actor["kind"] != want.kind || actor["name"] != want.name || (want.id != "" && actor["id"] != want.id) ||
+			entry["addresses_you"] != true {
+			t.Fatalf("mention lacks its original actor or target: %v", entry)
+		}
+	}
+	guidance, _ := out["addressed"].(string)
+	if !strings.Contains(guidance, "actor") || strings.Contains(guidance, "The user addressed you") {
+		t.Fatalf("mixed mention guidance = %q", guidance)
+	}
+}
+
 // FS-21.R16, R52: a participant without leave permission can decline a
 // discussion turn with pass instead of manufacturing a reply.
 func TestThinkTankNonLeaverCanPassDiscussionTurn(t *testing.T) {

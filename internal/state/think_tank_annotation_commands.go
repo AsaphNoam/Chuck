@@ -73,10 +73,18 @@ func (s *Store) ClaimThinkTankAnnotationLaunch(c ThinkTankAgentCommand, generati
 	var launch ThinkTankAnnotationLaunch
 	owned := false
 	_, err = s.thinkTankTx(c.RoomID, func(tx *sql.Tx, d ThinkTankDetail) error {
-		var err error
+		// A direct delivery may have committed after the caller inspected
+		// this request. The input receipt and launch share one namespace.
+		_, delivered, err := readThinkTankCommand(tx, c)
+		if err != nil {
+			return err
+		}
 		launch, err = readThinkTankAnnotationLaunch(tx, c)
 		if err != nil {
 			return err
+		}
+		if delivered {
+			return errNoThinkTankChange
 		}
 		if err := checkThinkTankIntervention(d, c.Actor, true); err != nil {
 			return err

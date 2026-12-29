@@ -13,6 +13,18 @@ import (
 var ErrThinkTankMemberIntervention = errors.New("room members must use the room turn protocol")
 var ErrThinkTankControlRevision = errors.New("room revision changed")
 
+// ThinkTankStaleLimitError identifies a changed allowance while retaining
+// the desktop's existing conflict status.
+type ThinkTankStaleLimitError struct {
+	Current int
+}
+
+func (e *ThinkTankStaleLimitError) Error() string {
+	return thinkTankConflict("the turn limit is now %d", e.Current).Error()
+}
+
+func (*ThinkTankStaleLimitError) Unwrap() error { return ErrThinkTankConflict }
+
 // ThinkTankAgentCommand binds normalized caller intent before resolving
 // mutable launch settings, mentions, anchors or recipients.
 type ThinkTankAgentCommand struct {
@@ -125,7 +137,7 @@ func (s *Store) CommitAgentThinkTankControl(c ThinkTankAgentCommand, action Thin
 
 func requireThinkTankControlRevision(d ThinkTankDetail, revision int64) error {
 	if d.Room.Revision != revision {
-		return fmt.Errorf("%w: the room revision is now %d; inspect the room again", ErrThinkTankControlRevision, d.Room.Revision)
+		return fmt.Errorf("%w: the room revision is now %d", ErrThinkTankControlRevision, d.Room.Revision)
 	}
 	return nil
 }

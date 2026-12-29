@@ -20,7 +20,8 @@ func TestThinkTankAgentSupervisionTools(t *testing.T) {
 	room := createTestRoom(t, srv, []string{a, b}, 2)
 
 	message := map[string]any{"room_id": room, "request_id": "input", "body": "Compare the queues"}
-	if out, failed := callContextTool(t, member, "send_think_tank_message", message); !failed || out["error"] != "room_turn_required" {
+	if out, failed := callContextTool(t, member, "send_think_tank_message", message); !failed || out["error"] != "room_forbidden" ||
+		out["retry"].(map[string]any)["class"] != "never" {
 		t.Fatalf("member input = %v", out)
 	}
 	first, failed := callContextTool(t, supervisor, "send_think_tank_message", message)
@@ -55,13 +56,26 @@ func TestThinkTankAgentSupervisionTools(t *testing.T) {
 		t.Fatal(err)
 	}
 	stale := map[string]any{"room_id": room, "request_id": "stale", "action": "end", "expected_revision": d.Room.Revision}
-	if out, failed := callContextTool(t, supervisor, "control_think_tank", stale); !failed || out["error"] != "room_revision_changed" {
+	if out, failed := callContextTool(t, supervisor, "control_think_tank", stale); !failed || out["error"] != "validation_failed" ||
+		out["field"] != "expected_revision" || out["retry"].(map[string]any)["class"] != "after_change" {
 		t.Fatalf("stale control = %v", out)
 	}
 	d, err = srv.stateStore.ReadThinkTank(room)
 	if err != nil || len(d.Controls) != 2 || d.Controls[0].Actor.Kind != state.ThinkTankActorHuman ||
 		d.Controls[1].Actor.ID != outside || d.Members[0].Cap != 3 {
 		t.Fatalf("retained controls = %+v, %v", d.Controls, err)
+	}
+	limit := map[string]any{"room_id": room, "request_id": "stale-limit", "action": "increase",
+		"expected_revision": d.Room.Revision, "agent_id": a, "expected_limit": 2, "limit": 4}
+	if out, failed := callContextTool(t, supervisor, "control_think_tank", limit); !failed || out["error"] != "validation_failed" ||
+		out["field"] != "expected_limit" || out["retry"].(map[string]any)["class"] != "after_change" ||
+		!strings.Contains(out["message"].(string), "Inspect the room") {
+		t.Fatalf("stale limit = %v", out)
+	}
+	limit["request_id"] = control["request_id"]
+	if out, failed := callContextTool(t, supervisor, "control_think_tank", limit); !failed || out["error"] != "room_command_conflict" ||
+		out["retry"].(map[string]any)["class"] != "never" {
+		t.Fatalf("changed limit replay = %v", out)
 	}
 	entries, err = srv.stateStore.ListThinkTankEntries(room, 0, 10)
 	if err != nil || len(entries) != 1 {
@@ -74,7 +88,7 @@ func TestThinkTankAgentSupervisionTools(t *testing.T) {
 		{"kind": "new", "new": map[string]any{"backend": "claude", "role": "impl"}},
 	} {
 		annotation["target"] = target
-		if out, failed := callContextTool(t, member, "annotate_think_tank", annotation); !failed || out["error"] != "room_turn_required" {
+		if out, failed := callContextTool(t, member, "annotate_think_tank", annotation); !failed || out["error"] != "room_forbidden" {
 			t.Fatalf("member annotation to %s = %v", target["kind"], out)
 		}
 	}

@@ -53,6 +53,69 @@ func TestThinkTankAgentMessageReplayThroughOpeningBoundary(t *testing.T) {
 	}
 }
 
+func TestThinkTankAnnotationTargetAdmission(t *testing.T) {
+	for _, delivery := range []string{"room", "existing chat"} {
+		for _, launchFirst := range []bool{false, true} {
+			order := "delivery claims first"
+			if launchFirst {
+				order = "launch claims first"
+			}
+			t.Run(delivery+"/"+order, func(t *testing.T) {
+				st, _ := newTestStore(t)
+				room := ttCreate(t, st, false, ttMember("a", 2), ttMember("b", 2)).Room.RoomID
+				var mail *Message
+				if delivery == "existing chat" {
+					if err := st.WriteAgent(Agent{AgentID: "recipient", Interface: "chat"}); err != nil {
+						t.Fatal(err)
+					}
+					if err := st.WriteRunning(RunningEntry{AgentID: "recipient", Interface: "chat", StartedAt: timeNow()}); err != nil {
+						t.Fatal(err)
+					}
+					mail = &Message{ToAgent: "recipient", FromAgent: "outside"}
+				}
+				command := ThinkTankAgentCommand{RoomID: room, Actor: ThinkTankActor{Kind: ThinkTankActorAgent, ID: "outside", Name: "Analyst"},
+					RequestID: "note", Operation: "annotation", Intent: []byte("new chat")}
+				direct := command
+				direct.Intent = []byte(delivery)
+				// Both calls completed preflight before either claimed a write.
+				for _, c := range []ThinkTankAgentCommand{command, direct} {
+					if _, _, _, err := st.InspectAgentThinkTankAnnotation(c, true); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if launchFirst {
+					launch, owned, err := st.ClaimThinkTankAnnotationLaunch(command, "generation")
+					if err != nil || !owned || launch.AgentID == "" {
+						t.Fatalf("new recipient = %+v, %t, %v", launch, owned, err)
+					}
+					if _, _, err := st.CommitAgentThinkTankAnnotation(direct, "note", "{}", mail, false); !errors.Is(err, ErrThinkTankConflict) {
+						t.Fatalf("changed direct target = %v", err)
+					}
+				} else {
+					if input, _, err := st.CommitAgentThinkTankAnnotation(direct, "note", "{}", mail, false); err != nil || input.EntrySeq == 0 {
+						t.Fatalf("direct delivery = %+v, %v", input, err)
+					}
+					if _, owned, err := st.ClaimThinkTankAnnotationLaunch(command, "generation"); owned || !errors.Is(err, ErrThinkTankConflict) {
+						t.Fatalf("changed launch target = %t, %v", owned, err)
+					}
+				}
+				wantEntries, wantLaunches := 1, 0
+				if launchFirst {
+					wantEntries, wantLaunches = 0, 1
+				}
+				entries, err := st.ListThinkTankEntries(room, 0, 10)
+				if err != nil || len(entries) != wantEntries {
+					t.Fatalf("room entries = %+v, %v", entries, err)
+				}
+				d, err := st.ReadThinkTank(room)
+				if err != nil || len(d.AnnotationLaunches) != wantLaunches {
+					t.Fatalf("retained launch claims = %+v, %v", d.AnnotationLaunches, err)
+				}
+			})
+		}
+	}
+}
+
 func TestThinkTankAnnotationClaimRecoveryAndDeletion(t *testing.T) {
 	st, _ := newTestStore(t)
 	d := ttCreate(t, st, false, ttMember("a", 2), ttMember("b", 2))

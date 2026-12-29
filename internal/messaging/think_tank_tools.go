@@ -25,15 +25,16 @@ type readThinkTankArgs struct {
 }
 
 type thinkTankEntryOut struct {
-	Seq       int64  `json:"seq"`
-	Kind      string `json:"kind"`
-	Author    string `json:"author"`
-	Project   string `json:"project,omitempty"`
-	Text      string `json:"text,omitempty"`
-	Offset    int    `json:"offset,omitempty"`
-	Continues bool   `json:"continues,omitempty"`
-	Own       bool   `json:"own,omitempty"`
-	// AddressedTo names the participants the user selected for this shared
+	Seq       int64                 `json:"seq"`
+	Kind      string                `json:"kind"`
+	Author    string                `json:"author"`
+	Project   string                `json:"project,omitempty"`
+	Text      string                `json:"text,omitempty"`
+	Offset    int                   `json:"offset,omitempty"`
+	Continues bool                  `json:"continues,omitempty"`
+	Own       bool                  `json:"own,omitempty"`
+	Actor     *state.ThinkTankActor `json:"actor,omitempty"`
+	// AddressedTo names the participants the author selected for this shared
 	// message; AddressesYou marks the reader among them (TS-14.R25).
 	AddressedTo  []string `json:"addressed_to,omitempty"`
 	AddressesYou bool     `json:"addresses_you,omitempty"`
@@ -65,7 +66,7 @@ func (s *Server) handleReadThinkTank(_ context.Context, req *mcp.CallToolRequest
 			}
 		}
 		out := thinkTankEntryOut{Seq: e.Seq, Kind: e.Kind, Author: author, Project: e.Project,
-			Text: e.Body, Offset: item.Offset, Continues: item.Continues, Own: item.Own}
+			Text: e.Body, Offset: item.Offset, Continues: item.Continues, Own: item.Own, Actor: e.Actor}
 		if item.Own {
 			out.Text = ""
 		}
@@ -118,7 +119,7 @@ func (s *Server) handleReadThinkTank(_ context.Context, req *mcp.CallToolRequest
 		result["guidance"] = thinkTankGuidance(page)
 	}
 	if addressed {
-		result["addressed"] = "The user addressed you directly in a shared message marked addresses_you; everyone in the room can read it. Respond to it in your contribution if useful."
+		result["addressed"] = "Shared messages marked addresses_you address you directly. The actor field identifies each sender. Everyone in the room can read these messages. Respond in your contribution if useful."
 	}
 	if page.Attempt != nil {
 		result["turn"] = page.Attempt.Turn
