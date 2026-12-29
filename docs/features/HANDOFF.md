@@ -59,7 +59,8 @@ Follow the selected skill. Archives are not live queues.
 ## Active change
 
 - [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)
-  — R86 independently reviewable in the commit titled “Extract the execution lifecycle into agentlife”.
+  — R86 review of `8a4e2a21` found an R91 inventory gap. See EXEC-PACKAGE-1
+  under [Review findings](#review-findings) for `/fix`.
   `internal/agentlife` owns lifecycle claims and shutdown drain, archive leases and transitions,
   checkout holds and removal reservations, registration and exit retirement, claimed start,
   resume, Stop, discard, replacement, staged Edit and recovery. Its boundary also provides
@@ -1649,6 +1650,28 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### EXEC-PACKAGE-1 — R86 execution extraction (`8a4e2a21`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** — Receiver identity in the execution and composition inventories
+  (TS-01.R56/R86/R91, TS-06.R35, INV §§2/10/17). In an isolated copy,
+  `TestCompositionInvocationOrder` passed after removing `recoverTerminalSwitches`
+  from `Owner.RecoverIncompleteLaunches` and giving a second receiver in a later
+  file the original two calls under the same method name. In
+  `internal/server/derived_effects_inventory_test.go`, the last declaration wins
+  by package and name. Calls can also match the wrong receiver. Replacing
+  `s.interruptThinkTankOnExit` in `handleAgentExit` with the existing
+  `s.roomTurns.interruptThinkTankOnExit` skipped the room kick and still passed.
+  In `agent_lifecycle_test.go`, `TestExecutionControlHasOneOwner` accepted a
+  Server method assigning `r := s.registry` and calling `r.Stop(ctx, id)`.
+  Resolve the relevant receiver identities for declarations and calls across
+  both inventories, including local aliases. Verify each mutation fails separately
+  and legitimate same-name methods remain allowed.
+
+The unmodified pin passed the agentlife package and 14 focused server tests
+under FTS5 with the race detector, including archive cancellation, checkout aliases,
+peer Stop, stale exit, registration failure, Switch rollback and Follow-up admission.
+The failures above concern guard sensitivity. No production regression reproduced.
 
 ### CHAT-SLIDERS — desktop runtime picker (`ce5f9503`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
