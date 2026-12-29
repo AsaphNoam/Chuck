@@ -39,7 +39,7 @@ Follow the selected skill. Archives are not live queues.
   - Physical Finder folder drag and live-provider ZIP extraction for folder attachments.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
-- **Open findings.** SKILL-PICK-IME-1 blocks release.
+- **Open findings.** SKILL-PICK-IME-1 and AGY-IMPORT-1 through -3 block release.
   See [Review findings](#review-findings). Older reports under
   **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. Its tracked files are unchanged since v0.30.0. The untracked
@@ -81,6 +81,7 @@ Follow the selected skill. Archives are not live queues.
   isolated `4d28529b` after the R88 verification slot released. Chromium verified
   restart retention, non-default launch, repeat Settings import and suppression
   of a superseded check. Evidence is under `antigravity-model-import/` in project resources.
+  Review routed AGY-IMPORT-1 through -3 to `/fix antigravity-model-import`.
   Signed-in Mac, WSL2 and ACP qualification remain separate acceptance gates.
 
 - [Use installed provider CLIs only](../ready-changes/installed-provider-clis-only.md)
@@ -919,12 +920,7 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-- [Antigravity model import](../ready-changes/antigravity-model-import.md) — review
-  `4d28529b` against FS-09.R106–R108/A73–A74 and TS-03.R100, TS-04.R150–R151.
-  Check bounded listing qualification, add-only catalog fencing and first-chat
-  import ownership. The pre-change replay, focused race check, full suites,
-  embed and Chromium receipts are under `antigravity-model-import/` in project
-  resources. Signed-in Mac, WSL2 and pre-session ACP are live acceptance gates.
+No units awaiting review.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
@@ -1884,6 +1880,32 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### AGY-IMPORT — [Antigravity model import](../ready-changes/antigravity-model-import.md) `4d28529b` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** AGY-IMPORT-1 (FS-09.R107–R108/A74, TS-04.R150, INV §§12/17/20).
+  In `internal/backend/providerexec/antigravity.go`, `agyTabModels` checks a few
+  literal IDs. Prefixing valid stdout with `ModelID\tDisplayName` and
+  `Loading...\tFetching available models (1/3)` persisted both as choices through
+  the saved refresh route. Test each recognizable header and progress row separately
+  alongside valid rows. Require unavailable and an unchanged catalog and ETag.
+- **Must fix** AGY-IMPORT-2 (FS-09.R107, TS-04.R150, INV §§12/24).
+  In the same file, `agyModelFormat` ends Flags at a wrapped description.
+  Help listing `--help`, then `--filter` with an indented continuation, then
+  `--json` selected plain TSV. Preserve standalone declarations across wrapped
+  descriptions. Verify exact JSON argv and no plain fallback on failure.
+- **Must fix** AGY-IMPORT-3 (FS-09.R108/A73, TS-03.R100, TS-08.R165, INV §§1/8).
+  `ui/src/features/onboarding/FirstChatSetup.tsx` clears import progress on POST
+  success while `useRefreshProvider` only schedules a catalog read. Returning 503
+  on subsequent backend GETs left “Added 1 model. Choose a model above.” with
+  only Starter available and the old ETag for retry. Reconcile the saved choices
+  before directing selection. On read failure report the saved result and offer
+  a reload without another import. Preserve focus, launch and target ownership.
+
+The original FTS5 race refresh test and all 12 setup tests passed. Isolated
+fixture changes and failing logs are under `antigravity-model-import/review/`
+in project resources. The later barrier miss in the header probe follows its
+unexpected ETag change. Signed-in Mac, WSL2 and ACP gates remain separate.
 
 ### FOLDER-TABS — desktop file-viewer folder tabs `823efd99` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
