@@ -1738,6 +1738,49 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
+### THINK-TANK-ACCESS — agent-think-tank-operations (`980909ea`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Route this checkpoint together to `/fix`. Storage review and unrelated commits are excluded.
+
+- **Must fix** (medium) — **Template effort and replay.** In
+  `internal/server/think_tank_agent_writes.go`, SaveAgentThinkTankTemplate passes
+  through templateLaunchChoice, losing effort presence before fingerprinting.
+  thinkTankSetupFromTemplate then always supplies an effort pointer. An isolated
+  registered-tool probe saved a draft with effort omitted and replayed the same ID
+  with explicit empty effort. Both returned one template. Direct create retained
+  nil while template create stored an explicit empty override, bypassing ordinary
+  model defaults in launch.go. Preserve presence through save, room capture and
+  reuse, including legacy and desktop drafts. Check a nonempty model default,
+  changed-intent conflict and exact replay for participants and judge
+  (FS-21.R68–R69, TS-14.R30–R31/R35–R36, INV §§2/11/19/24).
+- **Must fix** (easy) — **Refusal codes.** In
+  `internal/messaging/think_tank_access.go:163–171` an unavailable model returned
+  `validation` with retry `never` in the probe. Return `validation_failed` with
+  `after_change`, row and repair guidance. Use `room_command_conflict` for changed
+  replay and `room_not_found` for deleted rooms, both `never`. Update the shared
+  classifier and registered tests. TestThinkTankAgentToolsCreateAndSave currently
+  expects `request_conflict` against FS-17.R23/A14 (INV §§11/17/21).
+- **Must fix** (medium) — **Launch inspection.** In
+  `internal/server/think_tank_agent_reads.go:455–473`, thinkTankPublicLaunch
+  returns a live session or falls back on any read error to the requested setup
+  under the same field. A failed launch looks like confirmed settings, and a
+  pending judge in another project loses its project entirely. Distinguish
+  requested setup from confirmed values, surface read failures and retain the
+  judge project. Compare pending, failed and launched cross-project slots
+  through inspect_think_tank (FS-21.R70, TS-14.R38, INV §§7/11/20).
+- **Must fix** (easy) — **Installed guidance.** Under
+  `internal/agentknowledge/operating-chuck`, SKILL.md routes only participation.
+  references/think-tanks.md still promises other participants never see briefs
+  and attributes goal files to the person. Any coordination agent can explicitly
+  inspect those briefs and create rooms with files. Explain automatic delivery
+  versus inspection, route setup too and name save_think_tank_template. Check
+  the installed text against a nonmember read and agent-authored room
+  (FS-18.R24/A20, FS-21.R70/R73, INV §§10/17/21).
+
+Seven focused Go tests passed on isolated `980909ea` across server, state,
+messaging and runtime. The additional MCP probe reproduced the first two
+findings. Full suites, embed and later acceptance remain with coordinated work.
+
 ### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 Dense source opens in navigable ranges of at most 200,000 lines. Citations open their
