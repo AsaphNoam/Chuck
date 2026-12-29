@@ -1,4 +1,4 @@
-import { useId, useRef, type KeyboardEvent } from "react";
+import { useId, useLayoutEffect, useRef, type KeyboardEvent } from "react";
 import { useGlide } from "../ui/useGlide";
 
 export interface RuntimeSliderProps {
@@ -27,6 +27,30 @@ export function RuntimeSlider({ label, value, options, open, onOpenChange, onSel
 
   useGlide(track, value, open);
 
+  useLayoutEffect(() => {
+    const list = track.current;
+    if (!open || !list) return;
+    const revealSelection = () => {
+      const choice = list.querySelector("input:checked")?.closest("label");
+      if (!choice) return;
+      const top = choice.offsetTop;
+      const bottom = top + choice.offsetHeight;
+      if (top < list.scrollTop) list.scrollTop = top;
+      else if (bottom > list.scrollTop + list.clientHeight) list.scrollTop = bottom - list.clientHeight;
+    };
+
+    revealSelection();
+    // The opening transition changes where choices wrap. Reveal again at the
+    // final layout, scrolling only this track and leaving focus untouched.
+    const animations = list.getAnimations?.({ subtree: true }) ?? [];
+    if (!animations.length) return;
+    let active = true;
+    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+      if (active) revealSelection();
+    });
+    return () => { active = false; };
+  }, [open]);
+
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === "Escape" && open) {
       event.stopPropagation();
@@ -48,7 +72,18 @@ export function RuntimeSlider({ label, value, options, open, onOpenChange, onSel
         onClick={(event) => { event.stopPropagation(); onOpenChange(!open); }}
       >{label}</button>
       {/* Folded choices are inert, so a click on the value reaches the slider and opens it. */}
-      <div ref={track} className="runtime-slider-track" role="radiogroup" aria-label={label} aria-busy={busy} aria-disabled={locked || undefined} {...(open ? {} : { inert: "" })}>
+      <div
+        ref={track}
+        className="runtime-slider-track"
+        role="radiogroup"
+        aria-label={label}
+        aria-busy={busy}
+        aria-disabled={locked || undefined}
+        // A press on an input and a label's click can each move native focus.
+        onMouseDownCapture={(event) => { if (busy) event.preventDefault(); }}
+        onClickCapture={(event) => { if (busy) event.preventDefault(); }}
+        {...(open ? {} : { inert: "" })}
+      >
         {options.map((option) => {
           const chosen = option.id === value;
           return (

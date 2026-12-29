@@ -403,7 +403,8 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   choice listing exactly the advertised modes with the current one selected; each mode's provider
   description is its tooltip. Choosing a mode applies it to the live session immediately, without
   restart, and the selection follows what the provider reports. A turn that moves the mode itself
-  (leaving plan mode) is reflected after the next agent state change. A refused or ignored change
+  (leaving plan mode) is reflected after the next agent state change. A delayed read started before
+  a successful change cannot replace the confirmation. A refused or ignored change
   restores the reported mode and shows its reason inline. While a change is pending the control
   ignores further input and keeps keyboard focus, which also stays put after success or refusal.
   The control is absent for a session
@@ -1320,7 +1321,8 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   keys choose as in R88, and Escape folds it with focus on the label. Effort names are capitalized as
   in New Agent (FS-01.R65). Where the row is tight, the other sliders keep their values and drop
   their labels while one is open or a switch is pending. Choices and controls that still do not fit
-  wrap, and a very long list scrolls within a bounded height, so none is clipped. **Switch** and
+  wrap, and a very long list scrolls within a bounded height. Opening it reveals the selected
+  choice within the list without moving the page or changing focus. **Switch** and
   **Discard** stay reachable with a slider open. The fast-mode toggle reads "Fast" and names its
   higher provider usage (R45) in its tooltip and accessible name; where the row is tight an open
   slider leaves only the switch. Reduced motion removes the slides. This changes no apply rule in
@@ -2467,11 +2469,13 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   row. Open each from every other, in both directions, with a real mouse press: the first folds and
   the second opens. Choose a model: the highlight glides, the slider stays open and Switch is
   reachable. A click elsewhere leaves it open; its label or Escape folds it. At 1024×500 with 32
-  models the last is visible and selectable and the composer stays on screen. Reduced motion
+  models and the last already selected, opening the slider reveals it without moving focus or the
+  page, and the composer stays on screen. The last row is selectable. Reduced motion
   animates nothing.
   *Verify:* `ChatPanel.test.tsx`, `PermissionModeToggle.test.tsx` and a rendered browser pass.
 - **A109** (R88) — Tab into Permissions and press an arrow key twice, waiting for each change:
-  each applies one mode and focus stays in the group. After a refusal focus also stays there.
+  each applies one mode and focus stays in the group. Use a real pointer to press another choice
+  during a pending change. The press leaves focus in place through confirmation or refusal.
   Focus the person moves elsewhere while a change is pending is not pulled back.
   *Verify:* `PermissionModeToggle.test.tsx` and a rendered browser pass.
 
@@ -2487,6 +2491,10 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
 
 ## 6. Deviations & open decisions
 
+  Hold a state-change read until a mode change succeeds. Releasing it leaves the confirmed
+  mode selected, and a subsequent state change can still report a new provider mode.
+  Deliver a successful mode response from the previous session after a resume. The
+  replacement session keeps its own advertisement and selection.
 - **File freshness/editing, 2026-11-06:** R110–R112/A86–A88 are implemented scope,
   with optimistic external-writer conflict detection and local owned-file write admission.
   TS-03.R80–R81, TS-05.R29 and TS-08.R153–R155 define the technical contract. Registered-route,

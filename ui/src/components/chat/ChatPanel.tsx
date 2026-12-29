@@ -514,7 +514,13 @@ function AgentPanel({ id }: { id: string }) {
                 )}
               </div>
             )}
-            <PermissionModeToggle agentId={agent.agent_id} agentState={agent.state} {...slider("permissions")} />
+            <PermissionModeToggle
+              key={`${agent.agent_id}:${agent.generation ?? ""}`}
+              agentId={agent.agent_id}
+              generation={agent.generation}
+              agentState={agent.state}
+              {...slider("permissions")}
+            />
             {runtimeChanged ? (
               <div className="chat-runtime-pending">
                 <span>Unapplied changes</span>

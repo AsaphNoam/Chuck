@@ -7,18 +7,29 @@ import { RuntimeSlider } from "./RuntimeSlider";
 // provider's advertisement is offered, so the control is absent when there is
 // none. A turn can move the mode itself (Claude leaving plan mode), so every
 // agent state change rereads it; the previous answer stays visible meanwhile.
-export function PermissionModeToggle({ agentId, agentState, open, onOpenChange }: { agentId: string; agentState: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function PermissionModeToggle({ agentId, generation, agentState, open, onOpenChange }: { agentId: string; generation: string | undefined; agentState: string; open: boolean; onOpenChange: (open: boolean) => void }) {
   const queryClient = useQueryClient();
-  const queryKey = ["session-modes", agentId, agentState];
-  const modes = useQuery({ queryKey, queryFn: () => getSessionModes(agentId), retry: false, placeholderData: (previous: SessionModes | undefined) => previous });
+  const sessionModes = { queryKey: ["session-modes", agentId, generation] };
+  const modes = useQuery({
+    queryKey: [...sessionModes.queryKey, agentState],
+    queryFn: () => getSessionModes(agentId),
+    staleTime: 0,
+    retry: false,
+    placeholderData: (previous: SessionModes | undefined) => previous,
+  });
   const [error, setError] = useState<string | null>(null);
   const change = useMutation({
     mutationFn: (mode: string) => setSessionMode(agentId, mode),
     onMutate: () => setError(null),
-    onSuccess: (applied) => queryClient.setQueryData(queryKey, { current: applied.current ?? "", options: applied.options ?? [] }),
+    onSuccess: async (applied) => {
+      // The state may have changed during the POST. Retire older reads for
+      // this session and publish the confirmation to each of its cached states.
+      await queryClient.cancelQueries(sessionModes);
+      queryClient.setQueriesData(sessionModes, { current: applied.current ?? "", options: applied.options ?? [] });
+    },
     onError: (err) => {
       setError(err instanceof Error ? err.message : String(err));
-      void queryClient.invalidateQueries({ queryKey: ["session-modes", agentId] });
+      void queryClient.invalidateQueries(sessionModes);
     },
   });
   const options = modes.data?.options ?? [];

@@ -1704,31 +1704,6 @@ under FTS5 with the race detector, including archive cancellation, checkout alia
 peer Stop, stale exit, registration failure, Switch rollback and Follow-up admission.
 The failures above concern guard sensitivity. No production regression reproduced.
 
-### CHAT-SLIDERS — desktop runtime picker (`ce5f9503`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** — Pending focus (FS-03.R88/A109, INV §§8/17). In `RuntimeSlider.tsx`,
-  the busy guard suppresses changes but a real mouse press on another label still
-  focuses its radio. While Accept edits was pending, pressing Auto left Accept edits
-  selected after success but focus on Auto. ArrowRight then posted Bypass permissions
-  instead of Plan. Block native focus transfer within the busy choices while allowing
-  deliberate focus moves outside. Check success and refusal with real pointer input.
-  `PermissionModeToggle.test.tsx` uses `fireEvent.click`, which misses that focus step.
-- **Must fix** — Stale mode (FS-03.R88, INV §§1/8). In `PermissionModeToggle.tsx`,
-  hold the busy-to-idle modes GET returning Auto. Choose Manual while the previous
-  advertisement remains usable. After POST confirms Manual, release the GET.
-  The slider reverts to Auto despite the successful change. Order the query and
-  mutation so older reads cannot overwrite confirmation and later provider updates
-  still win. Cover this inherited race with controlled responses.
-- **Worth fixing** — Selected model out of view (FS-03.R140/A108, INV §13).
-  Open Model at 1024×500 with model 31 of 0–31 already selected. The track shows
-  its first rows with no visible highlight. Reveal the selection after expansion
-  without moving the page or stealing focus.
-
-Next `/fix CHAT-SLIDERS`. Chromium on Vite with mocked APIs reproduced these cases
-in shared resources `chat-runtime-band/review/` (`race.mjs`, `probe.mjs`, `opened.png`).
-`matrix.mjs` passed two-way mouse changes at 1024/1440, effort keys, Fast, last-model
-selection, composer visibility and reduced motion. No live provider.
-
 ### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 **Must fix · medium** (FS-03.R52/R144/A113, TS-08.R131, INV §§13/16/17).

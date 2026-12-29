@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -23,9 +23,9 @@ const advertised = (current: string) => ({
   ],
 });
 
-function Toggle({ agentState }: { agentState: string }) {
+function Toggle({ agentState, generation = "g1" }: { agentState: string; generation?: string }) {
   const [open, setOpen] = useState(false);
-  return <PermissionModeToggle agentId="a1" agentState={agentState} open={open} onOpenChange={setOpen} />;
+  return <PermissionModeToggle agentId="a1" generation={generation} agentState={agentState} open={open} onOpenChange={setOpen} />;
 }
 const unfold = async () => fireEvent.click(await screen.findByRole("button", { name: /^Permissions: / }));
 
@@ -113,6 +113,80 @@ describe("PermissionModeToggle", () => {
     current = "default";
     rerender(view("idle"));
     await waitFor(() => expect(screen.getByRole("radio", { name: "Manual" })).toBeChecked());
+  });
+
+  it("keeps a confirmed change when an older state refresh finishes last", async () => {
+    let current = "plan";
+    let holdRead = false;
+    let releaseRead!: () => void;
+    const heldRead = new Promise<void>((resolve) => { releaseRead = resolve; });
+    let refreshStarted = false;
+    server.use(
+      http.get("/api/sessions/a1/modes", async () => {
+        const snapshot = advertised(current);
+        if (holdRead) {
+          refreshStarted = true;
+          await heldRead;
+        }
+        return HttpResponse.json(snapshot);
+      }),
+      http.post("/api/sessions/a1/mode", async ({ request }) => {
+        const { mode } = await request.json() as { mode: string };
+        current = mode;
+        return HttpResponse.json(advertised(current));
+      }),
+    );
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: 5000 } } });
+    const view = (state: string) => <QueryClientProvider client={client}><Toggle agentState={state} /></QueryClientProvider>;
+    const { rerender } = render(view("busy"));
+    await unfold();
+    holdRead = true;
+    rerender(view("idle"));
+    await waitFor(() => expect(refreshStarted).toBe(true));
+
+    fireEvent.click(screen.getByRole("radio", { name: "Manual" }));
+    await waitFor(() => expect(screen.getByRole("radiogroup")).toHaveAttribute("aria-busy", "false"));
+    expect(screen.getByRole("radio", { name: "Manual" })).toBeChecked();
+    holdRead = false;
+    releaseRead();
+    await waitFor(() => expect(client.isFetching()).toBe(0));
+    expect(screen.getByRole("radio", { name: "Manual" })).toBeChecked();
+
+    current = "acceptEdits";
+    rerender(view("busy"));
+    await waitFor(() => expect(screen.getByRole("radio", { name: "Accept Edits" })).toBeChecked());
+  });
+
+  it("keeps the replacement session's mode when a previous session's change finishes late", async () => {
+    let current = "plan";
+    let releasePost!: () => void;
+    const heldPost = new Promise<void>((resolve) => { releasePost = resolve; });
+    server.use(
+      http.get("/api/sessions/a1/modes", () => HttpResponse.json(advertised(current))),
+      http.post("/api/sessions/a1/mode", async () => {
+        await heldPost;
+        return HttpResponse.json(advertised("acceptEdits"));
+      }),
+    );
+    const client = new QueryClient();
+    const view = (generation: string, agentState: string) => (
+      <QueryClientProvider client={client}>
+        <Toggle key={generation} generation={generation} agentState={agentState} />
+      </QueryClientProvider>
+    );
+    const { rerender } = render(view("g1", "busy"));
+    await unfold();
+    fireEvent.click(screen.getByRole("radio", { name: "Accept Edits" }));
+    await waitFor(() => expect(client.isMutating()).toBe(1));
+
+    current = "default";
+    rerender(view("g2", "idle"));
+    await screen.findByRole("button", { name: "Permissions: Manual" });
+    await act(async () => {
+      releasePost();
+      await waitFor(() => expect(client.isMutating()).toBe(0));
+    });
+    expect(screen.getByRole("button", { name: "Permissions: Manual" })).toBeVisible();
   });
 
   it.each([
