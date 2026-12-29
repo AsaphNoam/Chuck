@@ -685,14 +685,7 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-- **CHAT-SLIDERS** — Review the commit introducing this entry (FS-03.R140/A108, R45–R47/R88/A109,
-  TS-08.R55, INV §§8/13/17). The desktop chat header's Backend, Model, Effort and Permissions
-  slide open sideways in place and stay open after a choice, as the operator chose on 2026-12-27.
-  No open decisions. Passed npm test (2,041), make embed, spec and whitespace checks. A Chromium
-  pass on an isolated real server with the fake provider applied effort and a permission mode,
-  switched model and reloaded (`live.mjs`, `live-header.png`). A mocked-API pass covered every slider pair in both directions, four appearances, 1440
-  and 1024 px, 32 models at 1024×500, keyboard and reduced motion. No live provider was used.
-  Script and screenshots are in shared resources `chat-runtime-band/` (`sliders.mjs`, `sliders.png`).
+No units awaiting review.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
@@ -1618,6 +1611,31 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### CHAT-SLIDERS — desktop runtime picker (`ce5f9503`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** — Pending focus (FS-03.R88/A109, INV §§8/17). In `RuntimeSlider.tsx`,
+  the busy guard suppresses changes but a real mouse press on another label still
+  focuses its radio. While Accept edits was pending, pressing Auto left Accept edits
+  selected after success but focus on Auto. ArrowRight then posted Bypass permissions
+  instead of Plan. Block native focus transfer within the busy choices while allowing
+  deliberate focus moves outside. Check success and refusal with real pointer input.
+  `PermissionModeToggle.test.tsx` uses `fireEvent.click`, which misses that focus step.
+- **Must fix** — Stale mode (FS-03.R88, INV §§1/8). In `PermissionModeToggle.tsx`,
+  hold the busy-to-idle modes GET returning Auto. Choose Manual while the previous
+  advertisement remains usable. After POST confirms Manual, release the GET.
+  The slider reverts to Auto despite the successful change. Order the query and
+  mutation so older reads cannot overwrite confirmation and later provider updates
+  still win. Cover this inherited race with controlled responses.
+- **Worth fixing** — Selected model out of view (FS-03.R140/A108, INV §13).
+  Open Model at 1024×500 with model 31 of 0–31 already selected. The track shows
+  its first rows with no visible highlight. Reveal the selection after expansion
+  without moving the page or stealing focus.
+
+Next `/fix CHAT-SLIDERS`. Chromium on Vite with mocked APIs reproduced these cases
+in shared resources `chat-runtime-band/review/` (`race.mjs`, `probe.mjs`, `opened.png`).
+`matrix.mjs` passed two-way mouse changes at 1024/1440, effort keys, Fast, last-model
+selection, composer visibility and reduced motion. No live provider.
 
 ### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
