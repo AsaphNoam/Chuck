@@ -77,9 +77,11 @@ Follow the selected skill. Archives are not live queues.
   the saved refresh replays issue #13's agy 1.6.5 help and tab-separated rows.
   The focused FTS5 race check passed with malformed listings and a same-ETag
   backend replacement. All 2,059 UI tests and the shared embed passed after
-  Folder tabs. Full Go checks, build and Chromium follow R88. Evidence is under
-  `antigravity-model-import/` in project resources. Signed-in Mac, WSL2 and
-  ACP qualification remain separate acceptance gates.
+  Folder tabs. Both Go variants, the build and Chromium journeys passed on
+  isolated `4d28529b` after the R88 verification slot released. Chromium verified
+  restart retention, non-default launch, repeat Settings import and suppression
+  of a superseded check. Evidence is under `antigravity-model-import/` in project resources.
+  Signed-in Mac, WSL2 and ACP qualification remain separate acceptance gates.
 
 - [Use installed provider CLIs only](../ready-changes/installed-provider-clis-only.md)
   — TS-06.R49–R50 layout checkpoint. The verifier distinguishes provider-free
@@ -916,6 +918,13 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   switch shows it above the composer.
 
 ## Review queue
+
+- [Antigravity model import](../ready-changes/antigravity-model-import.md) — review
+  `4d28529b` against FS-09.R106–R108/A73–A74 and TS-03.R100, TS-04.R150–R151.
+  Check bounded listing qualification, add-only catalog fencing and first-chat
+  import ownership. The pre-change replay, focused race check, full suites,
+  embed and Chromium receipts are under `antigravity-model-import/` in project
+  resources. Signed-in Mac, WSL2 and pre-session ACP are live acceptance gates.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
