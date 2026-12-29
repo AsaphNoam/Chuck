@@ -127,7 +127,7 @@ func TestBackgroundTaskMethodRefusalWithdrawsOnlyTheLiveStop(t *testing.T) {
 	if err != nil || update.RuntimeCapabilities.BackgroundTaskStop || !update.RuntimeCapabilities.BackgroundTasks {
 		t.Fatalf("runtime_capabilities = %+v err %v", update.RuntimeCapabilities, err)
 	}
-	if wire, _ := json.Marshal(update.RuntimeCapabilities); !strings.Contains(string(wire), `"background_task_stop_reason":"codex_cli_method_unsupported"`) {
+	if wire, _ := json.Marshal(update.RuntimeCapabilities); !strings.Contains(string(wire), `"background_task_stop_refusal":"codex_cli_method_unsupported"`) {
 		t.Fatalf("refusal projection = %s", wire)
 	}
 	writeMode("accepted")
@@ -142,7 +142,7 @@ func TestBackgroundTaskMethodRefusalWithdrawsOnlyTheLiveStop(t *testing.T) {
 	if err != nil || !update.RuntimeCapabilities.BackgroundTaskStop {
 		t.Fatalf("replacement capabilities = %+v err %v", update.RuntimeCapabilities, err)
 	}
-	if wire, _ := json.Marshal(update.RuntimeCapabilities); strings.Contains(string(wire), "background_task_stop_reason") {
+	if wire, _ := json.Marshal(update.RuntimeCapabilities); strings.Contains(string(wire), "background_task_stop_refusal") {
 		t.Fatalf("replacement retained refusal = %s", wire)
 	}
 }

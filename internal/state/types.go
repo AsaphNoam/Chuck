@@ -123,7 +123,7 @@ type RuntimeCapabilities struct {
 	Subagents                bool                     `json:"subagents"`
 	BackgroundTasks          bool                     `json:"background_tasks"`
 	BackgroundTaskStop       bool                     `json:"background_task_stop"`
-	BackgroundTaskStopReason BackgroundTaskStopReason `json:"background_task_stop_reason,omitempty"`
+	BackgroundTaskStopReason BackgroundTaskStopReason `json:"background_task_stop_refusal,omitempty"`
 	FileChangeReports        bool                     `json:"file_change_reports"`
 	SessionFailure           bool                     `json:"session_failure"`
 	// CompleteTurnFork is the packaged adapter's private complete-turn fork

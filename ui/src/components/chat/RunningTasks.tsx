@@ -9,7 +9,7 @@ import type { AgentState, RuntimeCapabilities, TranscriptEvent } from "../../api
 
 const EMPTY: TranscriptEvent[] = [];
 type StopState = "stopping" | "error";
-type StopRefusal = RuntimeCapabilities["background_task_stop_reason"] | "unavailable";
+type StopRefusal = RuntimeCapabilities["background_task_stop_refusal"] | "unavailable";
 
 // Both desktop composers share the durable lifecycle projection (INV §2).
 export function RunningTasks({ agentId }: { agentId: string }) {
@@ -44,7 +44,7 @@ export function RunningTaskControls({ agent, events, offline = false, phone = fa
     });
   };
   const visible = agent?.running && tasks.length > 0;
-  const refusal = agent.runtime_capabilities?.background_task_stop_reason ?? stopRefusal;
+  const refusal = agent.runtime_capabilities?.background_task_stop_refusal ?? stopRefusal;
   const canStop = !offline && Boolean(agent.runtime_capabilities?.background_task_stop) && !refusal;
   let stopGuidance;
   switch (refusal) {

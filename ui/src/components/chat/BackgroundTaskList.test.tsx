@@ -77,7 +77,7 @@ describe("running background work (FS-03.A83)", () => {
 
     cleanup();
     useAgentStore.setState({ agents: { a1: { agent_id: "a1", running: true, runtime_capabilities: {
-      background_task_stop: false, background_task_stop_reason: "codex_cli_method_unsupported",
+      background_task_stop: false, background_task_stop_refusal: "codex_cli_method_unsupported",
     } } as AgentState } });
     render(<RunningTasks agentId="a1" />);
     fireEvent.click(screen.getByRole("button", { name: "1 running" }));

@@ -20,7 +20,7 @@ export interface RuntimeCapabilities {
   subagents: boolean;
   background_tasks: boolean;
   background_task_stop: boolean;
-  background_task_stop_reason?: "adapter_method_unsupported" | "codex_cli_method_unsupported";
+  background_task_stop_refusal?: "adapter_method_unsupported" | "codex_cli_method_unsupported";
   file_change_reports: boolean;
   image_input?: boolean;
   /** The adapter can prove a turn is complete before a later Edit (FS-01.R61). */
