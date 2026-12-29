@@ -2594,7 +2594,9 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   - *Time remaining.* The countdown derives from `expires_at`, and the server deadline is
     authoritative. An `aria-live` announcement is made once at one minute left.
   - *Resolved cards.* They show the outcome label and read-only values, and **Hidden** for
-    secrets.
+    secrets. Long field titles and unbroken values wrap within their columns, leaving room
+    for the answer at phone and narrow desktop pane widths. Verify with
+    `ui/scripts/resolved-question-render.mjs`.
   - *Notifications.* Toasts and notifications use the **has a question** wording.
   - Verify with component tests, a rendered desktop check at 1024 px and phone checks at
     360/390 px in all appearances with the keyboard open, plus reduced motion

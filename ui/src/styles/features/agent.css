@@ -2234,7 +2234,7 @@ a.agent-mini-card:focus-visible {
   column-gap: var(--ad-space-3);
   display: grid;
   flex-basis: 100%;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
   margin: 0;
   row-gap: var(--ad-space-1);
 }
@@ -2245,6 +2245,7 @@ a.agent-mini-card:focus-visible {
 
 .question-card [data-slot="answers"] dt {
   color: var(--ad-text-muted);
+  overflow-wrap: anywhere;
 }
 
 .question-card [data-slot="answers"] dd {

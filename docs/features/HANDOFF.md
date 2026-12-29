@@ -1912,17 +1912,13 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### MOBILE-QUESTION-ANSWER-1 — [Mobile answered question investigation](../archive/reviews/mobile-question-answer-investigation-2026-12-29.md) `651fd180` — **Fix model:** trivial/easy — cheapest advertised capable model.
+### MOBILE-QUESTION-ANSWER-1 — [Mobile answered question investigation](../archive/reviews/mobile-question-answer-investigation-2026-12-29.md) — closed — **Fix model:** trivial/easy — cheapest advertised capable model.
 
-- **Must fix** — confirmed defect; probable incident cause (FS-03.R126/R129,
-  FS-20.R63, TS-08.R183/R190, INV §§13/17). A long field title in a resolved
-  question consumes the uncapped `auto` answer-grid track in `agent.css:2233`,
-  leaving the answer 0px wide and painting it one character per line. Chromium
-  reproduced at 360/390/430px with the real component and phone CSS; a short-title
-  control and a temporary single-column override distinguish the cause. Evidence:
-  project resources `mobile-question-answer-1/`. Exact incident build/device
-  geometry is unavailable. Route `/fix MOBILE-QUESTION-ANSWER-1` for bounded or
-  stacked title/value layout and rendered regression coverage. No product edits.
+The shared resolved card bounds the title column and wraps long text in both columns
+(FS-03.R126/R129, FS-20.R63, TS-08.R183/R190, INV §§13/17). The Chromium regression
+failed with a 0px answer at 360px before the repair. It passed at 360/390/430px
+and in a narrow desktop pane, checking multiple fields, long text and masked values.
+Evidence and a 390px screenshot are in project resources under `mobile-question-answer-1/`.
 
 <a id="usability-20261229"></a>
 
