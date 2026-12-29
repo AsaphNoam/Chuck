@@ -847,17 +847,6 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   titled “Extract the execution lifecycle into agentlife” for TS-01.R85–R86/R91.
   The active change records the package boundary, verification and next slices.
 
-- **FOLDER-TABS, desktop file-viewer folder tabs** — review the commit titled “Turn the
-  file viewer's tabs into folder tabs with Files and Follow-ups at the right” for
-  FS-03.R146/A115 and TS-08.R198. Cover the shape's carry-over across strip remounts,
-  keyboard and menu reordering, and the phone's retained Move buttons. Checks: 2,057 UI
-  tests, spec checks and `make embed`. Chromium on an isolated real server with the fake
-  provider passed in four skins at 1440px, Core at 1024px and with reduced motion.
-  `file-tabs-journey.mjs` had a stale stub and now runs again. Its remaining failures are
-  duplicate first reads under Vite's development build, also present before this change;
-  the production build reads once. Evidence is in project resources under
-  `file-viewer-tabs/`, including the unsaved dot. No physical phone was used.
-
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
 
@@ -1815,6 +1804,30 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### FOLDER-TABS — desktop file-viewer folder tabs `823efd99` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** FOLDER-TABS-1 (FS-03.R146/A115, INV §§13, 17).
+  In `ui/src/features/fileTabs/FileTabs.tsx`, pointer Move actions omit the
+  keyboard menu's focus return. Right-click file-10.md in the overflow journey
+  and choose Move left. Chromium focuses the body. Shift+F10 → Move right
+  restores focus, but three Alt+Shift+Left presses leave that focused tab
+  entirely outside the list (right edge −27px, list starts at 41px).
+  TabStrip reveals only the active file and misses background moves.
+  Coordinate menu dismissal, roving focus and reveal after reorder by moved ID
+  without selecting it or changing the address. Check focus and bounds before
+  any manual focus call in `ui/scripts/file-tabs-journey.mjs`, which currently
+  refocuses the tab itself. Include a background move across the viewport edge.
+- **Must fix** FOLDER-TABS-2 (FS-03.A115, TS-08.R198, INV §13).
+  TabStrip's ResizeObserver only refreshes fades. With file-11.md selected
+  at the end of the overflow fixture, resize 1440 → 1024. The list ends at
+  384px while the selected tab and Close remain entirely beyond it at 385–481px.
+  Reveal the selection on width changes without undoing intentional scrolling
+  or pulling focus away from a moved tab. Check the full tab after layout settles.
+  Independent Chromium probes reproduced both in all four skins. Pinned
+  transitions animated normally and skipped animation under reduced motion.
+  The 360px emulated phone retained Move and Close (24 journey checks passed).
+  FileTabs and ChatPanel passed 89 tests. No physical phone check.
 
 ### INSTALLED-STOP-1 — Installed provider CLIs, TS-04.R149 adapter qualification `eba472c7..bd51ecc7` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
