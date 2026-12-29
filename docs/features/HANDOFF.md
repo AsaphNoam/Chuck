@@ -119,7 +119,15 @@ Follow the selected skill. Archives are not live queues.
   Chromium on the packaged candidate verified the missing-provider install
   link, external installation and recheck with the project folder retained,
   native chat registration, and the Settings path, version and override.
-  A fixture without the required effort option exposed INSTALL-CLI-SETTING-1.
+  INSTALL-CLI-RETAINED-1, INSTALL-CLI-READINESS-1 and INSTALL-CLI-SETTING-1
+  closed in `57d34463` and `7e454fc6` (FS-09.R102–R105, TS-04.R148–R149,
+  INV §§2/8/11/12/17/19/20/22). A fresh Astra 6.3 medium check reproduced
+  the original failures and found retained path aliases, status parsing and
+  stopped-task wake edges. Focused regressions passed after those repairs.
+  On combined product pin `7e454fc6`, both Go variants, isolated embed/build
+  and all 2,054 UI tests passed. Chromium confirmed update guidance and a
+  successful explicit retry in the retained project after a required effort
+  refusal. Evidence is under `installed-cli-fix/7e454fc6/` in project resources.
   Next, qualify the remaining downstream adapter operations under TS-04.R149
   and complete Ubuntu and signed-in provider acceptance.
 
@@ -1764,47 +1772,6 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
-
-### Installed CLIs — installed-provider-clis-only (`c045b7ff`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Review of the implementation checkpoint and onboarding test `bc5fdf31` routes
-these findings together to `/fix`. Remaining adapter and target qualification
-stays with the active change.
-
-- **Must fix** (medium) — **INSTALL-CLI-RETAINED-1** (FS-09.R102,
-  TS-04.R75/R148, TS-06.R35, INV §§12/17). In providerexec, `managedPrefixes`
-  excludes only the running runtime. A PATH entry or launcher symlink into a
-  retained release lets discovery run its private CLI after upgrade.
-  `TestPredecessorLayoutDoesNotSupplyInstalledProviders` sets the running
-  root to the predecessor itself. In an isolated copy, using sibling
-  `versions/chuck-2.0.0-<target>/runtime` as the active root while keeping
-  1.0.0 on PATH made both Claude and Codex resolve as available. Exclude
-  managed sibling runtimes in discovery and test direct and symlink paths
-  with a genuine external executable later on PATH and with none.
-- **Must fix** (medium) — **INSTALL-CLI-READINESS-1** (FS-09.R104/A70,
-  INV §§2/8/12/20). A Claude fixture reporting 1.0.0 and exiting 2 with
-  `error: unknown option status` produced update advice in First Chat,
-  “sign-in not checked” in Settings after Refresh provider, and “needs
-  sign-in” from `chuck auth claude --check` (exit 1). Chromium at 1024×740
-  and the isolated CLI reproduced this on the pin. `BackendStep.credentialGuidance`
-  directs the user to update the adapter even though the CLI rejected status.
-  Preserve the readiness distinction in `BackendsEditor.refreshSummary`,
-  the wizard and `runAuthCheck`. Verify the same fixture, unknown status and
-  real sign-out separately. Also distinguish a missing override from failed
-  discovery in the wizard. `credcheck.selectedExecutable` returns
-  `cli_not_installed` for both, so a stale configured path gets install advice
-  even when the CLI is installed. Exercise both sources in BackendStep tests.
-- **Must fix** (medium) — **INSTALL-CLI-SETTING-1** (INV §§8/11/19/22).
-  An installed-Claude fixture signed in successfully
-  and opened with a model that omitted the required effort option. Chuck
-  correctly refused the configured effort before starting work, but
-  `launchStartError` returned a generic 502 and First Chat described an
-  unknown launch outcome instead of exposing the backend repair. The
-  reproducible receipt is `installed-clis/c045b7ff/browser-missing-effort.log`.
-  Preserve the distinct, deterministic setting refusal through launch,
-  Resume and automatic starts. Verify the affected setting and backend
-  guidance, preservation of the project and conversation, and explicit retry
-  after repair. FS-09.R104–R105 and TS-04.R149 govern the change.
 
 ### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
