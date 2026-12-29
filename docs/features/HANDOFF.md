@@ -56,6 +56,15 @@ Follow the selected skill. Archives are not live queues.
   evidence settlement and the R82 Revisit admission repairs. The receipt and logs
   are in project resources under `combined-r56-r80-r82/5a2014e0/`.
 
+- **Combined R86 execution and Think Tank storage verification.** Isolated
+  `f93d5429` plus the inventory repair `7edcd7ac` passed `make test` and
+  `make build` with the committed embed. The snapshot includes the docs-only
+  quota closure placement `3f12ebd6` and the corrected v47 migration fixture
+  `da5dfc8a`. The pin covers the execution extraction
+  `8a4e2a21`, Think Tank storage `68d8cc00`, and the quota repair `f93d5429`.
+  The shared receipt and logs are under `server-package-extraction/exec-package-1/`
+  in project resources.
+
 ## Active change
 
 - [Use installed provider CLIs only](../ready-changes/installed-provider-clis-only.md)
@@ -107,8 +116,13 @@ Follow the selected skill. Archives are not live queues.
   are owed.
 
 - [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)
-  — R86 review of `8a4e2a21` found an R91 inventory gap. See EXEC-PACKAGE-1
-  under [Review findings](#review-findings) for `/fix`.
+  — R86 review of `8a4e2a21` closed with the EXEC-PACKAGE-1 repair in `7edcd7ac`
+  (TS-01.R56/R86/R91, TS-06.R35, INV §§2/10/17). Both inventories resolve
+  package and receiver type identities. The displaced recovery pass, wrong
+  room exit receiver and direct Stop through an alias each failed their guard.
+  A legitimate same-name method passed. A fresh Astra 6.3 Medium check
+  repeated those controls and passed the adjacent registration restart test
+  with FTS5 and the race detector.
   `internal/agentlife` owns lifecycle claims and shutdown drain, archive leases and transitions,
   checkout holds and removal reservations, registration and exit retirement, claimed start,
   resume, Stop, discard, replacement, staged Edit and recovery. Its boundary also provides
@@ -121,7 +135,7 @@ Follow the selected skill. Archives are not live queues.
   checkout hold, shutdown drain, Follow-up exclusion and registration retirement on temporary SQLite.
   The execution control, launch builder, application import and recovery-order inventories
   include `agentlife`. Verification logs are under `server-package-extraction/r86/` in
-  project resources. Combined Go suites and build are owed on the integration pin.
+  project resources. The combined verification is under [Current position](#current-position).
   Next is R87 room capture and settlement, followed by progression and teardown, after
   Think Tank operations settle. R88 tasks follows R87, R89 quota follows the execution,
   room and task boundaries, and R90 assesses both Follow-ups and submission separately.
@@ -138,6 +152,8 @@ Follow the selected skill. Archives are not live queues.
   state and REST tests passed twice under shuffled FTS5 race checks. An isolated
   eight-way template save race returned one template and preserved the original
   saver after source deletion, restart and rename at one and four CPUs.
+  Both full Go variants and the build passed for `68d8cc00` on the combined
+  pin under [Current position](#current-position).
   Next, wire authenticated discovery and inspection, generation-fenced creation,
   template saves and provenance, and attachment staging and durable cleanup.
   Controls, queued messages, annotations, desktop authorship and installed guidance
@@ -1711,28 +1727,6 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
-
-### EXEC-PACKAGE-1 — R86 execution extraction (`8a4e2a21`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** — Receiver identity in the execution and composition inventories
-  (TS-01.R56/R86/R91, TS-06.R35, INV §§2/10/17). In an isolated copy,
-  `TestCompositionInvocationOrder` passed after removing `recoverTerminalSwitches`
-  from `Owner.RecoverIncompleteLaunches` and giving a second receiver in a later
-  file the original two calls under the same method name. In
-  `internal/server/derived_effects_inventory_test.go`, the last declaration wins
-  by package and name. Calls can also match the wrong receiver. Replacing
-  `s.interruptThinkTankOnExit` in `handleAgentExit` with the existing
-  `s.roomTurns.interruptThinkTankOnExit` skipped the room kick and still passed.
-  In `agent_lifecycle_test.go`, `TestExecutionControlHasOneOwner` accepted a
-  Server method assigning `r := s.registry` and calling `r.Stop(ctx, id)`.
-  Resolve the relevant receiver identities for declarations and calls across
-  both inventories, including local aliases. Verify each mutation fails separately
-  and legitimate same-name methods remain allowed.
-
-The unmodified pin passed the agentlife package and 14 focused server tests
-under FTS5 with the race detector, including archive cancellation, checkout aliases,
-peer Stop, stale exit, registration failure, Switch rollback and Follow-up admission.
-The failures above concern guard sensitivity. No production regression reproduced.
 
 ### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
