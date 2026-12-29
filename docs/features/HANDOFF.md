@@ -200,10 +200,15 @@ Follow the selected skill. Archives are not live queues.
   effort through a live template save. LOAD-GUIDANCE-FIXTURE-1 records the
   initial FTS5 timeout separately. Evidence is under `think-tank-access-fix/`
   in project resources.
-  Next are controls including judge repair, queued shared messages, annotations,
-  desktop attribution display and the remaining acceptance checks. R87 can move
-  room ownership after this checkpoint. Coordinate full suites and embed with
-  the other shared-checkout work.
+  Controls checkpoint `83dcaea9` adds generation-fenced controls, judge repair,
+  queued shared input and room, existing-chat and new-chat annotations. Migration
+  113 retains authorship, control receipts and exact annotation recipient claims.
+  Focused FTS5 race tests, 2,056 UI tests, the matching embed and build, and the
+  built desktop attribution checks passed. Shared embed `43132789` matches the
+  source pin. Both full Go variants are running in the isolated checkout. The
+  receipt and screenshots are under `think-tank-controls/` in project resources.
+  R87 can use `83dcaea9` for the room ownership move. The controls implementation
+  review and credentialed acceptance remain.
 
 - Combined architectural review of `99d93c93` completed on 2026-12-26.
   [Assessment](../archive/reviews/architecture/v0.31.0-next-evidence.md) covers all five
