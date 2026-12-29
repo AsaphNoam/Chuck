@@ -69,7 +69,10 @@ Follow the selected skill. Archives are not live queues.
   Assembly now builds the provider-free layout and the asset gate requires it.
   The pinned adapter patches, external fixture startup and missing executable
   checks passed with local Node 22.23.1. Packaged checks on pinned Node 22.22.0,
-  predecessor installs and archive size comparisons are owed.
+  predecessor installs and archive size comparisons are owed. The installed
+  resolver now rejects absolute overrides into the managed runtime, including
+  symlink launchers. Provider resolver tests passed. R86 leaves selection and
+  environment composition in Server while agentlife owns claimed execution.
   Next, remove bundled runtime selection across launch, auth and probes, update
   setup and repair surfaces, and qualify the adapter operations under TS-04.R149.
 

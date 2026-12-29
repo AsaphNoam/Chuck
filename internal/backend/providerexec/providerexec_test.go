@@ -124,6 +124,15 @@ func TestResolveSkipsSymlinkIntoManagedRootAndKeepsLauncherPath(t *testing.T) {
 	if sel.State != StateMissing {
 		t.Fatalf("managed symlink selected: %+v", sel)
 	}
+	for _, path := range []string{filepath.Join(root, "node_modules", ".bin", "claude"), filepath.Join(userBin, "claude")} {
+		sel, _ = Resolve(Input{
+			BackendType: "claude-acp", ProcessEnv: []string{RuntimeRootEnv + "=" + root},
+			BackendEnv: map[string]string{"CLAUDE_CODE_EXECUTABLE": path},
+		})
+		if sel.State != StateInvalid || sel.Source != SourceBackend || sel.Path != path {
+			t.Fatalf("managed absolute override = %+v", sel)
+		}
+	}
 
 	real := writeExe(t, filepath.Join(t.TempDir(), "claude-2.1.300"))
 	launcherDir := t.TempDir()

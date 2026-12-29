@@ -229,6 +229,15 @@ func Resolve(in Input) (Selection, bool) {
 			sel.Problem = "Choose a Linux executable inside Ubuntu or clear the Windows override."
 		case filepath.IsAbs(value):
 			sel.Path = value
+			// A user-visible launcher may point back into a release's private
+			// runtime. Apply the same exclusion as PATH discovery.
+			managed := managedPrefixes(root)
+			target, _ := filepath.EvalSymlinks(value)
+			if within(value, managed) || within(target, managed) {
+				sel.State = StateInvalid
+				sel.Problem = "Choose a provider executable outside Chuck's private runtime, or clear the override."
+				return sel, true
+			}
 			sel.State = statExecutable(value)
 		case strings.ContainsRune(value, filepath.Separator):
 			sel.State = StateInvalid
