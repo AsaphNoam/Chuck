@@ -230,12 +230,15 @@ describe("ThinkTankSetupDialog templates", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add" }));
     fireEvent.click(screen.getByRole("button", { name: "Start Think Tank" }));
     await waitFor(() => expect(body).not.toBeNull());
-    const sent = body as unknown as { openings: boolean; judge: { project: string }; judge_instructions: string; participants: { agent_id?: string; new?: { project: string; role: string; name: string }; limit: number; may_leave: boolean; instructions?: string }[] };
+    const sent = body as unknown as { openings: boolean; judge: { project: string }; judge_instructions: string; judge_brief_source?: unknown; participants: { agent_id?: string; new?: { project: string; role: string; name: string }; limit: number; may_leave: boolean; instructions?: string; brief_source?: unknown }[] };
     expect(sent.openings).toBe(true);
     expect(sent.judge.project).toBe("alpha");
     expect(sent.judge_instructions).toBe("Rank them.");
+    expect(sent.judge_brief_source).toEqual({ template_id: "ttt_1", judge: true });
     expect(sent.participants[0]).toMatchObject({ new: { project: "alpha", role: "critic", name: "Cy" }, limit: 4, may_leave: false, instructions: "Argue for SQLite." });
     expect(sent.participants[1]).toMatchObject({ agent_id: "a_one" });
+    expect(sent.participants[0].brief_source).toEqual({ template_id: "ttt_1", row: 0 });
+    expect(sent.participants[1].brief_source).toBeUndefined();
   });
 
   it("asks before a template replaces setup edits and keeps them on cancel", async () => {

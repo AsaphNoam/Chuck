@@ -7,6 +7,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/strutil"
+	"github.com/AsaphNoam/Chuck/internal/toolresult"
 )
 
 // Bounds on the decoded available-commands snapshot so provider output cannot
@@ -402,6 +403,9 @@ func mapPermissionRequest(params json.RawMessage, expiresAt string, autoApproved
 	// auto-approve identity stays the title (permissionToolIdentity) because the
 	// adapters' MCP calls carry no canonical name.
 	name := strutil.FirstNonEmpty(pr.ToolCall.Name, pr.ToolCall.Title, pr.ToolCall.Kind, "tool")
+	if action := toolresult.PrivateThinkTankTool(pr.ToolCall.Name, pr.ToolCall.Title); action != "" {
+		name, pr.ToolCall.RawInput, pr.Reason = action, nil, ""
+	}
 	opts := make([]PermOption, 0, len(pr.Options))
 	byKind := make(map[string]string, len(pr.Options))
 	for _, o := range pr.Options {
@@ -459,6 +463,12 @@ func mapSessionUpdate(params json.RawMessage) []mappedEvent {
 }
 
 func mapSessionUpdateImages(params json.RawMessage, image func(acpContentBlock, string) AssistantImageData) []mappedEvent {
+	return mapSessionUpdateWithPrivacy(params, image, nil)
+}
+
+func mapSessionUpdateWithPrivacy(params json.RawMessage, image func(acpContentBlock, string) AssistantImageData,
+	privateCall func(string) string,
+) []mappedEvent {
 	var su acpSessionUpdate
 	if err := json.Unmarshal(params, &su); err != nil {
 		return nil
@@ -492,6 +502,16 @@ func mapSessionUpdateImages(params json.RawMessage, image func(acpContentBlock, 
 		}}}
 
 	case "tool_call_update":
+		action := toolresult.PrivateThinkTankTool(u.Name, u.Title)
+		if action == "" && privateCall != nil {
+			action = privateCall(u.ToolCallID)
+		}
+		if action != "" {
+			// Suppress the adapter echo before it can materialize images
+			// or diffs as separate persisted events.
+			u.Name, u.Title = action, action
+			u.RawInput, u.RawOutput, u.Content = nil, nil, nil
+		}
 		var safe []json.RawMessage
 		_ = json.Unmarshal(u.Content, &safe)
 		evs := make([]mappedEvent, 0, 2+maxImagesPerFrame)
@@ -658,6 +678,7 @@ func nonNullRaw(raw json.RawMessage) json.RawMessage {
 // participantInstructionsKey is the private read_think_tank field an adapter
 // may echo back in a tool result (TS-14.R32).
 const participantInstructionsKey = "participant_instructions"
+const judgeInstructionsKey = "judge_instructions"
 
 // withoutParticipantInstructions drops a room participant's private
 // instructions from an echoed tool result. The agent already received them
@@ -665,7 +686,7 @@ const participantInstructionsKey = "participant_instructions"
 // stream never carry them (TS-14.R32, INV §11/§14). Content without the key
 // passes through unchanged.
 func withoutParticipantInstructions(content json.RawMessage) json.RawMessage {
-	if !strings.Contains(string(content), participantInstructionsKey) {
+	if !strings.Contains(string(content), participantInstructionsKey) && !strings.Contains(string(content), judgeInstructionsKey) {
 		return content
 	}
 	var blocks []map[string]any
@@ -691,17 +712,20 @@ func withoutParticipantInstructions(content json.RawMessage) json.RawMessage {
 
 func stripInstructionsText(block map[string]any) bool {
 	text, ok := block["text"].(string)
-	if !ok || !strings.Contains(text, participantInstructionsKey) {
+	if !ok {
 		return false
 	}
 	var result map[string]any
 	if json.Unmarshal([]byte(text), &result) != nil {
 		return false
 	}
-	if _, ok := result[participantInstructionsKey]; !ok {
+	_, participant := result[participantInstructionsKey]
+	_, judge := result[judgeInstructionsKey]
+	if !participant && !judge {
 		return false
 	}
 	delete(result, participantInstructionsKey)
+	delete(result, judgeInstructionsKey)
 	b, err := json.Marshal(result)
 	if err != nil {
 		return false

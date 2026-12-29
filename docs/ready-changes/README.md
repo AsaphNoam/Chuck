@@ -61,8 +61,8 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
   execution checkpoint review is closed. Rooms follow the Think Tank operations
   change. Tasks follow rooms, then quota. Assess Follow-ups and submission independently.
 
-- [Agent Think Tank operations](agent-think-tank-operations.md) — room and template
-  attribution and replay checkpoint. Agent tools and desktop attribution follow.
+- [Agent Think Tank operations](agent-think-tank-operations.md) — storage and agent
+  access checkpoints. Controls, shared messages, annotations and desktop attribution follow.
 
 - [Asynchronous Codex questions](asynchronous-codex-questions.md) — implementation review
   closed. Signed-in Codex and physical phone push acceptance remain open.

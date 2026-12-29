@@ -173,8 +173,10 @@ type ThinkTankSource struct {
 // ThinkTankSources lists the distinct recorded workspace contexts.
 func (s *Store) ThinkTankSources(roomID string) ([]ThinkTankSource, error) {
 	rows, err := s.db.Query(`
-SELECT MIN(seq), agent_id, agent_name, project, cwd, GROUP_CONCAT(DISTINCT attempt_id) FROM think_tank_activity
-WHERE room_id = ? GROUP BY agent_id, cwd ORDER BY MIN(seq)`, roomID)
+SELECT MIN(v.seq), v.agent_id, v.agent_name, v.project, v.cwd, GROUP_CONCAT(DISTINCT v.attempt_id)
+FROM think_tank_activity v JOIN think_tank_attempts a ON a.attempt_id = v.attempt_id
+WHERE v.room_id = ? AND NOT (a.turn = 'opening' AND a.state != 'finalized')
+GROUP BY v.agent_id, v.cwd ORDER BY MIN(v.seq)`, roomID)
 	if err != nil {
 		return nil, fmt.Errorf("state: list think tank sources: %w", err)
 	}

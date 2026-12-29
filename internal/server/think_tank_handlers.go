@@ -31,7 +31,8 @@ type thinkTankParticipantRequest struct {
 	Limit    int            `json:"limit"`
 	MayLeave *bool          `json:"may_leave,omitempty"`
 	// Instructions reach only this participant on its room turns (FS-21.R63).
-	Instructions string `json:"instructions,omitempty"`
+	Instructions string                   `json:"instructions,omitempty"`
+	BriefSource  *state.ThinkTankBriefRef `json:"brief_source,omitempty"`
 }
 
 type thinkTankCreateRequest struct {
@@ -42,6 +43,7 @@ type thinkTankCreateRequest struct {
 	Openings          bool                          `json:"openings"`
 	Judge             *launchRequest                `json:"judge,omitempty"`
 	JudgeInstructions string                        `json:"judge_instructions,omitempty"`
+	JudgeBriefSource  *state.ThinkTankBriefRef      `json:"judge_brief_source,omitempty"`
 	Participants      []thinkTankParticipantRequest `json:"participants"`
 	// Files declares the multipart file parts that follow the `room` part, in
 	// order (TS-14.R29).
@@ -198,26 +200,32 @@ func (s *Server) handleCreateThinkTank(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, ae)
 		return
 	}
-	d, err := s.stateStore.CreateThinkTank(create)
+	d, committed, err := s.stateStore.CommitThinkTankCreate(create)
 	if err != nil {
 		s.writeThinkTankError(w, err)
 		return
 	}
 	// A new room owns this request's blobs. An exact replay returns the
 	// original room and its first copies, so these stay with the rollback.
-	if len(files) > 0 && len(d.Room.Attachments) > 0 && d.Room.Attachments[0].ID == files[0].ID {
-		committed = true
-		ids := make([]string, len(files))
-		for i, f := range files {
-			ids[i] = f.ID
-		}
-		if err := attachment.New(s.configStore.Home()).Retain(state.ThinkTankAttachmentKey(req.CommandID), ids); err != nil {
-			s.log.Warn("think tank: retain attachments", "room", d.Room.RoomID, "err", err)
-		}
+	if committed {
+		s.retainThinkTankFiles(d.Room)
+		s.publishThinkTankUpdate(d)
+		s.kickThinkTanks()
 	}
-	s.publishThinkTankUpdate(d)
-	s.kickThinkTanks()
 	writeJSON(w, http.StatusCreated, s.thinkTankDetailWire(d))
+}
+
+func (s *Server) retainThinkTankFiles(room state.ThinkTank) {
+	if len(room.Attachments) == 0 {
+		return
+	}
+	ids := make([]string, len(room.Attachments))
+	for i, f := range room.Attachments {
+		ids[i] = f.ID
+	}
+	if err := attachment.New(s.configStore.Home()).Retain(state.ThinkTankAttachmentKey(room.CommandID), ids); err != nil {
+		s.log.Warn("think tank: retain attachments", "room", room.RoomID, "err", err)
+	}
 }
 
 func (s *Server) resolveThinkTankCreate(req thinkTankCreateRequest, actor state.ThinkTankActor, files []attachment.Descriptor) (state.ThinkTankCreate, *runtime.APIError) {
@@ -225,7 +233,7 @@ func (s *Server) resolveThinkTankCreate(req thinkTankCreateRequest, actor state.
 		return state.ThinkTankCreate{}, ae
 	}
 	create := state.ThinkTankCreate{CommandID: req.CommandID, Actor: actor, Title: req.Title, Goal: req.Goal, OriginProject: req.OriginProject,
-		Openings: req.Openings, JudgeInstructions: strings.TrimSpace(req.JudgeInstructions), Attachments: files}
+		Openings: req.Openings, JudgeInstructions: strings.TrimSpace(req.JudgeInstructions), JudgeBriefSource: req.JudgeBriefSource, Attachments: files}
 	if req.Judge != nil {
 		config, ae := s.thinkTankLaunchConfig(req.Judge, "the judge")
 		if ae != nil {
@@ -235,7 +243,7 @@ func (s *Server) resolveThinkTankCreate(req thinkTankCreateRequest, actor state.
 	}
 	for _, p := range req.Participants {
 		m := state.ThinkTankMember{Cap: p.Limit, MayLeave: p.MayLeave == nil || *p.MayLeave,
-			Instructions: strings.TrimSpace(p.Instructions)}
+			Instructions: strings.TrimSpace(p.Instructions), BriefSource: p.BriefSource}
 		switch {
 		case p.AgentID != "" && p.New == nil:
 			agent, err := s.stateStore.ReadAgent(p.AgentID)
@@ -466,11 +474,16 @@ func (s *Server) handleRetryThinkTank(w http.ResponseWriter, r *http.Request) {
 // their histories are untouched (FS-21.R40).
 func (s *Server) handleDeleteThinkTank(w http.ResponseWriter, r *http.Request) {
 	roomID := r.PathValue("id")
-	if err := s.stateStore.DeleteThinkTank(roomID); err != nil {
+	err := s.stateStore.DeleteThinkTank(roomID)
+	if err != nil && !errors.Is(err, state.ErrThinkTankBlobCleanup) {
 		s.writeThinkTankError(w, err)
 		return
 	}
 	s.eventBus.Publish("think_tank_update", nil, thinkTankUpdate{Version: thinkTankWireVersion, RoomID: roomID, Deleted: true})
+	if err != nil {
+		s.log.Warn("Think Tank deleted with attachment cleanup pending", "room", roomID, "err", err)
+		w.Header().Set("X-Chuck-Cleanup-Pending", "true")
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

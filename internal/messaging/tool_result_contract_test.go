@@ -187,6 +187,13 @@ func TestRegisteredToolsShareResultContract(t *testing.T) {
 		"create_follow_up":            {"request_id": "r1", "title": "t", "description": "d"},
 		"update_follow_up":            {"item_id": "fu_1", "request_id": "r1", "expected_revision": 1, "status": "resolved"},
 		"read_think_tank":             {},
+		"list_think_tank_options":     {},
+		"list_think_tanks":            {},
+		"list_think_tank_templates":   {},
+		"get_think_tank_template":     {"template_id": "ttt_1"},
+		"inspect_think_tank":          {"room_id": "tt_1"},
+		"create_think_tank":           {"request_id": "r1", "origin_project": "p", "goal": "g", "template_id": "ttt_1"},
+		"save_think_tank_template":    {"request_id": "r1", "name": "n", "room_id": "tt_1"},
 		"submit_think_tank_turn":      {"turn_token": "ttk_1", "disposition": "reply", "message": "m", "read_receipt": "r"},
 	}
 	for _, tool := range listed.Tools {

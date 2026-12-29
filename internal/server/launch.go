@@ -34,6 +34,8 @@ type launchRequest struct {
 	Driver               string `json:"driver"` // terminal driver: ""/"xterm" | "tmux" | "iterm2" (§3.5)
 	Name                 string `json:"name"`
 	Group                string `json:"group"`
+	// Committed room launches can explicitly retain an empty effort.
+	RoomExplicitEffort *string `json:"room_explicit_effort,omitempty"`
 }
 
 // sessionResponse is the {agent, running, status} envelope (techspec §7.1/§7.2).
@@ -400,9 +402,17 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 	if ae := s.preflightClaudeChildProfile(ctx, backend.Type, launchConfig, s.quotaCheckEnv(backend, model, providerEnv)); ae != nil {
 		return runtime.LaunchSpec{}, state.Agent{}, ae
 	}
-	resolvedEffort, ae := resolveTargetEffort(target, req.Effort, fedModel)
-	if ae != nil {
-		return runtime.LaunchSpec{}, state.Agent{}, ae
+	var resolvedEffort string
+	if req.RoomExplicitEffort != nil {
+		resolvedEffort = *req.RoomExplicitEffort
+		if err := config.ValidateModelEffort(backend, model, resolvedEffort); err != nil {
+			return runtime.LaunchSpec{}, state.Agent{}, apiError(runtime.CodeInvalidField, err.Error())
+		}
+	} else {
+		resolvedEffort, ae = resolveTargetEffort(target, req.Effort, fedModel)
+		if ae != nil {
+			return runtime.LaunchSpec{}, state.Agent{}, ae
+		}
 	}
 	if err := config.ValidateModelFast(backend, model, req.Fast); err != nil {
 		return runtime.LaunchSpec{}, state.Agent{}, apiError(runtime.CodeInvalidField, err.Error())

@@ -40,6 +40,7 @@ type ThinkTankTemplateParticipant struct {
 	Limit        int                   `json:"limit"`
 	MayLeave     bool                  `json:"may_leave"`
 	Instructions string                `json:"instructions,omitempty"`
+	BriefActor   *ThinkTankActor       `json:"brief_actor,omitempty"`
 }
 
 type ThinkTankTemplateSetup struct {
@@ -47,6 +48,7 @@ type ThinkTankTemplateSetup struct {
 	Openings          bool                           `json:"openings"`
 	Judge             *ThinkTankLaunchChoice         `json:"judge,omitempty"`
 	JudgeInstructions string                         `json:"judge_instructions,omitempty"`
+	JudgeBriefActor   *ThinkTankActor                `json:"judge_brief_actor,omitempty"`
 }
 
 type ThinkTankTemplate struct {
@@ -71,6 +73,7 @@ type ThinkTankTemplateDraftRow struct {
 	Limit        int                    `json:"limit"`
 	MayLeave     bool                   `json:"may_leave"`
 	Instructions string                 `json:"instructions,omitempty"`
+	BriefSource  *ThinkTankBriefRef     `json:"brief_source,omitempty"`
 }
 
 type ThinkTankTemplateDraft struct {
@@ -78,6 +81,7 @@ type ThinkTankTemplateDraft struct {
 	Openings          bool                        `json:"openings"`
 	Judge             *ThinkTankLaunchChoice      `json:"judge,omitempty"`
 	JudgeInstructions string                      `json:"judge_instructions,omitempty"`
+	JudgeBriefSource  *ThinkTankBriefRef          `json:"judge_brief_source,omitempty"`
 }
 
 // ThinkTankTemplateSave names exactly one source: a committed room or a draft.
@@ -160,9 +164,10 @@ func portableLaunch(raw string) (ThinkTankLaunchChoice, error) {
 func agentLaunchChoiceTx(tx *sql.Tx, agentID string, requireChat bool) (ThinkTankLaunchChoice, error) {
 	var c ThinkTankLaunchChoice
 	var iface string
-	err := tx.QueryRow(`SELECT name, role, backend, model, effort, fast, interface FROM agents WHERE agent_id = ?`, agentID).
-		Scan(&c.Name, &c.Role, &c.Backend, &c.Model, &c.Effort, &c.Fast, &iface)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && requireChat && iface != "chat") {
+	var archived bool
+	err := tx.QueryRow(`SELECT name, role, backend, model, effort, fast, interface, archived FROM agents WHERE agent_id = ?`, agentID).
+		Scan(&c.Name, &c.Role, &c.Backend, &c.Model, &c.Effort, &c.Fast, &iface, &archived)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && requireChat && (iface != "chat" || archived)) {
 		return ThinkTankLaunchChoice{}, ErrNotFound
 	}
 	if err != nil {
@@ -171,11 +176,20 @@ func agentLaunchChoiceTx(tx *sql.Tx, agentID string, requireChat bool) (ThinkTan
 	return c, nil
 }
 
-func templateSetupFromDraftTx(tx *sql.Tx, d ThinkTankTemplateDraft) (ThinkTankTemplateSetup, error) {
+func templateSetupFromDraftTx(tx *sql.Tx, d ThinkTankTemplateDraft, actor ThinkTankActor) (ThinkTankTemplateSetup, error) {
 	out := ThinkTankTemplateSetup{Participants: []ThinkTankTemplateParticipant{}, Openings: d.Openings,
 		Judge: d.Judge, JudgeInstructions: d.JudgeInstructions}
+	var err error
+	out.JudgeBriefActor, err = resolveThinkTankBrief(tx, d.JudgeInstructions, d.JudgeBriefSource, true, actor)
+	if err != nil {
+		return ThinkTankTemplateSetup{}, err
+	}
 	for i, r := range d.Participants {
 		p := ThinkTankTemplateParticipant{Limit: r.Limit, MayLeave: r.MayLeave, Instructions: r.Instructions}
+		p.BriefActor, err = resolveThinkTankBrief(tx, r.Instructions, r.BriefSource, false, actor)
+		if err != nil {
+			return ThinkTankTemplateSetup{}, err
+		}
 		switch {
 		case r.AgentID != "" && r.Launch == nil:
 			c, err := agentLaunchChoiceTx(tx, r.AgentID, true)
@@ -203,9 +217,9 @@ func templateSetupFromRoomTx(tx *sql.Tx, roomID string) (ThinkTankTemplateSetup,
 		return ThinkTankTemplateSetup{}, err
 	}
 	out := ThinkTankTemplateSetup{Participants: []ThinkTankTemplateParticipant{}, Openings: room.Openings,
-		JudgeInstructions: room.JudgeInstructions}
+		JudgeInstructions: room.JudgeInstructions, JudgeBriefActor: room.JudgeBriefActor}
 	for _, m := range participantsOf(members) {
-		p := ThinkTankTemplateParticipant{Limit: m.Cap, MayLeave: m.MayLeave, Instructions: m.Instructions}
+		p := ThinkTankTemplateParticipant{Limit: m.Cap, MayLeave: m.MayLeave, Instructions: m.Instructions, BriefActor: m.BriefActor}
 		if m.SetupConfig != "" {
 			p.Launch, err = portableLaunch(m.SetupConfig)
 		} else {
@@ -305,7 +319,7 @@ FROM think_tank_templates WHERE agent_save_key = ?`
 	}
 	var setup ThinkTankTemplateSetup
 	if req.Draft != nil {
-		setup, err = templateSetupFromDraftTx(tx, *req.Draft)
+		setup, err = templateSetupFromDraftTx(tx, *req.Draft, actor)
 	} else {
 		setup, err = templateSetupFromRoomTx(tx, req.RoomID)
 	}
@@ -392,9 +406,13 @@ FROM think_tank_templates WHERE rowid < ? ORDER BY rowid DESC LIMIT ?`,
 }
 
 func (s *Store) ReadThinkTankTemplate(id string) (ThinkTankTemplate, error) {
+	return readThinkTankTemplate(s.db, id)
+}
+
+func readThinkTankTemplate(q thinkTankQueryer, id string) (ThinkTankTemplate, error) {
 	t := ThinkTankTemplate{ID: id}
 	var raw string
-	err := s.db.QueryRow(`SELECT name, version, setup, actor_kind, actor_id, actor_name
+	err := q.QueryRow(`SELECT name, version, setup, actor_kind, actor_id, actor_name
 FROM think_tank_templates WHERE template_id = ?`, id).Scan(&t.Name, &t.Version, &raw, &t.Actor.Kind, &t.Actor.ID, &t.Actor.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ThinkTankTemplate{}, ErrNotFound
@@ -411,6 +429,15 @@ FROM think_tank_templates WHERE template_id = ?`, id).Scan(&t.Name, &t.Version, 
 	}
 	if t.Setup.Participants == nil {
 		t.Setup.Participants = []ThinkTankTemplateParticipant{}
+	}
+	if t.Setup.JudgeInstructions != "" {
+		t.Setup.JudgeBriefActor = briefActorOr(t.Setup.JudgeBriefActor, t.Actor)
+	}
+	for i := range t.Setup.Participants {
+		p := &t.Setup.Participants[i]
+		if p.Instructions != "" {
+			p.BriefActor = briefActorOr(p.BriefActor, t.Actor)
+		}
 	}
 	return t, nil
 }

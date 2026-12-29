@@ -82,7 +82,10 @@ export interface ThinkTankParticipantInput {
   may_leave: boolean;
   /** Room-specific direction for this participant only (FS-21.R63). */
   instructions?: string;
+  brief_source?: ThinkTankBriefSource;
 }
+
+export type ThinkTankBriefSource = { template_id: string } & ({ row: number } | { judge: true });
 
 export interface CreateThinkTankInput {
   command_id: string;
@@ -92,6 +95,7 @@ export interface CreateThinkTankInput {
   openings: boolean;
   judge?: ThinkTankLaunch;
   judge_instructions?: string;
+  judge_brief_source?: ThinkTankBriefSource;
   participants: ThinkTankParticipantInput[];
   /** Goal files, sent as multipart parts after the `room` metadata (TS-14.R29). */
   files?: { name: string; blob: Blob }[];
@@ -363,6 +367,7 @@ export interface SaveThinkTankTemplateInput {
     openings: boolean;
     judge?: ThinkTankLaunch;
     judge_instructions?: string;
+    judge_brief_source?: ThinkTankBriefSource;
   };
 }
 

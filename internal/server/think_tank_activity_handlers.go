@@ -131,6 +131,15 @@ func (s *Server) handleThinkTankFiles(w http.ResponseWriter, r *http.Request) {
 		s.writeThinkTankError(w, err)
 		return
 	}
+	sources, files, clipped, err := s.thinkTankProjectedFiles(roomID)
+	if err != nil {
+		s.writeThinkTankError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"version": thinkTankWireVersion, "sources": sources, "files": files, "clipped": clipped})
+}
+
+func (s *Server) thinkTankProjectedFiles(roomID string) ([]thinkTankSourceWire, []thinkTankFileWire, bool, error) {
 	files := []thinkTankFileWire{}
 	index := map[string]int{}
 	sources, clipped, err := s.scanThinkTankActivity(roomID, func(a state.ThinkTankActivity, source string, ev map[string]any) {
@@ -150,11 +159,7 @@ func (s *Server) handleThinkTankFiles(w http.ResponseWriter, r *http.Request) {
 		index[key] = len(files)
 		files = append(files, thinkTankFileWire{SourceID: source, AgentName: a.AgentName, Project: a.Project, Path: path, LastSeq: a.Seq})
 	})
-	if err != nil {
-		s.writeThinkTankError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"version": thinkTankWireVersion, "sources": sources, "files": files, "clipped": clipped})
+	return sources, files, clipped, err
 }
 
 func (s *Server) handleThinkTankCommands(w http.ResponseWriter, r *http.Request) {
@@ -163,6 +168,15 @@ func (s *Server) handleThinkTankCommands(w http.ResponseWriter, r *http.Request)
 		s.writeThinkTankError(w, err)
 		return
 	}
+	sources, commands, clipped, err := s.thinkTankProjectedCommands(roomID)
+	if err != nil {
+		s.writeThinkTankError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"version": thinkTankWireVersion, "sources": sources, "commands": commands, "clipped": clipped})
+}
+
+func (s *Server) thinkTankProjectedCommands(roomID string) ([]thinkTankSourceWire, []thinkTankCommandWire, bool, error) {
 	commands := []thinkTankCommandWire{}
 	index := map[string]int{}
 	sources, clipped, err := s.scanThinkTankActivity(roomID, func(a state.ThinkTankActivity, source string, ev map[string]any) {
@@ -189,11 +203,7 @@ func (s *Server) handleThinkTankCommands(w http.ResponseWriter, r *http.Request)
 			}
 		}
 	})
-	if err != nil {
-		s.writeThinkTankError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"version": thinkTankWireVersion, "sources": sources, "commands": commands, "clipped": clipped})
+	return sources, commands, clipped, err
 }
 
 // handleThinkTankSourceFile opens a file from a retained participant source

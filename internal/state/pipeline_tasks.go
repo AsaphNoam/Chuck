@@ -163,7 +163,7 @@ func insertPipelineStageRowsTx(tx *sql.Tx, p CreatePipelineStageTaskParams, now 
 		if c.StageContext == "" {
 			return "", thinkTankInvalid("a pipeline room requires stage context")
 		}
-		d, err := createThinkTankTx(tx, c)
+		d, err := createThinkTankTx(tx, c, nil)
 		if err != nil {
 			return "", err
 		}

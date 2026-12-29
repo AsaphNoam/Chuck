@@ -737,6 +737,17 @@ func (r *Registry) Generation(agentID string) string {
 	return r.generationByAgent[agentID]
 }
 
+// WithLiveGeneration orders short durable claims against Stop, exit and
+// replacement. The callback must not call the registry or invoke effects.
+func (r *Registry) WithLiveGeneration(agentID, generation string, commit func() error) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if generation == "" || r.generationByAgent[agentID] != generation || r.rtByAgent[agentID] == nil {
+		return ErrNoHandle
+	}
+	return commit()
+}
+
 // Owns reports whether the current server process owns a fully-started runtime
 // handle for agentID. A stale running row from an earlier dashboard process is
 // deliberately not enough.

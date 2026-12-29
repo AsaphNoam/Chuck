@@ -14,6 +14,7 @@ import {
   useRetainedCommand,
   useSaveThinkTankTemplate,
   useThinkTankTemplates,
+  type ThinkTankBriefSource,
   type ThinkTankLaunch,
   type ThinkTankParticipantInput,
   type ThinkTankTemplate,
@@ -35,6 +36,7 @@ const MAX_INSTRUCTIONS = 8000;
 type Row = {
   key: string; agentID?: string; launch?: ThinkTankLaunch; label: string; project: string; runtime: string;
   limit: number; mayLeave: boolean; instructions: string;
+  briefSource?: ThinkTankBriefSource;
 };
 
 /** clipRunes limits text to max Unicode code points, matching the server's
@@ -73,6 +75,7 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
   const [openings, setOpenings] = useState(false);
   const [judge, setJudge] = useState<ThinkTankLaunch | null>(null);
   const [instructions, setInstructions] = useState("");
+  const [judgeBriefSource, setJudgeBriefSource] = useState<ThinkTankBriefSource>();
   const [files, setFiles] = useState<DraftAttachment[]>([]);
   const picker = useRef<HTMLInputElement>(null);
   const [launchFor, setLaunchFor] = useState<"" | "participant" | "judge">("");
@@ -145,6 +148,7 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
   const reset = () => {
     setTitle(""); setGoal(""); setRows([]); setOpenings(false); setJudge(null); setInstructions(""); setFiles([]); setError(""); setPick(""); setCommandID(newCommandID());
     setShowValidation(false);
+    setJudgeBriefSource(undefined);
     setTemplateID(""); setBaseline(""); setSaving(false); setSaveName(""); setSaveNote("");
     setSearch("");
   };
@@ -169,14 +173,16 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
   const applyTemplate = (t: ThinkTankTemplate | null) => {
     const launchOf = (l: ThinkTankTemplate["setup"]["participants"][number]["launch"]): ThinkTankLaunch =>
       ({ role: l.role, project: originProject, backend: l.backend, model: l.model, effort: l.effort, fast: l.fast, name: l.name || undefined });
-    const nextRows: Row[] = (t?.setup.participants ?? []).map((p) => ({
+    const nextRows: Row[] = (t?.setup.participants ?? []).map((p, row) => ({
       key: newCommandID(), launch: launchOf(p.launch), label: p.launch.name || "New agent", project: originProject,
       runtime: runtimeLabel(p.launch.model, p.launch.effort), limit: p.limit, mayLeave: p.may_leave, instructions: p.instructions,
+      briefSource: t && p.instructions ? { template_id: t.id, row } : undefined,
     }));
     const nextJudge = t?.setup.judge ? launchOf(t.setup.judge) : null;
     const nextInstructions = t?.setup.judge_instructions ?? "";
     const nextOpenings = t?.setup.openings ?? false;
     setRows(nextRows); setOpenings(nextOpenings); setJudge(nextJudge); setInstructions(nextInstructions);
+    setJudgeBriefSource(t && nextJudge && nextInstructions ? { template_id: t.id, judge: true } : undefined);
     setBaseline(t ? JSON.stringify({ rows: nextRows.map(({ key: _key, ...r }) => r), openings: nextOpenings, judge: nextJudge, instructions: nextInstructions }) : "");
     setTemplateID(t?.id ?? "");
     setCommandID(newCommandID());
@@ -212,7 +218,8 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
   ].filter(Boolean) as string[];
 
   const participantInputs = (): ThinkTankParticipantInput[] =>
-    rows.map((r) => ({ agent_id: r.agentID, new: r.launch, limit: r.limit, may_leave: r.mayLeave, instructions: r.instructions.trim() || undefined }));
+    rows.map((r) => ({ agent_id: r.agentID, new: r.launch, limit: r.limit, may_leave: r.mayLeave,
+      instructions: r.instructions.trim() || undefined, brief_source: r.instructions.trim() ? r.briefSource : undefined }));
 
   const submit = () => {
     setError("");
@@ -228,6 +235,7 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
       openings,
       judge: judge ?? undefined,
       judge_instructions: judge && instructions.trim() ? instructions : undefined,
+      judge_brief_source: judge && instructions.trim() ? judgeBriefSource : undefined,
       files,
       participants: participantInputs(),
     }, {
@@ -250,7 +258,9 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
     }
     const intent = {
       name: saveName,
-      setup: { participants: participantInputs(), openings, judge: judge ?? undefined, judge_instructions: judge && instructions.trim() ? instructions : undefined },
+      setup: { participants: participantInputs(), openings, judge: judge ?? undefined,
+        judge_instructions: judge && instructions.trim() ? instructions : undefined,
+        judge_brief_source: judge && instructions.trim() ? judgeBriefSource : undefined },
     };
     saveTemplate.mutate({ command_id: saveCommand.idFor(intent), ...intent }, {
       onSuccess: (saved) => { saveCommand.acknowledge(); setSaving(false); setSaveNote(`Saved “${saved.name}”.`); },
@@ -382,7 +392,10 @@ export function ThinkTankSetupDialog({ open, onClose, originProject }: { open: b
               </fieldset>
               <label className="think-tank-check"><input type="checkbox" checked={openings} onChange={(e) => setOpenings(e.target.checked)} /> Independent openings — each participant answers before seeing the others</label>
               <div className="think-tank-check">
-                <label><input type="checkbox" checked={judge !== null} onChange={(e) => e.target.checked ? setLaunchFor("judge") : setJudge(null)} /> Final synthesis by a fresh judge after the discussion ends</label>
+                <label><input type="checkbox" checked={judge !== null} onChange={(e) => {
+                  if (e.target.checked) setLaunchFor("judge");
+                  else { setJudge(null); setJudgeBriefSource(undefined); }
+                }} /> Final synthesis by a fresh judge after the discussion ends</label>
                 {judge && <span className="form-hint">{judge.name || personaIdentityLabel(judge.role ?? "", roles?.[judge.role ?? ""])} in {projectTitle(judge.project)}{runtimeLabel(judge.model, judge.effort) && ` · ${runtimeLabel(judge.model, judge.effort)}`} · <button type="button" className="ad-button-secondary" onClick={() => setLaunchFor("judge")}>Change</button></span>}
                 {unavailable(judge) && <p className="form-error">{unavailable(judge)} Change the judge settings.</p>}
               </div>

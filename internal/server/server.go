@@ -573,6 +573,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 	// committing the record stay here, with the plane that owns them (TS-10.R13).
 	msg.SetTaskControl(s)
 	msg.SetPeerControl(s)
+	msg.SetThinkTankAccess(s)
 	msg.SetFollowUpControl(s)
 	if registry != nil {
 		msg.SetMailRecordSink(s.recordMail)

@@ -21,6 +21,7 @@ var retryClasses = map[string]RetryClass{
 	"proposal_forbidden": RetryNever, "session_unknown": RetryNever, "assignment_unknown": RetryNever,
 	"stale_assignment": RetryNever,
 	"room_not_found":   RetryNever, "room_forbidden": RetryNever, "stale_room_turn": RetryNever,
+	"room_gone":       RetryNever,
 	"leave_forbidden": RetryNever, "closing_only": RetryNever, "room_reply_conflict": RetryNever,
 	"room_read_incomplete": RetryAfterChange,
 	"ambiguous_recipient":  RetryAfterChange, "recipient_not_found": RetryAfterChange,

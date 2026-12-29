@@ -154,10 +154,20 @@ Follow the selected skill. Archives are not live queues.
   saver after source deletion, restart and rename at one and four CPUs.
   Both full Go variants and the build passed for `68d8cc00` on the combined
   pin under [Current position](#current-position).
-  Next, wire authenticated discovery and inspection, generation-fenced creation,
-  template saves and provenance, and attachment staging and durable cleanup.
-  Controls, queued messages, annotations, desktop authorship and installed guidance
-  follow. Coordinate full suites and embed with the other shared-checkout work.
+  The agent-access checkpoint adds catalog and template discovery, bounded room
+  inspection and exact published synthesis, generation-fenced creation and template
+  saves, and source-qualified file references. Migration 112 adds retained brief
+  authorship, exact attachment cleanup and a durable room-list position. Desktop
+  template drafts retain brief references across edits, and the installed skill
+  covers the registered setup and inspection tools.
+  Focused plain Go and shuffled FTS5 race checks passed on isolated `6243f9b1`
+  with this checkpoint applied. Spec checks, TypeScript checking and all 73
+  Think Tank UI tests passed. Logs are in project resources under
+  `think-tank-agent-access/`.
+  Next are controls including judge repair, queued shared messages, annotations,
+  desktop attribution display and the remaining acceptance checks. R87 can move
+  room ownership after this checkpoint. Coordinate full suites and embed with
+  the other shared-checkout work.
 
 - Combined architectural review of `99d93c93` completed on 2026-12-26.
   [Assessment](../archive/reviews/architecture/v0.31.0-next-evidence.md) covers all five

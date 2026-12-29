@@ -23,6 +23,10 @@ func (s *Store) ThinkTankAttachmentPath(room ThinkTank, id string) (string, erro
 	return attachment.New(s.home).Path(ThinkTankAttachmentKey(room.CommandID), id)
 }
 
+func (s *Store) ThinkTankAttachmentReference(room ThinkTank, d attachment.Descriptor) (string, error) {
+	return attachment.New(s.home).ReferencePath(ThinkTankAttachmentKey(room.CommandID), d)
+}
+
 // Think Tank room state (FS-21, TS-14). The store is the sole authority for
 // rooms, membership, attempts, published entries, queued input and retained
 // activity. Room history deliberately has no agent/project foreign keys: it
@@ -177,6 +181,7 @@ type ThinkTank struct {
 	// JudgeInstructions reach only the judge; Attachments are room-owned goal
 	// files under ThinkTankAttachmentKey (FS-21.R54–R55).
 	JudgeInstructions string
+	JudgeBriefActor   *ThinkTankActor
 	Attachments       []attachment.Descriptor
 	// Pipeline origin is trusted host data set only by the stage transaction;
 	// standalone rooms leave it empty (TS-14.R19).
@@ -258,7 +263,9 @@ type ThinkTankMember struct {
 	// Instructions are the operator's immutable room-specific direction to
 	// this participant only (FS-21.R63). Omitted when empty so earlier
 	// create intents keep replaying (TS-14.R32).
-	Instructions string `json:",omitempty"`
+	Instructions string             `json:",omitempty"`
+	BriefSource  *ThinkTankBriefRef `json:",omitempty"`
+	BriefActor   *ThinkTankActor    `json:"-"`
 }
 
 type ThinkTankAttempt struct {
@@ -452,6 +459,9 @@ func newThinkTankID(prefix string, n int) (string, error) {
 type ThinkTankCreate struct {
 	CommandID string
 	Actor     ThinkTankActor `json:"-"`
+	// StorageCommandID is a server-generated key for this staging attempt.
+	// Agent request identity is held separately from attachment ownership.
+	StorageCommandID string `json:"-"`
 	// CallerIntent is the normalized agent request before resolving sources
 	// or reserving IDs. Human and pipeline creates retain their legacy intent.
 	CallerIntent []byte `json:"-"`
@@ -465,6 +475,7 @@ type ThinkTankCreate struct {
 	Members       []ThinkTankMember
 	// Omitted when empty so earlier replay intents keep matching (TS-14.R29).
 	JudgeInstructions string                  `json:",omitempty"`
+	JudgeBriefSource  *ThinkTankBriefRef      `json:",omitempty"`
 	Attachments       []attachment.Descriptor `json:",omitempty"`
 	// Pipeline origin and stage context; only the stage transaction sets them
 	// (TS-14.R19). Omitted from standalone intents so their replay is unchanged.
@@ -588,7 +599,7 @@ func thinkTankCreateIntent(c ThinkTankCreate) string {
 			id = ""
 		}
 		members[i] = ThinkTankMember{AgentID: id, Cap: m.Cap, MayLeave: m.MayLeave, SetupConfig: m.SetupConfig,
-			Instructions: m.Instructions}
+			Instructions: m.Instructions, BriefSource: m.BriefSource}
 	}
 	c.Members = members
 	// A multipart replay stores fresh opaque ids; content identity matches.
@@ -606,21 +617,33 @@ func thinkTankCreateIntent(c ThinkTankCreate) string {
 // launch effect (TS-14.R2). An exact replay of CommandID returns the original
 // room; a different request under the same id is a conflict.
 func (s *Store) CreateThinkTank(c ThinkTankCreate) (ThinkTankDetail, error) {
+	d, _, err := s.CommitThinkTankCreate(c)
+	return d, err
+}
+
+func NewThinkTankStorageCommandID() (string, error) {
+	return newThinkTankID("ttcmd_", 16)
+}
+
+// CommitThinkTankCreate reports whether this call inserted the room so a
+// replay never repeats retention, publication or scheduling.
+func (s *Store) CommitThinkTankCreate(c ThinkTankCreate) (ThinkTankDetail, bool, error) {
 	// Standalone creation cannot claim a pipeline origin (TS-14.R19).
 	c.PipelineRunID, c.PipelineStageID, c.PipelineTaskID, c.StageContext = "", "", "", ""
 	tx, err := s.db.Begin()
 	if err != nil {
-		return ThinkTankDetail{}, fmt.Errorf("state: begin create think tank: %w", err)
+		return ThinkTankDetail{}, false, fmt.Errorf("state: begin create think tank: %w", err)
 	}
 	defer tx.Rollback()
-	d, err := createThinkTankTx(tx, c)
+	var inserted bool
+	d, err := createThinkTankTx(tx, c, &inserted)
 	if err != nil {
-		return ThinkTankDetail{}, err
+		return ThinkTankDetail{}, false, err
 	}
 	if err := tx.Commit(); err != nil {
-		return ThinkTankDetail{}, fmt.Errorf("state: commit create think tank: %w", err)
+		return ThinkTankDetail{}, false, fmt.Errorf("state: commit create think tank: %w", err)
 	}
-	return d, nil
+	return d, inserted, nil
 }
 
 // ReplayAgentThinkTankCreate checks a normalized request before source
@@ -673,7 +696,7 @@ SELECT '', '' FROM think_tank_spent_creates WHERE command_key = ?`, key, key).Sc
 
 // createThinkTankTx is the one room-creation transaction body shared by
 // standalone and pipeline-stage creation (TS-09.R52, INV §2).
-func createThinkTankTx(tx *sql.Tx, c ThinkTankCreate) (ThinkTankDetail, error) {
+func createThinkTankTx(tx *sql.Tx, c ThinkTankCreate, inserted *bool) (ThinkTankDetail, error) {
 	var agentKey sql.NullString
 	var agentIntent string
 	if c.PipelineRunID != "" {
@@ -701,13 +724,31 @@ func createThinkTankTx(tx *sql.Tx, c ThinkTankCreate) (ThinkTankDetail, error) {
 		return ThinkTankDetail{}, err
 	}
 	if agentKey.Valid {
+		for i, m := range c.Members {
+			if m.SetupConfig != "" {
+				continue
+			}
+			var eligible bool
+			if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM agents
+WHERE agent_id = ? AND project = ? AND interface = 'chat' AND archived = 0)`, m.AgentID, m.Project).Scan(&eligible); err != nil {
+				return ThinkTankDetail{}, err
+			}
+			if !eligible {
+				return ThinkTankDetail{}, thinkTankInvalid("participant %d is no longer an eligible chat; choose another", i+1)
+			}
+		}
+	}
+	if agentKey.Valid {
 		// The receipt owns the caller's key. Give the legacy room row a
 		// separate opaque storage identity.
-		commandID, err := newThinkTankID("ttcmd_", 16)
-		if err != nil {
-			return ThinkTankDetail{}, err
+		if c.StorageCommandID == "" {
+			var err error
+			c.StorageCommandID, err = NewThinkTankStorageCommandID()
+			if err != nil {
+				return ThinkTankDetail{}, err
+			}
 		}
-		c.CommandID = commandID
+		c.CommandID = c.StorageCommandID
 	} else if d, err := replayLegacyThinkTankCreate(tx, c); !errors.Is(err, ErrNotFound) {
 		return d, err
 	}
@@ -764,29 +805,39 @@ func createThinkTankTx(tx *sql.Tx, c ThinkTankCreate) (ThinkTankDetail, error) {
 	if err != nil {
 		return ThinkTankDetail{}, fmt.Errorf("state: encode think tank attachments: %w", err)
 	}
+	judgeActor, err := resolveThinkTankBrief(tx, c.JudgeInstructions, c.JudgeBriefSource, true, c.Actor)
+	if err != nil {
+		return ThinkTankDetail{}, err
+	}
+	judgeActorJSON, _ := json.Marshal(judgeActor)
 	if _, err := tx.Exec(`
 INSERT INTO think_tanks(room_id, command_id, title, goal, origin_project, openings, phase, control,
   judge_config, judge_status, created_at, updated_at, create_intent,
   pipeline_run_id, pipeline_stage_id, pipeline_task_id, stage_context, judge_instructions, attachments,
-  actor_kind, actor_id, actor_name, agent_create_key, agent_create_intent)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  actor_kind, actor_id, actor_name, agent_create_key, agent_create_intent, judge_brief_actor)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		roomID, c.CommandID, title, c.Goal, c.OriginProject, c.Openings, phase, ThinkTankRunning,
 		c.JudgeConfig, judgeStatus, now, now, intent,
 		c.PipelineRunID, c.PipelineStageID, c.PipelineTaskID, c.StageContext, c.JudgeInstructions, string(files),
-		c.Actor.Kind, c.Actor.ID, c.Actor.Name, agentKey, agentIntent); err != nil {
+		c.Actor.Kind, c.Actor.ID, c.Actor.Name, agentKey, agentIntent, string(judgeActorJSON)); err != nil {
 		return ThinkTankDetail{}, fmt.Errorf("state: insert think tank: %w", err)
 	}
 	for i, m := range c.Members {
+		actor, err := resolveThinkTankBrief(tx, m.Instructions, m.BriefSource, false, c.Actor)
+		if err != nil {
+			return ThinkTankDetail{}, err
+		}
+		actorJSON, _ := json.Marshal(actor)
 		setup := ThinkTankSetupReady
 		if m.SetupConfig != "" {
 			setup = ThinkTankSetupPending
 		}
 		if _, err := tx.Exec(`
 INSERT INTO think_tank_members(room_id, agent_id, agent_name, project, role, ord, cap, may_leave,
-  state, setup_state, setup_config, instructions)
-VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  state, setup_state, setup_config, instructions, brief_actor)
+VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			roomID, m.AgentID, m.AgentName, m.Project, ThinkTankRoleParticipant, i, m.Cap, m.MayLeave,
-			ThinkTankMemberActive, setup, m.SetupConfig, m.Instructions); err != nil {
+			ThinkTankMemberActive, setup, m.SetupConfig, m.Instructions, string(actorJSON)); err != nil {
 			return ThinkTankDetail{}, fmt.Errorf("state: insert think tank member: %w", err)
 		}
 	}
@@ -799,6 +850,9 @@ VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			AgentName: "Pipeline", Project: c.OriginProject, Body: body}); err != nil {
 			return ThinkTankDetail{}, err
 		}
+	}
+	if inserted != nil {
+		*inserted = true
 	}
 	return readThinkTankDetail(tx, roomID)
 }
@@ -891,17 +945,17 @@ type thinkTankQueryer interface {
 const thinkTankColumns = `room_id, command_id, title, goal, origin_project, openings, phase, control, hold,
   end_reason, rotation, revision, judge_config, judge_status, judge_agent_id, judge_error,
   created_at, updated_at, ended_at, pipeline_run_id, pipeline_stage_id, pipeline_task_id, stage_context,
-  judge_instructions, attachments, actor_kind, actor_id, actor_name`
+  judge_instructions, attachments, actor_kind, actor_id, actor_name, judge_brief_actor`
 
 func scanThinkTank(row interface{ Scan(...any) error }) (ThinkTank, error) {
 	var r ThinkTank
-	var created, updated, files string
+	var created, updated, files, judgeActor string
 	var ended sql.NullString
 	if err := row.Scan(&r.RoomID, &r.CommandID, &r.Title, &r.Goal, &r.OriginProject, &r.Openings, &r.Phase,
 		&r.Control, &r.Hold, &r.EndReason, &r.Rotation, &r.Revision, &r.JudgeConfig, &r.JudgeStatus,
 		&r.JudgeAgentID, &r.JudgeError, &created, &updated, &ended,
 		&r.PipelineRunID, &r.PipelineStageID, &r.PipelineTaskID, &r.StageContext,
-		&r.JudgeInstructions, &files, &r.Actor.Kind, &r.Actor.ID, &r.Actor.Name); err != nil {
+		&r.JudgeInstructions, &files, &r.Actor.Kind, &r.Actor.ID, &r.Actor.Name, &judgeActor); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ThinkTank{}, ErrNotFound
 		}
@@ -909,6 +963,12 @@ func scanThinkTank(row interface{ Scan(...any) error }) (ThinkTank, error) {
 	}
 	if err := json.Unmarshal([]byte(files), &r.Attachments); err != nil {
 		return ThinkTank{}, fmt.Errorf("state: decode think tank attachments: %w", err)
+	}
+	if err := json.Unmarshal([]byte(judgeActor), &r.JudgeBriefActor); err != nil {
+		return ThinkTank{}, fmt.Errorf("state: decode judge brief actor: %w", err)
+	}
+	if r.JudgeInstructions != "" {
+		r.JudgeBriefActor = briefActorOr(r.JudgeBriefActor, r.Actor)
 	}
 	var err error
 	if r.CreatedAt, err = parseTime(created); err != nil {
@@ -925,17 +985,21 @@ func scanThinkTank(row interface{ Scan(...any) error }) (ThinkTank, error) {
 
 const thinkTankMemberColumns = `room_id, agent_id, agent_name, project, role, ord, cap, completed,
   may_leave, state, checkpoint, setup_state, setup_config, setup_error, launch_generation, stop_teardown,
-  instructions`
+  instructions, brief_actor`
 
 func scanThinkTankMember(row interface{ Scan(...any) error }) (ThinkTankMember, error) {
 	var m ThinkTankMember
+	var actor string
 	if err := row.Scan(&m.RoomID, &m.AgentID, &m.AgentName, &m.Project, &m.Role, &m.Order, &m.Cap,
 		&m.Completed, &m.MayLeave, &m.State, &m.Checkpoint, &m.SetupState, &m.SetupConfig,
-		&m.SetupError, &m.LaunchGeneration, &m.StopTeardown, &m.Instructions); err != nil {
+		&m.SetupError, &m.LaunchGeneration, &m.StopTeardown, &m.Instructions, &actor); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return ThinkTankMember{}, ErrNotFound
 		}
 		return ThinkTankMember{}, fmt.Errorf("state: scan think tank member: %w", err)
+	}
+	if err := json.Unmarshal([]byte(actor), &m.BriefActor); err != nil {
+		return ThinkTankMember{}, fmt.Errorf("state: decode participant brief actor: %w", err)
 	}
 	return m, nil
 }
@@ -999,6 +1063,9 @@ func readThinkTankRoster(q thinkTankQueryer, roomID string) (ThinkTank, []ThinkT
 		if err != nil {
 			rows.Close()
 			return ThinkTank{}, nil, err
+		}
+		if m.Instructions != "" {
+			m.BriefActor = briefActorOr(m.BriefActor, room.Actor)
 		}
 		members = append(members, m)
 	}
@@ -2040,11 +2107,12 @@ func (s *Store) DeleteThinkTank(roomID string) error {
 SELECT agent_create_key FROM think_tanks WHERE room_id = ? AND agent_create_key IS NOT NULL`, roomID); err != nil {
 		return fmt.Errorf("state: retain spent room creation: %w", err)
 	}
-	// Room-owned goal files go first, so a failed cleanup keeps the room and
-	// its ownership retryable, as DeleteAgent does (FS-21.R54).
-	if s.home != "" && len(d.Room.Attachments) > 0 {
-		if err := attachment.New(s.home).DeleteConversation(ThinkTankAttachmentKey(d.Room.CommandID)); err != nil {
-			return fmt.Errorf("state: remove think tank attachments: %w", err)
+	// Journal exact copies in the deletion transaction. A reused command
+	// key or a concurrent staging attempt may own other copies in this store.
+	for _, file := range d.Room.Attachments {
+		if _, err := tx.Exec(`INSERT INTO think_tank_blob_cleanup(command_id, blob_id) VALUES (?, ?)`,
+			d.Room.CommandID, file.ID); err != nil {
+			return fmt.Errorf("state: record room attachment cleanup: %w", err)
 		}
 	}
 	if _, err := tx.Exec(`DELETE FROM think_tanks WHERE room_id = ?`, roomID); err != nil {
@@ -2052,6 +2120,11 @@ SELECT agent_create_key FROM think_tanks WHERE room_id = ? AND agent_create_key 
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("state: commit delete think tank: %w", err)
+	}
+	if len(d.Room.Attachments) != 0 {
+		if err := s.DrainThinkTankBlobCleanup(d.Room.CommandID); err != nil {
+			return errors.Join(ErrThinkTankBlobCleanup, err)
+		}
 	}
 	return nil
 }

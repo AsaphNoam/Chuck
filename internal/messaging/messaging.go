@@ -37,6 +37,7 @@ type Server struct {
 	tasks             TaskControl
 	peers             PeerControl
 	followUps         FollowUpControl
+	thinkTankAccess   ThinkTankAccess
 	addressable       func() ([]state.LiveAgent, error)
 	projectAvailable  func(project string) (bool, error)
 	pipelines         *pipeline.Manager
@@ -358,6 +359,8 @@ func New(store *state.Store, log *slog.Logger) *Server {
 		Description: "Submit your current Think Tank turn once: reply with a message, pass a discussion turn when you have nothing useful to add, leave (only when permitted, optionally with a final message), or decline_closing on a closing turn. It is published when your turn completes.",
 	}, s.handleSubmitThinkTankTurn)
 
+	s.registerThinkTankAccess()
+
 	// getServer resolves the per-request server. Reading the token header here
 	// proves the per-agent session binding arrives over the transport (§3.1);
 	// 5.2 uses it to scope tool identity. One shared server for now.
@@ -370,6 +373,11 @@ func New(store *state.Store, log *slog.Logger) *Server {
 		return s.mcp
 	}, nil)
 	s.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Bounds the JSON transport before tool decoding. A full Think Tank
+		// goal-file upload uses at most 25 MiB plus base64 and setup framing.
+		if r.Method == http.MethodPost {
+			r.Body = http.MaxBytesReader(w, r.Body, 36<<20)
+		}
 		token := r.Header.Get(TokenHeader)
 		opened, _ := s.LookupSession(token)
 		transport.ServeHTTP(w, r)

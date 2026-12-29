@@ -1033,6 +1033,9 @@ WHERE room_id = ? AND agent_id = ? ORDER BY ord LIMIT 1`, roomID, req.CallerAgen
 	if err != nil {
 		return ThinkTankReadPage{}, err
 	}
+	if member.Instructions != "" {
+		member.BriefActor = briefActorOr(member.BriefActor, room.Actor)
+	}
 	var latest int64
 	if err := tx.QueryRow(`SELECT COALESCE(MAX(seq), 0) FROM think_tank_entries WHERE room_id = ?`, roomID).Scan(&latest); err != nil {
 		return ThinkTankReadPage{}, fmt.Errorf("state: read think tank head: %w", err)

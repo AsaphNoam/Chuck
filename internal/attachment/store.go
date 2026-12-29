@@ -194,6 +194,37 @@ func (s *Store) Path(agentID, id string) (string, error) {
 	return filepath.Join(s.agentDir(agentID), id, "blob"), nil
 }
 
+// ReferencePath resolves recorded attachment metadata for a separate, ordinary
+// file-tool read. It checks identity and file type without opening the blob.
+func (s *Store) ReferencePath(agentID string, expected Descriptor) (string, error) {
+	if !validAgentID(agentID) {
+		return "", ErrInvalidAgent
+	}
+	if !validID(expected.ID) {
+		return "", ErrInvalidID
+	}
+	dir := filepath.Join(s.agentDir(agentID), expected.ID)
+	if err := checkDirChain(s.root, filepath.Join("sessions", agentID, "attachments", expected.ID)); err != nil {
+		return "", err
+	}
+	d, err := readManifest(filepath.Join(dir, "manifest.json"))
+	if err != nil {
+		return "", err
+	}
+	if d != expected {
+		return "", errors.New("attachment: manifest identity mismatch")
+	}
+	path := filepath.Join(dir, "blob")
+	info, err := os.Lstat(path)
+	if err != nil {
+		return "", err
+	}
+	if !info.Mode().IsRegular() || info.Size() != d.Size {
+		return "", errors.New("attachment: invalid stored blob")
+	}
+	return path, nil
+}
+
 func (s *Store) Remove(agentID, id string) error {
 	if !validAgentID(agentID) {
 		return ErrInvalidAgent

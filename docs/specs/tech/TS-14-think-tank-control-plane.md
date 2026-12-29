@@ -518,6 +518,20 @@ queued or held state, including the recovery target when one exists.
 | `send_think_tank_message`, `annotate_think_tank` | Room, body and optional mentions, or anchored batch with overall instruction and delivery target |
 | `control_think_tank` | Room, expected revision, pause/resume/end/retry/increase/delete. Retry target and applicable attempt or judge settings, participant and expected/new limit for increase, confirmed room ID for deletion |
 
+The setup, save and inspection checkpoint uses `setup` for the complete roster and
+judge settings. Template-only creation places fresh launches in `origin_project`.
+Edited setups carry `brief_source` on a participant or `judge_brief_source` on the judge.
+A source names `template_id` and either a zero-based `row` or `judge: true`.
+Creation returns `room_id`, `accepted` and the separate `current` setup state.
+The portable library returns template list summaries and paged template details.
+Discovery and inspection return `items`, `complete` and, when needed, `next_cursor`.
+Each item has a `position` and `kind`. A large `value` uses ordered UTF-8
+`json_fragment` pieces at that position, with byte `offset` and `continues`.
+Concatenate those pieces before decoding the value. Room listings keep their initial
+high-water position across deletion and new insertion. Detail continuations refuse
+a changed revision or projection. A synthesis view sets `available` only when
+the published entry exists.
+
 R22–R28 extend the initial interface inventory additively; the existing v1 fields and actions remain.
 
 R18's initial REST family is `/api/think-tanks`: `POST` create/setup, bounded `GET` list, `GET /{id}`

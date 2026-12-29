@@ -18,6 +18,7 @@ type thinkTankTemplateSetupRequest struct {
 	Openings          bool                          `json:"openings"`
 	Judge             *launchRequest                `json:"judge,omitempty"`
 	JudgeInstructions string                        `json:"judge_instructions,omitempty"`
+	JudgeBriefSource  *state.ThinkTankBriefRef      `json:"judge_brief_source,omitempty"`
 }
 
 type thinkTankTemplateSaveRequest struct {
@@ -53,11 +54,12 @@ func thinkTankTemplateSave(req thinkTankTemplateSaveRequest, actor state.ThinkTa
 	save := state.ThinkTankTemplateSave{CommandID: req.CommandID, Actor: actor, Name: req.Name, RoomID: req.RoomID}
 	if req.Setup != nil {
 		draft := &state.ThinkTankTemplateDraft{Participants: []state.ThinkTankTemplateDraftRow{}, Openings: req.Setup.Openings,
-			Judge: templateLaunchChoice(req.Setup.Judge), JudgeInstructions: strings.TrimSpace(req.Setup.JudgeInstructions)}
+			Judge: templateLaunchChoice(req.Setup.Judge), JudgeInstructions: strings.TrimSpace(req.Setup.JudgeInstructions),
+			JudgeBriefSource: req.Setup.JudgeBriefSource}
 		for _, p := range req.Setup.Participants {
 			draft.Participants = append(draft.Participants, state.ThinkTankTemplateDraftRow{AgentID: p.AgentID,
 				Launch: templateLaunchChoice(p.New), Limit: p.Limit, MayLeave: p.MayLeave == nil || *p.MayLeave,
-				Instructions: strings.TrimSpace(p.Instructions)})
+				Instructions: strings.TrimSpace(p.Instructions), BriefSource: p.BriefSource})
 		}
 		save.Draft = draft
 	}

@@ -223,3 +223,25 @@ func TestEchoedRoomReadOmitsParticipantInstructions(t *testing.T) {
 		t.Fatalf("echoed result lost its public fields: %s", ev.Data)
 	}
 }
+
+func TestThinkTankSupervisionEchoStaysOutOfPublishedEvents(t *testing.T) {
+	c, h, _, ch := startPermAgent(t, false, "")
+	as, err := c.lookup(h.AgentID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := activityScope{}
+	c.mapScoped(as, scope, "tool_call", json.RawMessage(
+		`{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"r1","title":"chuck-messaging: create_think_tank","rawInput":{"goal":"PRIVATE_INPUT"}}}`))
+	event := waitForEvent(t, ch, EvToolCall)
+	if strings.Contains(string(event.Data), "PRIVATE_INPUT") || !strings.Contains(string(event.Data), "create_think_tank") {
+		t.Fatalf("private call event = %s", event.Data)
+	}
+	// This adapter emits no name on the terminal update.
+	c.mapScoped(as, scope, "tool_call_update", json.RawMessage(
+		`{"sessionId":"s","update":{"sessionUpdate":"tool_call_update","toolCallId":"r1","status":"completed","content":[{"type":"text","text":"PRIVATE_BODY"}]}}`))
+	event = waitForEvent(t, ch, EvToolResult)
+	if strings.Contains(string(event.Data), "PRIVATE_BODY") {
+		t.Fatalf("private result event = %s", event.Data)
+	}
+}

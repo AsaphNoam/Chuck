@@ -1452,6 +1452,27 @@ ALTER TABLE think_tank_templates ADD COLUMN agent_save_key TEXT;
 CREATE UNIQUE INDEX idx_think_tank_agent_template_save ON think_tank_templates(agent_save_key)
  WHERE agent_save_key IS NOT NULL;`,
 	},
+	{
+		version: 112,
+		// Brief authorship survives reuse; exact goal-file cleanup survives
+		// a crash after the room deletion commits (TS-14.R36–R37).
+		sql: `
+ALTER TABLE think_tanks ADD COLUMN judge_brief_actor TEXT NOT NULL DEFAULT 'null';
+ALTER TABLE think_tank_members ADD COLUMN brief_actor TEXT NOT NULL DEFAULT 'null';
+CREATE TABLE think_tank_blob_cleanup (
+  command_id TEXT NOT NULL,
+  blob_id TEXT NOT NULL,
+  PRIMARY KEY(command_id, blob_id)
+);
+CREATE TABLE think_tank_discovery (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  room_id TEXT NOT NULL UNIQUE REFERENCES think_tanks(room_id) ON DELETE CASCADE
+);
+INSERT INTO think_tank_discovery(room_id) SELECT room_id FROM think_tanks ORDER BY rowid;
+CREATE TRIGGER think_tank_discovery_insert AFTER INSERT ON think_tanks BEGIN
+  INSERT INTO think_tank_discovery(room_id) VALUES (NEW.room_id);
+END;`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

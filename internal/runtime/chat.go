@@ -28,6 +28,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/configsource"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/strutil"
+	"github.com/AsaphNoam/Chuck/internal/toolresult"
 	"github.com/AsaphNoam/Chuck/internal/wsl"
 )
 
@@ -2835,7 +2836,14 @@ func (c *ChatRuntime) mapScoped(as *agentState, scope activityScope, kind string
 	if scope.ActivityID == "" && isSubagentUpdate(kind) && as.capabilities().Subagents && c.onSubagentUpdate(as, params) {
 		return
 	}
-	for _, m := range mapSessionUpdateImages(params, func(b acpContentBlock, toolID string) AssistantImageData { return c.persistImage(as, b, toolID) }) {
+	privateCall := func(toolID string) string {
+		as.mu.Lock()
+		defer as.mu.Unlock()
+		return toolresult.PrivateThinkTankTool(as.turn.toolNames[scope.toolCallID(toolID)])
+	}
+	for _, m := range mapSessionUpdateWithPrivacy(params, func(b acpContentBlock, toolID string) AssistantImageData {
+		return c.persistImage(as, b, toolID)
+	}, privateCall) {
 		m = scopeMapped(scope, m)
 		var ok bool
 		if m, ok = as.admitToolInput(scope, m); !ok {
@@ -4010,6 +4018,10 @@ func (as *agentState) admitToolInput(scope activityScope, m mappedEvent) (mapped
 	defer as.mu.Unlock()
 	switch d := m.Data.(type) {
 	case ToolCallData:
+		if name := toolresult.PrivateThinkTankTool(d.Name, d.Title); name != "" {
+			d.Name, d.Title, d.Args = name, name, json.RawMessage(`{}`)
+			m.Data = d
+		}
 		if as.turn.toolInputs == nil {
 			as.turn.toolInputs = map[string]*openToolInput{}
 			as.turn.toolNames = map[string]string{}
@@ -4030,6 +4042,10 @@ func (as *agentState) admitToolInput(scope activityScope, m mappedEvent) (mapped
 		if !open {
 			return m, false
 		}
+		if name := toolresult.PrivateThinkTankTool(as.turn.toolNames[d.ToolCallID], d.Name, d.Title); name != "" {
+			as.turn.toolNames[d.ToolCallID] = name
+			d.Name, d.Title, d.Args = name, name, json.RawMessage(`{}`)
+		}
 		if d.Title == "" {
 			d.Title = in.title
 		}
@@ -4047,6 +4063,12 @@ func (as *agentState) admitToolInput(scope activityScope, m mappedEvent) (mapped
 		}
 		m.Data = d
 	case ToolResultData:
+		if toolresult.PrivateThinkTankTool(as.turn.toolNames[d.ToolCallID]) != "" ||
+			strings.Contains(string(d.Content), toolresult.PrivateThinkTankResult) ||
+			strings.Contains(d.Error, toolresult.PrivateThinkTankResult) {
+			d.Content, d.Error = json.RawMessage("null"), ""
+			m.Data = d
+		}
 		// The name stays until applyEventStatus reports the result with it.
 		as.dropToolInputLocked(d.ToolCallID)
 	}

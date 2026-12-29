@@ -148,10 +148,10 @@ func TestEmbeddedSkillUsesBoundedProgressiveReferences(t *testing.T) {
 		}
 	}
 	// FS-18.R19: the room reference names the current tools and frames the
-	// ceiling as a maximum without granting room control.
+	// ceiling as a maximum and explains independent setup and inspection.
 	room := string(files["references/think-tanks.md"])
 	for _, phrase := range []string{"`read_think_tank`", "`submit_think_tank_turn`", "ceiling, not a quota",
-		"cannot create, end, pause, or delete rooms"} {
+		"`create_think_tank`", "`inspect_think_tank`", "`request_id`"} {
 		if !strings.Contains(room, phrase) {
 			t.Errorf("think tank reference is missing %q", phrase)
 		}

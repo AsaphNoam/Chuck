@@ -18,6 +18,9 @@ import (
 // and is logged rather than disabling attachment delivery for every conversation.
 func (s *Server) recoverAttachmentStorage() error {
 	store := attachment.New(s.configStore.Home())
+	if err := s.stateStore.DrainThinkTankBlobCleanup(""); err != nil {
+		s.log.Error("retry Think Tank attachment cleanup", "err", err)
+	}
 	if err := store.CleanupTemps(); err != nil {
 		return err
 	}
