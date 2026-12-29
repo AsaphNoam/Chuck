@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -51,24 +50,23 @@ func (c *ChatRuntime) prepareChatProcess(ctx context.Context, spec *LaunchSpec, 
 
 	actx, acancel := context.WithCancel(context.Background())
 	as := &agentState{
-		agentID:                spec.Agent.AgentID,
-		store:                  c.store,
-		edits:                  &c.edits,
-		generation:             spec.Generation,
-		roots:                  append([]string{spec.Cwd}, spec.StartAddDirs()...),
-		cmd:                    cmd,
-		pgid:                   pgid,
-		processBirth:           birth,
-		questionGroupQualified: ad.Type() == "codex-acp" && spec.ProviderSource == providerexec.SourceBundled,
-		hub:                    NewHub(),
-		stdin:                  stdin,
-		stderr:                 newRingBuffer(16 * 1024),
-		stderrDone:             make(chan struct{}),
-		persistenceDone:        make(chan struct{}),
-		ctx:                    actx,
-		cancel:                 acancel,
-		skipPerms:              spec.SkipPerms,
-		autoApproveTools:       copyStringSet(spec.AutoApproveTools),
+		agentID:          spec.Agent.AgentID,
+		store:            c.store,
+		edits:            &c.edits,
+		generation:       spec.Generation,
+		roots:            append([]string{spec.Cwd}, spec.StartAddDirs()...),
+		cmd:              cmd,
+		pgid:             pgid,
+		processBirth:     birth,
+		hub:              NewHub(),
+		stdin:            stdin,
+		stderr:           newRingBuffer(16 * 1024),
+		stderrDone:       make(chan struct{}),
+		persistenceDone:  make(chan struct{}),
+		ctx:              actx,
+		cancel:           acancel,
+		skipPerms:        spec.SkipPerms,
+		autoApproveTools: copyStringSet(spec.AutoApproveTools),
 		turn: currentTurn{
 			toolNames: map[string]string{},
 			pending:   map[string]*pendingPerm{},

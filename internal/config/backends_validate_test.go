@@ -311,7 +311,4 @@ func TestValidateBackendsConfig_ProviderMode(t *testing.T) {
 			t.Errorf("%s/%q: want %s, got %v", tc.typ, tc.mode, tc.code, ve)
 		}
 	}
-	if (Backend{}).EffectiveProviderMode() != ProviderModeInstalled {
-		t.Fatal("omitted mode must mean installed")
-	}
 }

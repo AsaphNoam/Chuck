@@ -66,7 +66,7 @@ func (s *Server) launchSpecFromSelection(in startSpec, hookEnv map[string]string
 		// unverifiable, which the final boundary refuses.
 		identity = in.provider.AntigravityExecutionIdentity()
 		admitted = identity
-		if admitted == "" && in.provider.Available() && in.provider.Source != providerexec.SourceBundled {
+		if admitted == "" && in.provider.Available() {
 			admitted = providerexec.AntigravityIdentityUnverifiable
 		}
 	}
@@ -95,7 +95,6 @@ func (s *Server) launchSpecFromSelection(in startSpec, hookEnv map[string]string
 		QuotaCheckEnv:                s.quotaCheckEnv(backend, model, in.providerEnv),
 		ProviderExecutable:           in.provider.Path,
 		ProviderSource:               in.provider.Source,
-		AntigravityBundleDigest:      in.provider.Digest,
 		AntigravityExecutionIdentity: admitted,
 		SkipPerms:                    snap.SkipPermissions,
 		LastSessionID:                snap.LastSessionID,

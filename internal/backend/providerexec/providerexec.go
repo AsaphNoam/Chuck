@@ -5,10 +5,8 @@
 // cannot drift between paths (INV §2).
 //
 // Resolution never executes anything: it only reads the environment and
-// stats the filesystem. A backend's provider_mode chooses the source first:
-// Installed resolves the user's override layers then discovery; Bundled uses
-// only the running release's managed provider. Neither mode falls through to
-// the other.
+// stats the filesystem. Installed executables resolve through the user's
+// override layers, then discovery when no explicit override wins.
 package providerexec
 
 import (
@@ -19,7 +17,6 @@ import (
 	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
-	"github.com/AsaphNoam/Chuck/internal/release"
 	"github.com/AsaphNoam/Chuck/internal/wsl"
 )
 
@@ -28,7 +25,7 @@ var windowsDrives = wsl.WindowsDrives
 const mountProblem = "Cannot verify Linux executables. Check /proc/self/mounts inside Ubuntu and retry."
 
 // RuntimeRootEnv names the managed runtime root the release wrapper publishes
-// (TS-06.R30). It is absent for source builds, which have no bundle.
+// (TS-06.R49). It is absent for source builds.
 const RuntimeRootEnv = "CHUCK_RUNTIME_ROOT"
 
 // Sources identify which configuration layer won (TS-03.R52).
@@ -37,16 +34,14 @@ const (
 	SourceAmbient  = "ambient"
 	SourceBackend  = "backend"
 	SourceModel    = "model"
-	SourceBundled  = "bundled"
 )
 
 // States are the bounded resolution outcomes (TS-03.R52).
 const (
-	StateAvailable         = "available"
-	StateMissing           = "missing"
-	StateNotExecutable     = "not_executable"
-	StateInvalid           = "invalid"
-	StateBundleUnavailable = "bundle_unavailable"
+	StateAvailable     = "available"
+	StateMissing       = "missing"
+	StateNotExecutable = "not_executable"
+	StateInvalid       = "invalid"
 )
 
 // Provider is one Claude/Codex provider the resolver knows.
@@ -97,19 +92,6 @@ func ResolveAdapter(in Input) (Selection, bool) {
 		return Selection{}, false
 	}
 	process := envMap(in.ProcessEnv)
-	if in.Mode == config.ProviderModeBundled {
-		sel := Selection{Provider: p, Mode: in.Mode, Source: SourceBundled, State: StateBundleUnavailable}
-		if in.InvalidBundle {
-			sel.Problem = "Antigravity's saved source needs repair. Choose Installed in Settings to clear it."
-			return sel, true
-		}
-		root := process[RuntimeRootEnv]
-		if component, _, err := release.SelectedAntigravity(root, ""); err == nil {
-			sel.Path = release.BundledPath(root, p.ID)
-			sel.State, sel.Version, sel.Digest = StateAvailable, component.Version, component.SHA256
-		}
-		return sel, true
-	}
 	pathEnv := process["PATH"]
 	if v, ok := in.BackendEnv["PATH"]; ok {
 		pathEnv = v
@@ -117,7 +99,7 @@ func ResolveAdapter(in Input) (Selection, bool) {
 	if v, ok := in.ModelEnv["PATH"]; ok {
 		pathEnv = v
 	}
-	sel := Selection{Provider: p, Mode: "installed", Source: SourceDetected, State: StateMissing}
+	sel := Selection{Provider: p, Source: SourceDetected, State: StateMissing}
 	drives, err := windowsDrives()
 	if err != nil {
 		sel.State, sel.Problem = StateInvalid, mountProblem
@@ -134,25 +116,21 @@ func ResolveAdapter(in Input) (Selection, bool) {
 func AdapterForBackend(be config.Backend, model config.Model) (Selection, bool) {
 	home, _ := os.UserHomeDir()
 	return ResolveAdapter(Input{
-		BackendType:   be.Type,
-		Mode:          be.EffectiveProviderMode(),
-		InvalidBundle: be.InvalidAntigravityBundleSelection(),
-		ProcessEnv:    os.Environ(),
-		BackendEnv:    be.Env,
-		ModelEnv:      model.Env,
-		Home:          home,
+		BackendType: be.Type,
+		ProcessEnv:  os.Environ(),
+		BackendEnv:  be.Env,
+		ModelEnv:    model.Env,
+		Home:        home,
 	})
 }
 
 // Input is everything resolution depends on. ProcessEnv is the dashboard's
 // own environment (os.Environ), BackendEnv/ModelEnv are the saved layers.
 type Input struct {
-	BackendType   string
-	Mode          string // "" | "installed" | "bundled"
-	InvalidBundle bool
-	ProcessEnv    []string
-	BackendEnv    map[string]string
-	ModelEnv      map[string]string
+	BackendType string
+	ProcessEnv  []string
+	BackendEnv  map[string]string
+	ModelEnv    map[string]string
 	// Home is the user's home directory for the fixed discovery fallbacks.
 	Home string
 }
@@ -160,14 +138,11 @@ type Input struct {
 // Selection is the resolved provider for the next process start.
 type Selection struct {
 	Provider Provider
-	Mode     string
 	Source   string
 	// Path is the absolute launcher path, preserved as found (a symlink is not
 	// pinned to its target). Empty when nothing usable was found.
 	Path    string
 	State   string
-	Version string
-	Digest  string
 	Problem string
 	// Override is the raw winning override value, when one won.
 	Override string
@@ -185,14 +160,7 @@ func Resolve(in Input) (Selection, bool) {
 	}
 	process := envMap(in.ProcessEnv)
 	root := process[RuntimeRootEnv]
-	if in.Mode == "bundled" {
-		sel := Selection{Provider: p, Mode: "bundled", Source: SourceBundled, State: StateBundleUnavailable}
-		if path := BundledPath(root, p.ID); path != "" && isExecutableFile(path) {
-			sel.Path, sel.State = path, StateAvailable
-		}
-		return sel, true
-	}
-	sel := Selection{Provider: p, Mode: "installed"}
+	sel := Selection{Provider: p}
 	// Model > backend > inherited environment; an effective empty value
 	// requests discovery rather than falling to a lower layer.
 	value, source, set := "", "", false
@@ -271,7 +239,6 @@ func ForBackend(be config.Backend, model config.Model) (Selection, bool) {
 	home, _ := os.UserHomeDir()
 	return Resolve(Input{
 		BackendType: be.Type,
-		Mode:        be.EffectiveProviderMode(),
 		ProcessEnv:  os.Environ(),
 		BackendEnv:  be.Env,
 		ModelEnv:    model.Env,
@@ -308,20 +275,6 @@ func Env(base []string, layers ...map[string]string) []string {
 		out = append(out, k+"="+merged[k])
 	}
 	return out
-}
-
-// BundledPath is the release-relative native provider executable inside the
-// managed runtime root (TS-06.R30): the Claude Agent SDK's platform package
-// binary and Codex's platform vendor binary. Empty without a managed root or
-// on a platform the release does not package.
-func BundledPath(root, providerID string) string {
-	return release.BundledPath(root, providerID)
-}
-
-// BundledRelPath is the path below the managed runtime root. Release assembly
-// verifies the same paths so the layout and the resolver cannot disagree.
-func BundledRelPath(providerID, goos, goarch string) string {
-	return release.BundledRelPath(providerID, goos, goarch)
 }
 
 // SystemDirs are the common package-manager locations searched after PATH and

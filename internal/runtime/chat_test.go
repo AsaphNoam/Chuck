@@ -1340,7 +1340,7 @@ func TestModelRejectionReportsAnOutdatedSelectedClaude(t *testing.T) {
 		source, exe string
 		want        []string
 	}{
-		{source: "bundled", want: []string{"Chuck bundle", "choose Installed provider", "update Chuck"}},
+		{source: "backend", exe: "/opt/tools/claude", want: []string{"update the Claude Code at /opt/tools/claude"}},
 		{source: "detected", exe: "/Users/me/.local/bin/claude", want: []string{"update the Claude Code at /Users/me/.local/bin/claude"}},
 	} {
 		c, spec := newChatTest(t, "stream_text")
@@ -1373,7 +1373,8 @@ func TestResumeProviderIncompatibilityDoesNotReplaceTheSession(t *testing.T) {
 	newDump := filepath.Join(t.TempDir(), "new_params.json")
 	data, _ := json.Marshal(map[string]string{"details": claudeTooOldData})
 	spec.Env = append(spec.Env, "FAKEACP_LOAD_REJECT_DATA="+string(data), "FAKEACP_NEW_DUMP="+newDump)
-	spec.ProviderSource = "bundled"
+	spec.ProviderSource = "backend"
+	spec.ProviderExecutable = "/opt/tools/claude"
 
 	_, err := c.Resume(context.Background(), spec, "prior-session-id")
 	if !errors.Is(err, ErrProviderIncompatible) {
@@ -1381,8 +1382,8 @@ func TestResumeProviderIncompatibilityDoesNotReplaceTheSession(t *testing.T) {
 	}
 	// The selected source travels with the typed error (TS-04.R76).
 	var tooOld *ProviderTooOldError
-	if !errors.As(err, &tooOld) || tooOld.Source != "bundled" || !strings.Contains(err.Error(), "Chuck bundle") {
-		t.Fatalf("Resume error = %v, want the bundled source and its repair", err)
+	if !errors.As(err, &tooOld) || tooOld.Source != "backend" || !strings.Contains(err.Error(), "update the Claude Code at /opt/tools/claude") {
+		t.Fatalf("Resume error = %v, want the selected path and its repair", err)
 	}
 	if _, statErr := os.Stat(newDump); !errors.Is(statErr, os.ErrNotExist) {
 		t.Fatal("session/new replaced the conversation after a provider incompatibility")

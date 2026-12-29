@@ -71,7 +71,7 @@ Linux paths for saved attachments too. A Windows path like `C:\work\my-app` typi
 appears as `/mnt/c/work/my-app` in Ubuntu. Chuck never translates paths or moves your
 files. Windows-mounted storage is outside the tested setup.
 
-In **Settings → Backends**, choose a CLI installed in Ubuntu or the Chuck bundle.
+Install the provider CLI inside Ubuntu. **Settings → Backends** shows the resolved executable.
 Sign in inside Ubuntu, for example with `"$HOME/.local/share/chuck/bin/chuck" auth codex`
 or the same command with `auth claude`. Chuck skips Windows drive launchers on PATH.
 Clear a Windows executable override or point it at the Linux installation. Chuck does

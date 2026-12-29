@@ -474,7 +474,7 @@ Antigravity distribution cancelled. Installed Antigravity qualification remains 
     distribution, display present and absent, scripted install, update, rollback,
     default and custom ports, Windows port conflict and unavailable forwarding.
   - Put Windows shims first on PATH. Check symlinks, explicit provider and login
-    overrides, Linux markers and Bundle. Use a Linux-home repository. Verify REST,
+    overrides and Linux markers. Use a Linux-home repository. Verify REST,
     SSE, terminal WebSocket input, approval, file save and browser reconnect.
   - For ARCH-POST030-3, keep a chat and terminal running across host sleep and
     a WSL clock correction. Check both survive periodic reconciliation, then verify

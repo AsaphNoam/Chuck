@@ -78,10 +78,8 @@ type LaunchSpec struct {
 	// directly; chat receives it through the adapter's override key in Env.
 	// Empty for other backend types.
 	ProviderExecutable string
-	// ProviderSource is the winning selection source ("bundled" for an
-	// explicit Chuck bundle), so failures name the right repair.
-	ProviderSource          string
-	AntigravityBundleDigest string
+	// ProviderSource is the winning installed selection layer.
+	ProviderSource string
 	// AntigravityExecutionIdentity is the identity admitted at lifecycle
 	// preflight. Installed starts recheck it at the final child and terminal
 	// permit boundaries (TS-04.R137).

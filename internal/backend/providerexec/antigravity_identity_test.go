@@ -82,8 +82,8 @@ func TestAdmitAntigravityInstalledRefusesChangedLauncher(t *testing.T) {
 	if _, err := AdmitAntigravityInstalled(SourceDetected, launcher, launcher, identity); !errors.Is(err, ErrAntigravityExecutableChanged) {
 		t.Fatalf("missing launcher admitted: %v", err)
 	}
-	if _, err := AdmitAntigravityInstalled(SourceBundled, launcher, launcher, identity); err != nil {
-		t.Fatalf("Bundled is checked by AntigravityChild, got %v", err)
+	if _, err := AdmitAntigravityInstalled("bundled", launcher, launcher, identity); !errors.Is(err, ErrAntigravityExecutableChanged) {
+		t.Fatalf("obsolete bundled source admitted: %v", err)
 	}
 }
 

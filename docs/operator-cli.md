@@ -44,7 +44,10 @@ Use `scripts/release/install.sh --version VERSION` from the supporting Chuck
 release for the first upgrade from v0.29.0. Replace `VERSION` with that release's
 version number. The v0.29.0 updater refuses the new archive layout. Once the
 installer completes the cutover, use the stable `chuck update` command for later
-updates and rollback, including while a predecessor is current.
+updates and rollback, including while a predecessor is current. The first
+upgrade across the removal of bundled provider executables also uses the new
+release's installer. A writer that expects the provider files refuses the
+smaller archive. Once the new installer completes, use the stable command again.
 
 `chuck update --check` reports a pending release recovery. Retry with the same
 stable command or supporting installer to settle it, then check the selected
@@ -53,9 +56,6 @@ after reporting the settled pair. If the writer or command is missing, run the
 supporting installer for the selected writer's version. An unreconciled tree can
 be preserved by installing into a separate `CHUCK_APP_ROOT`.
 
-Predecessor versions run Installed Antigravity. Keep
-`CHUCK_ANTIGRAVITY_BUNDLE_SELECTION` in the backend's environment settings while
-downgraded to preserve its saved choice when you return to a supporting release.
 Application rollback preserves the database and its schema version. After a newer
 Chuck release migrates the database, the v0.29.0 dashboard cannot open the same
 home if the schema is newer than it supports. If startup reports a newer state

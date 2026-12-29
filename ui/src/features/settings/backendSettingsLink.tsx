@@ -8,7 +8,6 @@ export function backendSettingsHref(backendId: string): string {
 export function isProviderSetupErrorCode(code: unknown): code is string {
   return code === "provider_executable_missing" ||
     code === "provider_executable_invalid" ||
-    code === "bundled_provider_unavailable" ||
     code === "provider_incompatible";
 }
 

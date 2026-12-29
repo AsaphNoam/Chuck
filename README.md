@@ -49,9 +49,9 @@ worktree, run Claude Code in an embedded terminal, and be driven entirely from t
 ## Install
 
 Releases support **Apple-silicon Macs** and **Ubuntu 24.04 and 26.04 LTS** (desktop or server, x64
-or ARM64), and include private copies of Claude Code and Codex. The same command installs the
-right build for your computer, without administrator access. Sign in to the provider you choose.
-You can select either a bundled copy or an existing local installation in **Settings → Backends**.
+or ARM64). The same command installs the right build without administrator access. Install your
+provider CLI separately and sign in to use it in Chuck. **Settings → Backends** shows the
+executable Chuck will use on the next start.
 
 ```sh
 curl -fsSLo install.sh https://github.com/AsaphNoam/Chuck/releases/latest/download/install.sh
@@ -111,10 +111,8 @@ chuck update            # asks before downloading
 chuck update --rollback # back to the previous Chuck release
 ```
 
-By default Chuck runs **your installed** Claude Code and Codex. Updating those tools (for example
-`claude update`) gives you new models at the next agent start, without a Chuck release. In
-**Settings → Backends** you can instead pin a backend to the copy bundled with Chuck. `chuck update`
-never touches your installed providers, and rollback restores only Chuck itself.
+Update provider CLIs independently using their own instructions, for example `claude update`.
+New agent starts use the updated executable. `chuck update` and rollback manage Chuck releases.
 
 For the first upgrade from v0.29.0, run the new release's installer. After that, use the stable
 `chuck update` command, including after a rollback. v0.31.0 upgrades the

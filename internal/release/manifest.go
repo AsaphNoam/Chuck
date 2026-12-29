@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"runtime"
 	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/backend"
@@ -226,15 +225,6 @@ func verifyLayout(dir string, m InternalManifest) error {
 func BundledRelPath(providerID, goos, goarch string) string {
 	t, _ := targetFor(goos, goarch)
 	return t.bundledRelPath(providerID)
-}
-
-// BundledPath resolves the fixed provider path for this process's platform.
-func BundledPath(root, providerID string) string {
-	rel := BundledRelPath(providerID, runtime.GOOS, runtime.GOARCH)
-	if root == "" || rel == "" {
-		return ""
-	}
-	return filepath.Join(root, rel)
 }
 
 // verifyInternalManifest confirms the extracted runtime's own manifest matches

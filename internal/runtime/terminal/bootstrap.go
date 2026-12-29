@@ -48,14 +48,13 @@ var bootstrapExecutable = os.Executable
 // launchRecord is the owner-only, one-use input of one bootstrap. Only its
 // path appears in driver command text; secrets stay in the file.
 type launchRecord struct {
-	Version                 int      `json:"version"`
-	Nonce                   string   `json:"nonce"`
-	Argv                    []string `json:"argv"`
-	Env                     []string `json:"env"`
-	Cwd                     string   `json:"cwd"`
-	AntigravityBundleDigest string   `json:"antigravity_bundle_digest,omitempty"`
-	AntigravitySource       string   `json:"antigravity_source,omitempty"`
-	AntigravityIdentity     string   `json:"antigravity_identity,omitempty"`
+	Version             int      `json:"version"`
+	Nonce               string   `json:"nonce"`
+	Argv                []string `json:"argv"`
+	Env                 []string `json:"env"`
+	Cwd                 string   `json:"cwd"`
+	AntigravitySource   string   `json:"antigravity_source,omitempty"`
+	AntigravityIdentity string   `json:"antigravity_identity,omitempty"`
 }
 
 // bootstrapHandshake is the bootstrap's nonce-bound report of the process it
@@ -104,7 +103,7 @@ func prepareOwnedLaunch(spec TabSpec) (*ownedLaunch, string, error) {
 	}
 	l := &ownedLaunch{dir: dir, nonce: hex.EncodeToString(raw[:]), executable: exe}
 	data, err := json.Marshal(launchRecord{Version: 1, Nonce: l.nonce, Argv: spec.Command, Env: spec.Env, Cwd: spec.Cwd,
-		AntigravityBundleDigest: spec.AntigravityBundleDigest, AntigravitySource: spec.AntigravitySource,
+		AntigravitySource:   spec.AntigravitySource,
 		AntigravityIdentity: spec.AntigravityIdentity})
 	if err == nil && len(data) > bootstrapRecordLimit {
 		err = fmt.Errorf("terminal: launch record exceeds %d bytes", bootstrapRecordLimit)
@@ -343,15 +342,8 @@ func RunBootstrap(recordPath string) error {
 	// On success exec closes the writer; on failure the parent reads why.
 	// Admission can wait on the driver; recheck the frozen Installed file.
 	path, err = providerexec.AdmitAntigravityInstalled(rec.AntigravitySource, rec.Argv[0], path, rec.AntigravityIdentity)
-	var argv, env []string
 	if err == nil {
-		argv, env, err = providerexec.AntigravityChild(rec.Argv, rec.Env, rec.AntigravityBundleDigest)
-	}
-	if err == nil {
-		if rec.AntigravityBundleDigest != "" {
-			path = argv[0]
-		}
-		err = syscall.Exec(path, argv, env)
+		err = syscall.Exec(path, rec.Argv, providerexec.Env(rec.Env))
 	}
 	_, _ = result.WriteString(err.Error())
 	_ = result.Close()

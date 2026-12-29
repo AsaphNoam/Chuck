@@ -476,7 +476,7 @@ func TestClaudeProberUsesTheSelectedExecutable(t *testing.T) {
 	dir := t.TempDir()
 	root := t.TempDir()
 	t.Setenv(providerexec.RuntimeRootEnv, root)
-	bundle := providerexec.BundledPath(root, "claude")
+	bundle := filepath.Join(root, "node_modules", ".bin", "claude")
 	if err := os.MkdirAll(filepath.Dir(bundle), 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -507,10 +507,6 @@ func TestClaudeProberUsesTheSelectedExecutable(t *testing.T) {
 	model := config.Model{Env: map[string]string{"CLAUDE_CODE_EXECUTABLE": modelExe}}
 	if r := (claudeProber{}).Check(context.Background(), be, model, nil); r.Status != "ok" {
 		t.Fatalf("model-selected claude = %+v", r)
-	}
-	be.ProviderMode = "bundled"
-	if r := (claudeProber{}).Check(context.Background(), be, model, nil); r.Status != "skipped" || r.Detail != "bundle_unavailable" {
-		t.Fatalf("source build bundle = %+v", r)
 	}
 	if r := (claudeProber{}).Check(context.Background(), config.Backend{}, config.Model{Env: map[string]string{"CLAUDE_CODE_EXECUTABLE": "/missing/claude"}}, nil); r.Status != "skipped" || r.Detail != "cli_not_installed" {
 		t.Fatalf("missing claude = %+v", r)

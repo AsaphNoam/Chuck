@@ -52,7 +52,7 @@ const (
 var errAuthFailed = errors.New("sign-in did not complete")
 
 // errProviderUnavailable means the selected provider cannot start at all
-// (not installed, invalid path, no bundle). It exits with code 3 so the
+// (missing or invalid executable). It exits with code 3 so the
 // installer can skip sign-in with guidance rather than failing (FS-10.R23).
 var errProviderUnavailable = errors.New("provider unavailable")
 
@@ -67,7 +67,7 @@ var authCommandFor = func(t authTarget) (*exec.Cmd, error) {
 		defer cancel()
 		args = providerexec.AntigravityLoginArgs(ctx, t.selection, t.env)
 	}
-	if v := strings.TrimSpace(os.Getenv(t.provider.LoginEnvVar)); v != "" && t.selection.Source != providerexec.SourceBundled {
+	if v := strings.TrimSpace(os.Getenv(t.provider.LoginEnvVar)); v != "" {
 		fields := strings.Fields(v)
 		path, err := providerexec.LookCommand(fields[0])
 		if err != nil {
@@ -206,11 +206,6 @@ func unavailableAuthTarget(t authTarget) string {
 		return t.selection.Provider.EnvKey + ": " + t.selection.Problem
 	}
 	switch t.selection.State {
-	case providerexec.StateBundleUnavailable:
-		if t.selection.Problem != "" {
-			return t.selection.Problem
-		}
-		return fmt.Sprintf("The Chuck bundle for %s is not available in this installation. Choose Installed provider for this backend in Settings, or reinstall Chuck.", t.provider.Name)
 	case providerexec.StateMissing:
 		if t.selection.Source == providerexec.SourceDetected {
 			if t.provider.ID == "antigravity" {
@@ -314,7 +309,7 @@ func runAuth(cmd *cobra.Command, t authTarget) error {
 		fmt.Fprintf(out, "Your installation still works; retry with 'chuck auth %s'.\n", p.ID)
 		return errAuthFailed
 	}
-	switch classifyAuth(providerexec.RunAntigravityCommand(c, t.selection.Digest, c.Run)) {
+	switch classifyAuth(c.Run()) {
 	case authSuccess:
 		fmt.Fprintf(out, "Signed in to %s.\n", p.Name)
 		return nil

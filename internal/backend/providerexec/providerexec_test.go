@@ -25,18 +25,12 @@ func writeExe(t *testing.T, path string) string {
 	return path
 }
 
-// fixture builds a managed runtime root holding both bundled providers and a
-// private .bin copy, plus a user bin directory holding newer CLIs.
+// fixture builds an old private dependency tree beside user-installed CLIs.
 func fixture(t *testing.T) (root, userBin string) {
 	t.Helper()
 	base := t.TempDir()
 	root = filepath.Join(base, "versions", "v1", "runtime")
 	for _, id := range []string{"claude", "codex"} {
-		rel := BundledRelPath(id, runtime.GOOS, runtime.GOARCH)
-		if rel == "" {
-			t.Skip("no bundled layout for this platform")
-		}
-		writeExe(t, filepath.Join(root, rel))
 		writeExe(t, filepath.Join(root, "node_modules", ".bin", id))
 	}
 	userBin = filepath.Join(base, "user", "bin")
@@ -45,9 +39,9 @@ func fixture(t *testing.T) (root, userBin string) {
 	return root, userBin
 }
 
-// FS-09.A37/A38/A45, TS-04.R75: mode first, then override precedence, then
+// TS-04.R148: override precedence and installed discovery
 // discovery that a private dependency copy cannot shadow.
-func TestResolveInstalledAndBundled(t *testing.T) {
+func TestResolveInstalled(t *testing.T) {
 	root, userBin := fixture(t)
 	privateBin := filepath.Join(root, "node_modules", ".bin")
 	process := []string{"PATH=" + privateBin + string(filepath.ListSeparator) + userBin, RuntimeRootEnv + "=" + root}
@@ -56,7 +50,6 @@ func TestResolveInstalledAndBundled(t *testing.T) {
 
 	for _, tc := range []struct {
 		name         string
-		mode         string
 		process      []string
 		backendEnv   map[string]string
 		modelEnv     map[string]string
@@ -82,14 +75,9 @@ func TestResolveInstalledAndBundled(t *testing.T) {
 			modelEnv: map[string]string{"CLAUDE_CODE_EXECUTABLE": ""}, source: SourceDetected, path: filepath.Join(userBin, "claude"), state: StateAvailable},
 		{name: "only the private copy means missing", process: []string{"PATH=" + privateBin, RuntimeRootEnv + "=" + root},
 			source: SourceDetected, state: StateMissing},
-		{name: "bundled ignores every override", mode: "bundled", process: append(process, "CLAUDE_CODE_EXECUTABLE="+other),
-			backendEnv: map[string]string{"CLAUDE_CODE_EXECUTABLE": other}, modelEnv: map[string]string{"CLAUDE_CODE_EXECUTABLE": modelExe},
-			source: SourceBundled, path: BundledPath(root, "claude"), state: StateAvailable},
-		{name: "source build has no bundle", mode: "bundled", process: []string{"PATH=" + userBin},
-			source: SourceBundled, state: StateBundleUnavailable},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			sel, ok := Resolve(Input{BackendType: "claude-acp", Mode: tc.mode, ProcessEnv: tc.process, BackendEnv: tc.backendEnv, ModelEnv: tc.modelEnv})
+			sel, ok := Resolve(Input{BackendType: "claude-acp", ProcessEnv: tc.process, BackendEnv: tc.backendEnv, ModelEnv: tc.modelEnv})
 			if !ok {
 				t.Fatal("claude-acp must resolve")
 			}
@@ -100,12 +88,12 @@ func TestResolveInstalledAndBundled(t *testing.T) {
 	}
 }
 
-func TestResolveCodexBundleAndOtherTypes(t *testing.T) {
+func TestResolveCodexAndOtherTypes(t *testing.T) {
 	root, userBin := fixture(t)
 	env := []string{"PATH=" + userBin, RuntimeRootEnv + "=" + root}
-	sel, _ := Resolve(Input{BackendType: "codex-acp", Mode: "bundled", ProcessEnv: env})
-	if sel.Path != BundledPath(root, "codex") || !sel.Available() || sel.Provider.EnvKey != "CODEX_PATH" {
-		t.Fatalf("codex bundle = %+v", sel)
+	sel, _ := Resolve(Input{BackendType: "codex-acp", ProcessEnv: env})
+	if sel.Path != filepath.Join(userBin, "codex") || !sel.Available() || sel.Provider.EnvKey != "CODEX_PATH" {
+		t.Fatalf("installed Codex = %+v", sel)
 	}
 	if _, ok := Resolve(Input{BackendType: "opencode-acp", ProcessEnv: env}); ok {
 		t.Fatal("OpenCode is not selected by this resolver")
@@ -344,7 +332,7 @@ func TestResolveAdapterFindsOfficialInstallWithSparsePath(t *testing.T) {
 	}
 }
 
-func TestAntigravityOptInRequiresAnAdmittedBundle(t *testing.T) {
+func TestAntigravityIgnoresHistoricalStorageMarker(t *testing.T) {
 	installed := writeExe(t, filepath.Join(t.TempDir(), "agy"))
 	runtimeRoot := t.TempDir()
 	input := Input{BackendType: "antigravity-acp", ProcessEnv: []string{
@@ -354,11 +342,6 @@ func TestAntigravityOptInRequiresAnAdmittedBundle(t *testing.T) {
 	sel, _ := ResolveAdapter(input)
 	if !sel.Available() || sel.Path != installed || sel.Source != SourceDetected {
 		t.Fatalf("Installed selection changed: %+v", sel)
-	}
-	input.Mode = config.ProviderModeBundled
-	sel, _ = ResolveAdapter(input)
-	if sel.State != StateBundleUnavailable || sel.Source != SourceBundled || sel.Path != "" {
-		t.Fatalf("unqualified Bundled selection: %+v", sel)
 	}
 	env := Env(append(input.ProcessEnv, "AGY_CLI_DISABLE_AUTO_UPDATE=ambient"),
 		map[string]string{config.AntigravityBundleMarker: "v1:model", "AGY_CLI_DISABLE_AUTO_UPDATE": "false"})

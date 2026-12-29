@@ -401,10 +401,6 @@ func switchProvider(be config.Backend, model config.Model, pin *switchRuntimeSel
 		if be.Type != "antigravity-acp" {
 			return nil, providerexec.Selection{}, apiError(runtime.CodeProviderExecutableInvalid, "The admitted Antigravity backend changed.")
 		}
-		be.ProviderMode = config.ProviderModeInstalled
-		if pin.source == providerexec.SourceBundled {
-			be.ProviderMode = config.ProviderModeBundled
-		}
 	}
 	env, sel, ae := providerLaunchLayer(be, model)
 	if ae != nil || pin == nil || be.Type != "antigravity-acp" {

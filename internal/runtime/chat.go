@@ -238,9 +238,6 @@ func (c *ChatRuntime) startCmd(cmd *exec.Cmd, spec *LaunchSpec) error {
 
 func (c *ChatRuntime) startCmdContext(ctx context.Context, cmd *exec.Cmd, spec *LaunchSpec) error {
 	if spec.BackendType == antigravityBackendType {
-		if spec.ProviderSource == providerexec.SourceBundled && spec.AntigravityBundleDigest == "" {
-			return invalidAntigravityStart("Bundled Antigravity has no admitted release identity. Repair it in Settings.")
-		}
 		start := func() error {
 			physical, err := providerexec.AdmitAntigravityInstalled(spec.ProviderSource, spec.ProviderExecutable, cmd.Path, spec.AntigravityExecutionIdentity)
 			if err != nil {
@@ -248,10 +245,11 @@ func (c *ChatRuntime) startCmdContext(ctx context.Context, cmd *exec.Cmd, spec *
 			}
 			// Execute exactly the verified file, then restore the caller's path
 			// form for consumers that match the launch command afterwards.
-			original := cmd.Path
-			cmd.Path = physical
-			defer func() { cmd.Path = original }()
-			return providerexec.RunAntigravityCommand(cmd, spec.AntigravityBundleDigest, cmd.Start)
+			path, args := cmd.Path, cmd.Args
+			cmd.Path, cmd.Args = physical, append([]string{physical}, args[1:]...)
+			cmd.Env = providerexec.Env(cmd.Environ())
+			defer func() { cmd.Path, cmd.Args = path, args }()
+			return cmd.Start()
 		}
 		if spec.ExecutionContract != nil && spec.ExecutionContract.Setup.Provider == "antigravity" && spec.AntigravityConfig == nil {
 			return invalidAntigravityStart("Connected Antigravity startup requires verified source admission.")
@@ -4515,9 +4513,6 @@ func promptFailureMessage(as *agentState, err error) string {
 // providerUpdateGuidance is the repair for an incompatible selected provider,
 // by source (FS-09.R77). It never switches source or retries on its own.
 func providerUpdateGuidance(spec LaunchSpec) string {
-	if spec.ProviderSource == "bundled" {
-		return "this backend uses the Chuck bundle; choose Installed provider for it in Settings, or update Chuck, then retry"
-	}
 	if spec.ProviderExecutable != "" {
 		return fmt.Sprintf("update the Claude Code at %s, then retry", spec.ProviderExecutable)
 	}

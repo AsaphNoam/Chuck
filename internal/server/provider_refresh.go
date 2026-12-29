@@ -55,7 +55,7 @@ func providerObsKey(backendID, modelID string) string { return backendID + "\x00
 // executableIdentity names the selection and the file it reaches, so an
 // observation is never reused after a symlink retarget or in-place update.
 func executableIdentity(sel providerexec.Selection) string {
-	id := sel.Source + "\x00" + sel.Path + "\x00" + sel.Digest
+	id := sel.Source + "\x00" + sel.Path
 	if target, err := filepath.EvalSymlinks(sel.Path); err == nil {
 		id += "\x00" + target
 		if info, err := os.Stat(target); err == nil {
@@ -88,7 +88,7 @@ func (s *Server) publishProviderObservation(backendID, modelID string, obs provi
 // providerRuntimeFor projects one selection, attaching a fresh matching
 // observation. It only resolves and stats: no provider command runs.
 func (s *Server) providerRuntimeFor(backendID, modelID string, sel providerexec.Selection) providerRuntime {
-	out := providerRuntime{Source: sel.Source, State: sel.State, Path: sel.Path, Version: sel.Version, Problem: sel.Problem}
+	out := providerRuntime{Source: sel.Source, State: sel.State, Path: sel.Path, Problem: sel.Problem}
 	if !sel.Available() {
 		return out
 	}
@@ -96,9 +96,7 @@ func (s *Server) providerRuntimeFor(backendID, modelID string, sel providerexec.
 	obs, ok := s.providerObs[providerObsKey(backendID, modelID)]
 	s.providerObsMu.Unlock()
 	if ok && time.Since(obs.checkedAt) <= providerObservationTTL && obs.identity == executableIdentity(sel) {
-		if out.Version == "" {
-			out.Version = obs.version
-		}
+		out.Version = obs.version
 		out.CheckedAt = obs.checkedAt.UTC().Format(time.RFC3339)
 	}
 	return out

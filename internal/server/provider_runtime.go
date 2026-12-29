@@ -45,12 +45,6 @@ func providerSelectionError(sel providerexec.Selection) *runtime.APIError {
 	p := sel.Provider
 	var code, msg string
 	switch sel.State {
-	case providerexec.StateBundleUnavailable:
-		code = runtime.CodeBundledProviderMissing
-		msg = fmt.Sprintf("The Chuck bundle for %s is not available in this Chuck installation. Choose Installed provider for this backend in Settings, or reinstall Chuck.", p.Name)
-		if sel.Problem != "" {
-			msg = sel.Problem
-		}
 	case providerexec.StateMissing:
 		code = runtime.CodeProviderExecutableMissing
 		if p.ID == "antigravity" {
@@ -109,7 +103,6 @@ func providerIncompatibleError(err error) *runtime.APIError {
 var providerErrorCodes = map[string]bool{
 	runtime.CodeProviderExecutableMissing: true,
 	runtime.CodeProviderExecutableInvalid: true,
-	runtime.CodeBundledProviderMissing:    true,
 	runtime.CodeProviderIncompatible:      true,
 }
 
@@ -140,8 +133,6 @@ func remoteProviderError(body []byte) []byte {
 	}
 	var msg string
 	switch env.Error.Code {
-	case runtime.CodeBundledProviderMissing:
-		msg = fmt.Sprintf("The Chuck bundle for %s is unavailable on the %s. Change this backend's provider in Chuck Settings on the %[2]s, then retry.", name, hostNoun)
 	case runtime.CodeProviderIncompatible:
 		subject := name + " on the " + hostNoun
 		repair := "Update " + name + " on the " + hostNoun + ", then retry."

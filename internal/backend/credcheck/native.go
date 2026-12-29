@@ -41,8 +41,6 @@ func selectedExecutable(p providerauth.Provider, be config.Backend, model config
 	switch sel.State {
 	case providerexec.StateAvailable:
 		return sel.Path, nil
-	case providerexec.StateBundleUnavailable:
-		return "", &CredResult{Status: "skipped", Detail: "bundle_unavailable"}
 	case providerexec.StateMissing:
 		return "", &CredResult{Status: "skipped", Detail: "cli_not_installed"}
 	default:

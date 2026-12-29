@@ -44,7 +44,7 @@ func ProbeSelectedVersion(ctx context.Context, sel Selection, env []string) stri
 	// A timed-out child is killed; WaitDelay bounds a grandchild holding the
 	// pipes open.
 	cmd.WaitDelay = 250 * time.Millisecond
-	if err := RunAntigravityCommand(cmd, sel.Digest, cmd.Run); err != nil || ctx.Err() != nil || out.truncated {
+	if err := cmd.Run(); err != nil || ctx.Err() != nil || out.truncated {
 		return ""
 	}
 	return versionPattern.FindString(string(out.buf))

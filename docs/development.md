@@ -15,7 +15,7 @@ live in [ready changes](ready-changes/README.md). Live work state is in the
   optional and the iTerm2 driver is macOS-only.
 - At least one authenticated agent backend. `install.sh` installs the pinned official Claude ACP
   adapter only when requested (`INSTALL_ACP=1`); chat launch needs the selected adapter on `PATH`
-  and an installed Claude Code or Codex. Source builds have no Chuck bundle.
+  and an installed Claude Code or Codex.
 - `curl` and `jq` for the shell hooks used by terminal agents.
 
 ## Install from source
@@ -66,8 +66,8 @@ NODE_TARBALL=~/node-v22.22.0-linux-arm64.tar.gz VERSION=X.Y.Z scripts/release/as
 ```
 
 `scripts/release/verify-ubuntu.sh ASSETS X.Y.Z` installs built Ubuntu assets into a temporary home
-with the shipped installer and uses the result: the bundled adapters and providers start, then
-stand-in Claude and Codex CLIs hold conversations through them without credentials. `ASSETS` holds the archive, its manifest and a copy
+with the shipped installer. It runs the packaged adapters with external Claude and Codex
+fixtures, then uses those fixtures in chat without credentials. `ASSETS` holds the archive, its manifest and a copy
 of `install.sh`. `chuck release verify-assets` checks that a directory holds one complete set for
 every platform; the release workflow runs it before publishing.
 

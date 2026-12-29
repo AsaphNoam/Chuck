@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"syscall"
 )
 
@@ -64,44 +63,4 @@ func verifyAntigravityFile(path string, component AntigravityComponent) error {
 		return fmt.Errorf("release layout: Antigravity artifact lacks redistribution approval")
 	}
 	return nil
-}
-
-// SelectedAntigravity verifies the physical release and its archive admission.
-// A caller may pass an expected digest to recheck a frozen process selection.
-func SelectedAntigravity(runtimeRoot, expectedDigest string) (AntigravityComponent, []string, error) {
-	refuse := fmt.Errorf("Bundled Antigravity is unavailable. Choose Installed in Settings or use a supporting Chuck release.")
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" || !filepath.IsAbs(runtimeRoot) ||
-		filepath.Base(runtimeRoot) != "runtime" || requirePhysicalPath(runtimeRoot) != nil {
-		return AntigravityComponent{}, nil, refuse
-	}
-	dir := filepath.Dir(runtimeRoot)
-	exe, err := os.Executable()
-	if err != nil {
-		return AntigravityComponent{}, nil, refuse
-	}
-	exe, err = filepath.EvalSymlinks(exe)
-	if err != nil || exe != filepath.Join(dir, "libexec", "chuck") || filepath.Base(filepath.Dir(dir)) != "versions" {
-		return AntigravityComponent{}, nil, refuse
-	}
-	l := NewLayout(filepath.Dir(filepath.Dir(dir)))
-	a, err := l.readAdmission(filepath.Base(dir))
-	if err != nil || a.Legacy || !validDigest(a.Archive) {
-		return AntigravityComponent{}, nil, refuse
-	}
-	manifest := filepath.Join(dir, internalManifestName)
-	sum, err := ChecksumFile(manifest)
-	if err != nil || sum != a.Manifest || requirePhysicalPath(manifest) != nil {
-		return AntigravityComponent{}, nil, refuse
-	}
-	m, err := ReadInternalManifest(dir)
-	if err != nil || m.Version != versionFromName(filepath.Base(dir)) || m.Target != hostTarget.ID ||
-		m.Antigravity == nil || expectedDigest != "" && expectedDigest != m.Antigravity.SHA256 {
-		return AntigravityComponent{}, nil, refuse
-	}
-	component := *m.Antigravity
-	protection := antigravityProtection(component, l.Root())
-	if len(protection) == 0 || verifyAntigravity(dir, &component) != nil {
-		return AntigravityComponent{}, nil, refuse
-	}
-	return component, protection, nil
 }

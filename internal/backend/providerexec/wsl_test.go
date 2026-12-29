@@ -74,11 +74,7 @@ func TestWSLSelection(t *testing.T) {
 			t.Fatalf("override %q: %+v", value, sel)
 		}
 	}
-	in.Mode = "bundled"
-	if sel, _ := Resolve(in); !sel.Available() || sel.Path != BundledPath(root, "codex") {
-		t.Fatalf("bundle: %+v", sel)
-	}
-	in.Mode, in.BackendType = "", "antigravity-acp"
+	in.BackendType = "antigravity-acp"
 	sel, _ = ResolveAdapter(in)
 	check(sel.Path, "agy")
 	path, err := LookCommand("codex-acp")
@@ -112,11 +108,7 @@ func TestUnknownDriveMounts(t *testing.T) {
 			t.Fatalf("unverified provider: %+v", sel)
 		}
 	}
-	in.Mode = "bundled"
-	if sel, _ := Resolve(in); !sel.Available() || sel.Path != BundledPath(root, "codex") {
-		t.Fatalf("bundle: %+v", sel)
-	}
-	in.Mode, in.BackendType = "", "antigravity-acp"
+	in.BackendType = "antigravity-acp"
 	if sel, _ := ResolveAdapter(in); sel.State != StateInvalid || sel.Path != "" {
 		t.Fatalf("unverified adapter: %+v", sel)
 	}
