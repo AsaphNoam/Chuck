@@ -79,6 +79,14 @@ Follow the selected skill. Archives are not live queues.
   logs are under `server-package-extraction/r89/` in project resources. The full
   Go/build slot is released.
 
+- **R90 and final R91 verification.** Isolated `a9f0094a` passed
+  `make test` with both SQLite variants and `make build` with its committed embed.
+  The TS-08.R188 Go writer examples passed before and after the move. Desktop
+  and phone client tests passed all 111 shared cases. Four isolated controls
+  caught the forbidden tagged import, duplicate Stop and launch builder through
+  aliases, and omitted Follow-up recovery pass. The receipt is under
+  `server-package-extraction/r90/` in project resources. The Go/build slot is released.
+
 ## Active change
 
 - [Antigravity model import](../ready-changes/antigravity-model-import.md) —

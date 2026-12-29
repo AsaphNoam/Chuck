@@ -1507,7 +1507,7 @@ through busy deferral or classified failure (TS-10.R19/R28/R35/R48). Server
 supplies the generation- and turn-guarded runtime effects and post-commit
 publication, ready dispatch and pipeline reconciliation.
 
-**R82 (planned) — Keep follow-up publication guarded through commit.** Extend TS-16.R1–R11.
+**R82 (implemented 2026-12-29) — Keep follow-up publication guarded through commit.** Extend TS-16.R1–R11.
 The scoped service owns capture, generation scheduling, origin selection, bounded sidecar work,
 retry, result application and Revisit. Keep provider execution isolated under TS-15. Retain
 R59 exclusion through publication, including existing idle native head validation and bounded
@@ -1537,7 +1537,7 @@ operation owns selection validation, replay, recipient selection and the frozen 
 Server supplies scoped item and collection lookup and the existing wake eligibility check.
 State rechecks selection revisions and overlap in the receipt transaction.
 
-**R83 (planned) — Extract submission one command at a time.** Extend TS-03.R74/R99 and
+**R83 (implemented 2026-12-29) — Extract submission one command at a time.** Extend TS-03.R74/R99 and
 TS-08.R188. Verify actual Go writers against its independently reviewed shared examples before
 moving any command. Keep bounded parsing, upload slots, temporary file cleanup and response
 writing in HTTP. Preserve pre-parse exclusions and tracked oversize decisions. Return explicit
@@ -1597,7 +1597,7 @@ a live start's hold or authorize deletion from an empty registry.
 
 ### Complete the server package extraction
 
-**R85 (planned) — Make four existing owners separate Go packages.** Move the decisions
+**R85 (implemented 2026-12-29) — Make four existing owners separate Go packages.** Move the decisions
 and private state in R86–R89 to `internal/agentlife`, `internal/rooms`, `internal/tasks`
 and `internal/quota` respectively. The compiler must prevent server and peer packages from
 accessing their internals. This extends R3, R56 and R75–R84 and supersedes their permission
