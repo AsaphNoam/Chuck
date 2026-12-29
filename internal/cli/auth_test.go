@@ -351,7 +351,9 @@ func TestAuthCheckReportsReadiness(t *testing.T) {
 	}{
 		{"signed in", "echo 'Logged in'; exit 0", "Claude is ready", true},
 		{"signed out", "echo 'Not logged in'; exit 1", "needs sign-in", false},
+		{"unauthenticated", "echo 'Unauthenticated' >&2; exit 1", "needs sign-in", false},
 		{"unsupported", "echo 'error: unknown option status' >&2; exit 2", "Update it, then check again", false},
+		{"unsupported command", "echo 'error: unknown command status' >&2; exit 2", "Update it, then check again", false},
 		{"unknown", "echo 'private diagnostic' >&2; exit 2", "sign-in status could not be confirmed", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

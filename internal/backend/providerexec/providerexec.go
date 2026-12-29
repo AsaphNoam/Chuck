@@ -315,11 +315,8 @@ func searchDirs(pathEnv, home string) []string {
 func lookPath(name string, dirs []string, managedRoot string, drives wsl.Drives) string {
 	managed := managedPrefixes(managedRoot)
 	for _, dir := range dirs {
-		if within(dir, managed) {
-			continue
-		}
 		candidate := filepath.Join(dir, name)
-		if drives.Reject(candidate) || !isExecutableFile(candidate) {
+		if drives.Reject(candidate) || !isExecutableFile(candidate) || within(dir, managed) {
 			continue
 		}
 		target, err := filepath.EvalSymlinks(candidate)
@@ -390,10 +387,29 @@ func managedPrefixes(root string) []string {
 }
 
 func within(path string, prefixes []string) bool {
+	if path == "" {
+		return false
+	}
 	path = filepath.Clean(path)
 	for _, p := range prefixes {
 		if path == p || strings.HasPrefix(path, p+string(filepath.Separator)) {
 			return true
+		}
+	}
+	// A spelling that differs in case or normalization can still enter the
+	// same directory on a case-insensitive filesystem.
+	for _, p := range prefixes {
+		root, err := os.Stat(p)
+		if err != nil {
+			continue
+		}
+		for ancestor := path; ; ancestor = filepath.Dir(ancestor) {
+			if info, err := os.Stat(ancestor); err == nil && os.SameFile(root, info) {
+				return true
+			}
+			if ancestor == filepath.Dir(ancestor) {
+				break
+			}
 		}
 	}
 	return false

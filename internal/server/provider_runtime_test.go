@@ -13,6 +13,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
 	rt "github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 func writeProviderExe(t *testing.T, path string) string {
@@ -196,6 +197,12 @@ func TestRequiredProviderSettingRefusalAllowsLaunchAndResumeRetry(t *testing.T) 
 	after, err := srv.stateStore.ReadSession(id)
 	if err != nil || after.LastSessionID != before.LastSessionID || srv.registry.Owns(id) {
 		t.Fatalf("refused resume changed session: %+v, %v", after, err)
+	}
+
+	task := newAgentTask(t, srv, id, "retry effort")
+	parked := dispatchUntilTaskState(t, srv, task.TaskID, state.TaskDependencyFailed)
+	if !strings.Contains(parked.AttentionReason, "effort") || !strings.Contains(parked.AttentionReason, "backend") {
+		t.Fatalf("stopped task wake lost the setting refusal: %+v", parked)
 	}
 
 	t.Setenv("FAKEACP_MISSING_OPTION", "")

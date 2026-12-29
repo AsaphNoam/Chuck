@@ -76,8 +76,10 @@ func rejectsArgument(out []byte) bool {
 	for _, marker := range []string{
 		"unknown option",
 		"unknown flag",
+		"unknown command",
 		"unrecognized option",
 		"unrecognized flag",
+		"unrecognized command",
 		"unsupported option",
 		"unsupported flag",
 		"invalid option",

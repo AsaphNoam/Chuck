@@ -3,6 +3,7 @@ package release_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
@@ -36,7 +37,18 @@ func TestPredecessorLayoutDoesNotSupplyInstalledProviders(t *testing.T) {
 		if err := os.WriteFile(installed, []byte("#!/bin/sh\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		for _, private := range []string{filepath.Dir(executable), links} {
+		privatePaths := []string{filepath.Dir(executable), links}
+		alternate := strings.Replace(executable, "/versions/", "/Versions/", 1)
+		if alternate != executable {
+			if _, err := os.Stat(alternate); err == nil {
+				aliasLinks := t.TempDir()
+				if err := os.Symlink(alternate, filepath.Join(aliasLinks, p.Command)); err != nil {
+					t.Fatal(err)
+				}
+				privatePaths = append(privatePaths, filepath.Dir(alternate), aliasLinks)
+			}
+		}
+		for _, private := range privatePaths {
 			resolve := func(path string) providerexec.Selection {
 				sel, _ := providerexec.Resolve(providerexec.Input{BackendType: typ, ProcessEnv: []string{
 					"PATH=" + path, providerexec.RuntimeRootEnv + "=" + root,

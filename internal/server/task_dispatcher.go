@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -342,20 +343,20 @@ func (s *Server) startExistingAgentTask(ctx context.Context, task state.Task) {
 		running = true
 	} else if !errors.Is(err, state.ErrNotFound) {
 		s.log.Debug("task target liveness read failed", "task", task.TaskID, "err", err)
-		s.settleActivationStart(task, activation, token, false, false)
+		s.settleActivationStart(task, activation, token, false, false, nil)
 		return
 	}
 	// The reservation decides whether finishing stops this runtime, so a target
 	// that changed liveness between planning and starting is re-planned on the
 	// next pass rather than started under a claim that is now wrong (FS-16.R4).
 	if running != (task.RuntimeClaim == state.ClaimBorrowed) {
-		s.settleActivationStart(task, activation, token, false, false)
+		s.settleActivationStart(task, activation, token, false, false, nil)
 		return
 	}
 	if running {
 		generation := s.taskGeneration(task.AssignedAgentID)
 		if generation == "" {
-			s.settleActivationStart(task, activation, token, false, false)
+			s.settleActivationStart(task, activation, token, false, false, nil)
 			return
 		}
 		if agy, strict := s.registry.Chat().AntigravityTaskReportMode(task.AssignedAgentID, generation); agy && !strict {
@@ -367,20 +368,20 @@ func (s *Server) startExistingAgentTask(ctx context.Context, task state.Task) {
 			updated, ok, err := s.stateStore.SetTaskStartGeneration(task.TaskID, task.StartAttemptID, generation)
 			if err != nil || !ok {
 				s.log.Debug("record borrowed task generation failed", "task", task.TaskID, "err", err)
-				s.settleActivationStart(task, activation, token, false, false)
+				s.settleActivationStart(task, activation, token, false, false, nil)
 				return
 			}
 			task = updated
 		}
 		attempted, started := s.runActivationTurn(ctx, state.ActivationKindDependency, activation, token)
-		s.settleActivationStart(task, activation, token, attempted, started)
+		s.settleActivationStart(task, activation, token, attempted, started, nil)
 		return
 	}
 	// A stopped target is woken on exactly the terms mail is (FS-16.R19).
 	_, ok, ae := s.wakeCandidate(task.AssignedAgentID)
 	if ae != nil {
 		s.log.Debug("task wake candidacy failed", "task", task.TaskID, "err", ae.Message)
-		s.settleActivationStart(task, activation, token, false, false)
+		s.settleActivationStart(task, activation, token, false, false, nil)
 		return
 	}
 	if !ok {
@@ -392,8 +393,8 @@ func (s *Server) startExistingAgentTask(ctx context.Context, task state.Task) {
 	// before the provider can act (TS-10.R64).
 	// The resume runs under the generation this attempt already reserved, so a
 	// crash before that binding still names the process it started (TS-10.R15).
-	attempted, started := s.wakeForActivation(ctx, state.ActivationKindDependency, activation, token, task.AssignedGeneration)
-	s.settleActivationStart(task, activation, token, attempted, started)
+	attempted, started, refusal := s.wakeForActivation(ctx, state.ActivationKindDependency, activation, token, task.AssignedGeneration)
+	s.settleActivationStart(task, activation, token, attempted, started, refusal)
 }
 
 // settleActivationStart resolves the task and its activation together. A turn
@@ -402,14 +403,18 @@ func (s *Server) startExistingAgentTask(ctx context.Context, task state.Task) {
 // only the task's fate differs (TS-10.R5, FS-16.R25). A started turn was
 // already confirmed by its preparer; a turn that did not start spends an
 // attempt, and that write is a no-op when confirmation already happened.
-func (s *Server) settleActivationStart(task state.Task, activation state.Activation, token string, attempted, started bool) {
+func (s *Server) settleActivationStart(task state.Task, activation state.Activation, token string, attempted, started bool, refusal *runtime.APIError) {
 	if !attempted {
 		s.releaseDependencyActivation(activation, token)
 		s.taskProgress.deferTaskStart(task, "the activation turn did not start")
 		return
 	}
 	if !started {
-		s.taskProgress.failTaskStart(task, "the assignment turn did not complete")
+		reason := "the assignment turn did not complete"
+		if refusal != nil && refusal.Code == runtime.CodeProviderSettingRefused {
+			reason = refusal.Message
+		}
+		s.taskProgress.failTaskStart(task, reason)
 	}
 	if err := s.stateStore.RetireActivation(state.ActivationKindDependency, activation.ActivationID, token); err != nil {
 		s.log.Debug("retire dependency activation failed", "activation", activation.ActivationID, "err", err)

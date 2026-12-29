@@ -107,6 +107,7 @@ func classifyNativeOutput(out []byte) nativeOutcome {
 	switch {
 	case strings.Contains(text, "not logged in"),
 		strings.Contains(text, "not authenticated"),
+		strings.Contains(text, "unauthenticated"),
 		strings.Contains(text, "not signed in"),
 		strings.Contains(text, "no credentials"):
 		return nativeNotLoggedIn
