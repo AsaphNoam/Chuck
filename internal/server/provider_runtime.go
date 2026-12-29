@@ -133,6 +133,19 @@ func remoteProviderError(body []byte) []byte {
 	}
 	var msg string
 	switch env.Error.Code {
+	case runtime.CodeProviderExecutableMissing:
+		if details["source"] == providerexec.SourceDetected {
+			msg = fmt.Sprintf("%s was not found on the %s. Install it there, recheck it in Chuck Settings, then retry.", name, hostNoun)
+			break
+		}
+		fallthrough
+	case runtime.CodeProviderExecutableInvalid:
+		switch details["source"] {
+		case providerexec.SourceAmbient, providerexec.SourceBackend, providerexec.SourceModel:
+			msg = fmt.Sprintf("The path configured for %s is unusable on the %s. Fix or clear the override in Chuck Settings on the %[2]s, then retry.", name, hostNoun)
+		default:
+			msg = fmt.Sprintf("%s is unavailable on the %s. Check it in Chuck Settings on the %[2]s, then retry.", name, hostNoun)
+		}
 	case runtime.CodeProviderIncompatible:
 		subject := name + " on the " + hostNoun
 		repair := "Update " + name + " on the " + hostNoun + ", then retry."
@@ -140,8 +153,6 @@ func remoteProviderError(body []byte) []byte {
 		if have, need := details["version"], details["required_version"]; have != nil && need != nil {
 			msg = fmt.Sprintf("%s is %v; this request needs %v or newer. %s", subject, have, need, repair)
 		}
-	default:
-		msg = fmt.Sprintf("%s is not available for this backend on the %s. Repair it in Chuck Settings on the %[2]s, then retry.", name, hostNoun)
 	}
 	env.Error.Message, env.Error.Details = msg, details
 	out, err := json.Marshal(env)

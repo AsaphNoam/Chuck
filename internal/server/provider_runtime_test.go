@@ -175,7 +175,7 @@ func TestRemoteProviderErrorsRedactPaths(t *testing.T) {
 	if rec.Code != 422 || errorCode(t, rec) != rt.CodeProviderExecutableMissing {
 		t.Fatalf("phone launch = %d %s", rec.Code, rec.Body)
 	}
-	if body := rec.Body.String(); strings.Contains(body, "/Users/secret") || !strings.Contains(body, "Settings on the "+hostNoun) {
+	if body := rec.Body.String(); strings.Contains(body, "/Users/secret") || !strings.Contains(body, "Fix or clear the override in Chuck Settings on the "+hostNoun) {
 		t.Fatalf("phone error leaked a path or lacks guidance: %s", body)
 	}
 	// The desktop route keeps the path for repair.
