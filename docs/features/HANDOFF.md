@@ -1901,6 +1901,26 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
+<a id="usability-20261229"></a>
+
+### USABILITY-20261229 — [Broad usability review](../archive/reviews/usability-review-run-2026-12-29.md) `c5a6fae5` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+All 23 families sampled. No Must fix. Route the four MINOR findings together
+to `/fix USABILITY-20261229`. The report holds reproductions and local evidence.
+
+- **Worth fixing** EDIT-VIEW-1 (FS-01.R61/R63/A45, INV §13). At 1024×690,
+  opening Edit low in chat hides Save and Cancel. Reveal the inline actions
+  with the field so the separate draft's Send is not the only visible action.
+- **Worth fixing** DASH-PANE-1 (FS-02.R50/A33, INV §13). Cycling expanded
+  panes across rows hides the focused agent's name. Keep the recipient
+  identifiable alongside the composer at laptop heights.
+- **Worth fixing** CONTEXT-RECEIPT-1 (FS-15.A5). Reading a shared current or
+  completed turn flags `prompt_written` as unknown. Skip receipt metadata
+  while retaining genuine unknown-event warnings.
+- **Worth fixing** PIPELINE-CANCEL-STATUS-1 (FS-14.R29/R65, INV §8). Stopping
+  a queued run leaves the owner “Starting” after reload and announces completion.
+  Verify terminal owner text and suppress the completion toast on cancellation.
+
 ### AGY-IMPORT — [Antigravity model import](../ready-changes/antigravity-model-import.md) `4d28529b` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 - **Must fix** AGY-IMPORT-1 (FS-09.R107–R108/A74, TS-04.R150, INV §§12/17/20).
