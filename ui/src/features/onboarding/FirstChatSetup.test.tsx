@@ -144,6 +144,57 @@ describe("first chat setup", () => {
     expect(imports).toBe(2);
   });
 
+  it("keeps waiting for saved choices when a sibling check supersedes the catalog read", async () => {
+    let finishClaude!: () => void;
+    const claudeCheck = new Promise<void>((resolve) => { finishClaude = resolve; });
+    let finishRead!: () => void;
+    const catalogRead = new Promise<void>((resolve) => { finishRead = resolve; });
+    let imported = false;
+    let reads = 0;
+    const starter = { name: "Starter", model: "starter" };
+    const extra = { name: "New model", model: "new-model" };
+    server.use(
+      http.get("/api/backends", async () => {
+        const afterImport = imported;
+        if (afterImport) {
+          reads++;
+          await catalogRead;
+        }
+        return HttpResponse.json({ ...catalog, backends: { ...catalog.backends, google: {
+          name: "Google work", type: "antigravity-acp", default: false, default_model: "starter",
+          models: afterImport ? { starter, "new-model": extra } : { starter },
+        } } }, { headers: { ETag: afterImport ? '"imported"' : '"catalog"' } });
+      }),
+      http.post("/api/backends/:id/refresh-provider", async ({ params, request }) => {
+        if (params.id === "claude") await claudeCheck;
+        if (params.id !== "google" || (await request.json() as { check_only?: boolean }).check_only) {
+          return HttpResponse.json(ready, { headers: { ETag: imported ? '"imported"' : '"catalog"' } });
+        }
+        imported = true;
+        return HttpResponse.json({ ...ready, catalog: {
+          status: "added", added_count: 1,
+        } }, { headers: { ETag: '"imported"' } });
+      }),
+    );
+    try {
+      show();
+      await screen.findByText(/Chuck imports available models/);
+      fireEvent.change(screen.getByLabelText("Provider"), { target: { value: "google" } });
+      await waitFor(() => expect(reads).toBeGreaterThan(0));
+      const beforeClaudeSettled = reads;
+      await act(async () => { finishClaude(); });
+      await waitFor(() => expect(reads).toBeGreaterThan(beforeClaudeSettled));
+      expect(screen.getByText("Importing models…")).toBeVisible();
+      expect(screen.getByRole("button", { name: "Import models" })).toHaveAttribute("aria-disabled", "true");
+      await act(async () => { finishRead(); });
+      await screen.findByText("Added 1 model. Choose a model above.");
+      expect(screen.getByRole("option", { name: "New model" })).toBeVisible();
+    } finally {
+      finishClaude();
+      finishRead();
+    }
+  });
+
   it("drops a confirmed check superseded by a provider change before import", async () => {
     let finishCheck!: () => void;
     const barrier = new Promise<void>((resolve) => { finishCheck = resolve; });

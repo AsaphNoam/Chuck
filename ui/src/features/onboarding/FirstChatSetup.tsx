@@ -86,7 +86,7 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
     try {
       const result = await refreshProvider({ backendId: id, modelId, catalogEtag: current.catalogEtag });
       const added = result.catalog?.status === "added";
-      const latest = added ? await refetchCatalog({ cancelRefetch: false }) : undefined;
+      const latest = added ? await refetchCatalog() : undefined;
       const reloaded = latest?.isSuccess && latest.fetchStatus === "idle" &&
         !!latest.data && latest.data.catalogEtag !== current.catalogEtag;
       if (added && mounted.current) setImportNeedsReload((previous) => ({ ...previous, [id]: !reloaded }));
