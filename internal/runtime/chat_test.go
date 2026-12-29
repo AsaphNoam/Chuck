@@ -1480,6 +1480,31 @@ func TestOutdatedClaudeExecutableIsIncompatible(t *testing.T) {
 	}
 }
 
+func TestCodexAppServerStartupFailureRequiresExplicitEvidence(t *testing.T) {
+	for _, tc := range []struct {
+		stderr       string
+		incompatible bool
+	}{
+		{"error: unrecognized subcommand 'app-server'", true},
+		{"failed to start app-server: private failure detail", false},
+	} {
+		c, spec := newChatTest(t, "stream_text")
+		spec.BackendType, spec.ProviderSource = "codex-acp", "backend"
+		c.SetCommand("/bin/sh", "-c", `printf '%s\n' "$1" >&2; exit 1`, "fixture", tc.stderr)
+		_, err := c.Resume(t.Context(), spec, "previous-codex-session")
+		var unavailable *CodexAppServerUnavailableError
+		if errors.As(err, &unavailable) != tc.incompatible || errors.Is(err, ErrProviderIncompatible) != tc.incompatible {
+			t.Fatalf("diagnostic %q: resume error = %v", tc.stderr, err)
+		}
+		if err == nil || strings.Contains(err.Error(), "private failure detail") {
+			t.Fatalf("unexpected resume diagnostic: %v", err)
+		}
+		if unavailable != nil && unavailable.Source != "backend" {
+			t.Fatalf("incompatible source = %q", unavailable.Source)
+		}
+	}
+}
+
 // INV §8 — unrecognized provider data on a rejected setting is not surfaced.
 func TestModelRejectionWithUnrecognizedDataStaysGeneric(t *testing.T) {
 	c, spec := newChatTest(t, "stream_text")

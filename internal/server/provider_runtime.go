@@ -88,6 +88,11 @@ func overrideLabel(sel providerexec.Selection) string {
 // details (TS-04.R76).
 func providerIncompatibleError(err error) *runtime.APIError {
 	ae := apiError(runtime.CodeProviderIncompatible, err.Error())
+	var missingAppServer *runtime.CodexAppServerUnavailableError
+	if errors.As(err, &missingAppServer) {
+		ae.Details = map[string]any{"provider": "codex", "operation": "app-server", "source": missingAppServer.Source}
+		return ae
+	}
 	ae.Details = map[string]any{"provider": "claude"}
 	var tooOld *runtime.ProviderTooOldError
 	if errors.As(err, &tooOld) {
@@ -117,7 +122,7 @@ func remoteProviderError(body []byte) []byte {
 		return body
 	}
 	details := map[string]any{}
-	for _, key := range []string{"provider", "source", "version", "required_version"} {
+	for _, key := range []string{"provider", "source", "version", "required_version", "operation"} {
 		if v, ok := env.Error.Details[key]; ok {
 			details[key] = v
 		}
@@ -150,6 +155,9 @@ func remoteProviderError(body []byte) []byte {
 		subject := name + " on the " + hostNoun
 		repair := "Update " + name + " on the " + hostNoun + ", then retry."
 		msg = fmt.Sprintf("%s is too old for this request. %s", subject, repair)
+		if details["provider"] == "codex" && details["operation"] == "app-server" {
+			msg = fmt.Sprintf("%s does not support app-server. %s", subject, repair)
+		}
 		if have, need := details["version"], details["required_version"]; have != nil && need != nil {
 			msg = fmt.Sprintf("%s is %v; this request needs %v or newer. %s", subject, have, need, repair)
 		}

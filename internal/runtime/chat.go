@@ -4252,11 +4252,26 @@ func (c *ChatRuntime) startupFailure(as *agentState, spec LaunchSpec, stage stri
 	}
 
 	guidance := "the adapter exited before responding; verify the adapter installation and provider authentication, then retry"
+	if backendType == "codex-acp" && stage == "initialize" && codexMissingAppServer.MatchString(as.stderr.Tail()) {
+		return &CodexAppServerUnavailableError{Source: spec.ProviderSource}
+	}
 	if policy.exitGuidance != nil {
 		guidance = policy.exitGuidance(as.stderr.Tail())
 	}
 	return fmt.Errorf("runtime: %s %s failed: %s", provider, stage, guidance)
 }
+
+var codexMissingAppServer = regexp.MustCompile(`\berror: unrecognized subcommand ['"]app-server['"]`)
+
+// CodexAppServerUnavailableError records an explicit refusal of the command
+// the adapter needs. This diagnostic establishes no minimum CLI version.
+type CodexAppServerUnavailableError struct{ Source string }
+
+func (*CodexAppServerUnavailableError) Error() string {
+	return "The selected Codex CLI does not support app-server. Update Codex, then retry."
+}
+
+func (*CodexAppServerUnavailableError) Unwrap() error { return ErrProviderIncompatible }
 
 func antigravitySignInGuidance(spec LaunchSpec) string {
 	// The CLI takes catalog keys, which can differ from the provider model ID.

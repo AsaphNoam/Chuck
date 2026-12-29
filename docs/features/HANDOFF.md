@@ -89,7 +89,10 @@ Follow the selected skill. Archives are not live queues.
   native session. Focused FTS5 tests passed. The pinned Codex adapter now
   forwards a definitive downstream method refusal without turning it into an
   idle retry. Its steering, ephemeral fork, async question and startup
-  contracts passed on the patched artifact. The Ubuntu journey now covers
+  contracts passed on the patched artifact. The external Codex fixture
+  reproduced the ambiguous response before the patch and verified the typed
+  refusal afterwards. An explicit missing app-server subcommand is reported
+  as provider incompatibility without inferring a minimum version. The Ubuntu journey now covers
   missing CLI, external installation, refresh, and replacement on the next
   launch. Shell and JavaScript syntax checked, target execution owed.
   Next, qualify downstream adapter operations under TS-04.R149. Rendered setup

@@ -131,8 +131,13 @@ function codex() {
         process.stdout.write(`codex-cli 0.0.0-${label}\n`);
         return;
     }
+    if (label === "missing-app-server") {
+        process.stderr.write("error: unrecognized subcommand 'app-server'\n");
+        process.exit(2);
+    }
     const model = "fake";
     const threads = new Map();
+    let releaseSteeringFixture;
     const open = (id, params, resumed) => {
         const server = params.config?.mcp_servers?.["chuck-messaging"];
         threads.set(id, { server: server && { url: server.url, headers: server.http_headers }, resumed, cwd: params.cwd });
@@ -147,6 +152,14 @@ function codex() {
         const notify = (method, params) => send({ method, params: { threadId, ...params } });
         const state = (status) => ({ id: turnId, items: [], status, error: null });
         notify("turn/started", { turn: state("inProgress") });
+        if (label === "unsupported-steering") {
+            const waiting = new Promise((resolve) => { releaseSteeringFixture = resolve; });
+            const item = { type: "agentMessage", id: randomUUID(), text: "waiting for the steering fixture" };
+            notify("item/started", { turnId, item: { ...item, text: "" } });
+            notify("item/agentMessage/delta", { turnId, itemId: item.id, delta: item.text });
+            await waiting;
+            notify("item/completed", { turnId, item });
+        }
         const text = await answer(textOf(input), server, resumed, cwd);
         const item = { type: "agentMessage", id: randomUUID(), text };
         notify("item/started", { turnId, item: { ...item, text: "" } });
@@ -175,6 +188,11 @@ function codex() {
     lines.on("line", (line) => {
         const { id, method, params } = JSON.parse(line);
         if (id === undefined) return;
+        if (method === "turn/steer" && label === "unsupported-steering") {
+            send({ id, error: { code: -32601, message: "Method not found" } });
+            releaseSteeringFixture?.();
+            return;
+        }
         if (method === "turn/start") {
             const turnId = randomUUID();
             send({ id, result: { turn: { id: turnId, items: [], status: "inProgress", error: null } } });
