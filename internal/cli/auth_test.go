@@ -345,17 +345,25 @@ func TestResolveAuthTargetUsesBackendSelectionAndPersonalCodexHome(t *testing.T)
 }
 
 func TestAuthCheckReportsReadiness(t *testing.T) {
-	hermeticProviders(t)
-	prev := authStatusCommandFor
-	authStatusCommandFor = func(authTarget) (*exec.Cmd, error) {
-		c := exec.Command("sh", "-c", "exit 0")
-		c.Stdout, c.Stderr = io.Discard, io.Discard
-		return c, nil
-	}
-	t.Cleanup(func() { authStatusCommandFor = prev })
-	out, err := runAuthCmd(t, "claude", "--check")
-	if err != nil || !strings.Contains(out, "Claude is ready") {
-		t.Fatalf("auth check = %q, %v", out, err)
+	for _, tt := range []struct {
+		name, command, want string
+		ready               bool
+	}{
+		{"signed in", "echo 'Logged in'; exit 0", "Claude is ready", true},
+		{"signed out", "echo 'Not logged in'; exit 1", "needs sign-in", false},
+		{"unsupported", "echo 'error: unknown option status' >&2; exit 2", "Update it, then check again", false},
+		{"unknown", "echo 'private diagnostic' >&2; exit 2", "sign-in status could not be confirmed", false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			paths := hermeticProviders(t)
+			if err := os.WriteFile(paths["claude"], []byte("#!/bin/sh\n"+tt.command+"\n"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			out, err := runAuthCmd(t, "claude", "--check")
+			if (err == nil) != tt.ready || !strings.Contains(out, tt.want) || strings.Contains(out, "private diagnostic") {
+				t.Fatalf("auth check = %q, %v", out, err)
+			}
+		})
 	}
 }
 

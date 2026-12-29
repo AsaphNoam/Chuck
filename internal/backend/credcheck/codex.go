@@ -29,7 +29,7 @@ func (codexProber) Check(ctx context.Context, backend config.Backend, model conf
 			// probe so a hung CLI cannot exhaust the fallback API-key path
 			// (TS-04.R15, INV §12).
 			nativeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			native, _, _ = probeNativeLogin(nativeCtx, path, p, personalCodexEnv(mergedEnv))
+			native, _, _ = probeNativeLogin(nativeCtx, path, p, buildEnv(personalCodexEnv(mergedEnv)))
 			cancel()
 		}
 	}

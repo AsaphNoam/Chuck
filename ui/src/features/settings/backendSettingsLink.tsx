@@ -8,7 +8,8 @@ export function backendSettingsHref(backendId: string): string {
 export function isProviderSetupErrorCode(code: unknown): code is string {
   return code === "provider_executable_missing" ||
     code === "provider_executable_invalid" ||
-    code === "provider_incompatible";
+    code === "provider_incompatible" ||
+    code === "provider_setting_refused";
 }
 
 export function BackendSettingsLink({ backendId, children, onClick }: { backendId: string; children?: ReactNode; onClick?: () => void }) {

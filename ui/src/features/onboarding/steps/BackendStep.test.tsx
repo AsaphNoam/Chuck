@@ -188,10 +188,7 @@ describe("BackendStep", () => {
     expect(await screen.findByText(expected)).toBeInTheDocument();
   });
 
-  // J2 (FS-04.A14): an adapter that cannot answer the readiness check is a
-  // compatibility problem, so the wizard must not send the operator to repair
-  // credentials that are fine.
-  it("distinguishes an incompatible adapter from a credential failure", async () => {
+  it("guides the operator to update an installed CLI with an unsupported sign-in check", async () => {
     server.use(
       http.put("/api/backends", () =>
         HttpResponse.json({
@@ -203,10 +200,21 @@ describe("BackendStep", () => {
     renderWithQuery(<BackendStep onDone={vi.fn()} />);
     await waitForLoaded();
     fireEvent.click(screen.getByText("Validate & Continue"));
-    expect(await screen.findByText(/too old for Chuck's readiness check/i)).toBeInTheDocument();
+    expect(await screen.findByText(/installed Claude Code CLI does not support this sign-in check.*Update it/i)).toBeInTheDocument();
     expect(screen.queryByText(/sign-in or API key/i)).toBeNull();
     expect(screen.queryByText(/cli_incompatible/)).toBeNull();
     expect(screen.getByText("Check again")).toBeInTheDocument();
+  });
+
+  it("guides the operator to repair a stale executable override", async () => {
+    server.use(http.put("/api/backends", () => HttpResponse.json({
+      ...seededBackendsDoc,
+      credentials: { claude: { status: "skipped", detail: "cli_invalid" } },
+    })));
+    renderWithQuery(<BackendStep onDone={vi.fn()} />);
+    await waitForLoaded();
+    fireEvent.click(screen.getByText("Validate & Continue"));
+    expect(await screen.findByText(/executable path set for this backend.*Fix or clear it/i)).toBeInTheDocument();
   });
 
   // FS-04.R34: Claude and Codex sign in with their own tooling, and an unready

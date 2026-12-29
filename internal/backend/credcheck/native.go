@@ -42,7 +42,10 @@ func selectedExecutable(p providerauth.Provider, be config.Backend, model config
 	case providerexec.StateAvailable:
 		return sel.Path, nil
 	case providerexec.StateMissing:
-		return "", &CredResult{Status: "skipped", Detail: "cli_not_installed"}
+		if sel.Source == providerexec.SourceDetected {
+			return "", &CredResult{Status: "skipped", Detail: "cli_not_installed"}
+		}
+		return "", &CredResult{Status: "skipped", Detail: "cli_invalid"}
 	default:
 		return "", &CredResult{Status: "skipped", Detail: "cli_invalid"}
 	}
@@ -55,13 +58,13 @@ func selectedExecutable(p providerauth.Provider, be config.Backend, model config
 //
 // extraArgs is appended to the shared status argv for provider-specific
 // compatibility flags; it never replaces the fixed command or its base args.
-func probeNativeLogin(ctx context.Context, path string, p providerauth.Provider, mergedEnv map[string]string, extraArgs ...string) (nativeOutcome, []byte, error) {
+func probeNativeLogin(ctx context.Context, path string, p providerauth.Provider, env []string, extraArgs ...string) (nativeOutcome, []byte, error) {
 	if len(p.StatusArgs) == 0 {
 		return nativeUnavailable, nil, nil
 	}
 	args := append(append([]string{}, p.StatusArgs...), extraArgs...)
 	cmd := exec.CommandContext(ctx, path, args...)
-	cmd.Env = buildEnv(mergedEnv)
+	cmd.Env = env
 	cmd.Stdin = nil
 	// The deadline kills only the CLI itself; WaitDelay bounds a grandchild
 	// holding the output pipes open.

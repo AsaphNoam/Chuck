@@ -850,6 +850,6 @@ func launchStartError(err error) *runtime.APIError {
 	case errors.Is(err, runtime.ErrTerminalUnavailable):
 		return apiError(runtime.CodeTerminalUnavailable, err.Error())
 	default:
-		return apiError(runtime.CodeRuntimeStartFailed, err.Error())
+		return startSettingRefusal(err)
 	}
 }

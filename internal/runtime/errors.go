@@ -207,6 +207,7 @@ const (
 	CodeProviderExecutableMissing = "provider_executable_missing" // 422
 	CodeProviderExecutableInvalid = "provider_executable_invalid" // 422
 	CodeProviderIncompatible      = "provider_incompatible"       // 422
+	CodeProviderSettingRefused    = "provider_setting_refused"    // 422
 	// CodeProviderCheckBusy: two provider refreshes are already running (TS-03.R53).
 	CodeProviderCheckBusy = "provider_check_busy" // 429
 	// CodeResourceScanBusy: four project file catalogs are already being built;
@@ -241,7 +242,7 @@ func statusForCode(code string) int {
 		CodePathRefused, CodeNotAFile, CodeNotText, CodeFileUnreadable, CodeWorkspaceUnavailable,
 		CodeBackgroundTaskControlUnavailable, CodeCloneUnavailable, CodeForkSupportUnknown, CodeEditUnavailable,
 		CodeProviderExecutableMissing, CodeProviderExecutableInvalid,
-		CodeProviderIncompatible:
+		CodeProviderIncompatible, CodeProviderSettingRefused:
 		return http.StatusUnprocessableEntity // 422
 	case CodeNoChange, CodeInvalidField, CodeEmptyName, CodeInvalidGroupName:
 		return http.StatusBadRequest // 400

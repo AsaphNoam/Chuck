@@ -81,20 +81,6 @@ var authCommandFor = func(t authTarget) (*exec.Cmd, error) {
 	return c, nil
 }
 
-// authStatusCommandFor is separate from the login factory because a readiness
-// check must not inherit a test or operator login override. It keeps its output
-// out of Chuck's logs while the provider examines its own credential store.
-var authStatusCommandFor = func(t authTarget) (*exec.Cmd, error) {
-	if len(t.provider.StatusArgs) == 0 {
-		return nil, fmt.Errorf("%s does not provide a non-interactive readiness check", t.provider.Name)
-	}
-	c := exec.Command(t.selection.Path, t.provider.StatusArgs...)
-	c.Env = t.env
-	c.Stdin = nil
-	c.Stdout, c.Stderr = os.Stderr, os.Stderr
-	return c, nil
-}
-
 // readAuthCatalog is the backend catalog the target is chosen from. A missing
 // catalog means ambient selection; a corrupt or unreadable one is an error,
 // never a silent default. Overridable in tests.
@@ -283,15 +269,22 @@ func runAuthCheck(cmd *cobra.Command, t authTarget) error {
 		}
 		return errAuthFailed
 	}
-	c, err := authStatusCommandFor(t)
-	if err == nil {
-		err = c.Run()
-	}
-	if err == nil {
+	ctx, cancel := context.WithTimeout(cmd.Context(), credcheck.DefaultTimeout)
+	defer cancel()
+	result := credcheck.NativeSignIn(ctx, p, t.selection.Path, t.env)
+	switch result.Status {
+	case "ok":
 		fmt.Fprintf(cmd.OutOrStdout(), "%s is ready.\n", p.Name)
 		return nil
+	case "failed":
+		fmt.Fprintf(cmd.OutOrStdout(), "%s needs sign-in. Run 'chuck auth %s' to continue.\n", p.Name, p.ID)
+	default:
+		if result.Detail == "cli_incompatible" {
+			fmt.Fprintf(cmd.OutOrStdout(), "The installed %s CLI does not support this sign-in check. Update it, then check again.\n", p.Name)
+		} else {
+			fmt.Fprintf(cmd.OutOrStdout(), "%s sign-in status could not be confirmed. Check again.\n", p.Name)
+		}
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "%s needs sign-in. Run 'chuck auth %s' to continue.\n", p.Name, p.ID)
 	return errAuthFailed
 }
 

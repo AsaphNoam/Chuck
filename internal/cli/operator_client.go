@@ -318,7 +318,7 @@ func operatorValidationDetails(raw json.RawMessage) string {
 
 func operatorExitClass(code string) int {
 	switch code {
-	case "dashboard_unavailable", "provider_unavailable", "provider_missing", "provider_not_ready", "provider_executable_missing", "provider_executable_invalid", "provider_incompatible":
+	case "dashboard_unavailable", "provider_unavailable", "provider_missing", "provider_not_ready", "provider_executable_missing", "provider_executable_invalid", "provider_incompatible", "provider_setting_refused":
 		return 3
 	default:
 		return 1

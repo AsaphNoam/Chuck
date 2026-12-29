@@ -118,6 +118,9 @@ function refreshSummary(res: RefreshProviderResponse, antigravity: boolean): str
   if (res.check_error) return `Provider check failed: ${res.check_error.message}`;
   if (!res.runtime || !res.credentials) return "Provider check did not return readiness details. Retry the check.";
   const version = res.runtime.version ? `Version ${res.runtime.version}` : res.runtime.state === "available" ? "Version unknown" : "Provider unavailable";
+  if (res.credentials.detail === "cli_incompatible") {
+    return `${version}; the installed CLI does not support this sign-in check. Update it, then check again.`;
+  }
   const signIn = res.credentials.status === "ok"
     ? "signed in"
     : res.credentials.detail === "not_logged_in"
@@ -126,9 +129,9 @@ function refreshSummary(res: RefreshProviderResponse, antigravity: boolean): str
         ? "sign-in status unavailable"
         : res.credentials.detail === "invalid_api_key"
           ? "API key rejected"
-          : res.credentials.status === "failed"
-            ? "sign-in status unavailable"
-            : antigravity ? "sign-in status unknown" : "sign-in not checked";
+          : res.runtime.state !== "available"
+            ? "sign-in not checked"
+            : "sign-in status unknown";
   if (antigravity && res.catalog?.status === "disabled") return `${version} · ${signIn}.`;
   const models = {
     added: `${res.catalog?.added_count ?? 0} new model${res.catalog?.added_count === 1 ? "" : "s"} added`,

@@ -218,21 +218,30 @@ describe("first chat setup", () => {
     expect([creates, launches, completions]).toEqual([1, 1, 2]);
   });
 
-  it("retains a confirmed project after a definite failed launch", async () => {
+  it("offers backend repair and retries a refused setting in the same project", async () => {
     let creates = 0;
     let launches = 0;
     server.use(
       http.post("/api/backends/:id/refresh-provider", () => HttpResponse.json(ready)),
       http.post("/api/projects", () => { creates++; return HttpResponse.json({ project: "work" }); }),
-      http.post("/api/sessions", () => { launches++; return HttpResponse.json({ error: { message: "Sign in required" } }, { status: 400 }); }),
+      http.post("/api/sessions", async ({ request }) => {
+        expect(await request.json()).toMatchObject({ project: "work", backend: "claude" });
+        launches++;
+        if (launches === 1) return HttpResponse.json({ error: { code: "provider_setting_refused", message: "Change the required effort in backend settings." } }, { status: 422 });
+        return HttpResponse.json({ agent: { agent_id: "first", name: "First" } });
+      }),
+      http.put("/api/config", () => HttpResponse.json({})),
     );
-    show();
+    const onComplete = show();
     await waitFor(() => expect(screen.getByLabelText("Provider")).toHaveValue("claude"));
     fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "/tmp/work" } });
     fireEvent.click(screen.getByRole("button", { name: "Start chat" }));
-    await screen.findByText("Sign in required");
+    await screen.findByText("Change the required effort in backend settings.");
+    expect(screen.getByLabelText("Project folder")).toHaveValue("/tmp/work");
+    expect(screen.getAllByRole("link", { name: "Open backend settings in a new tab" }).some((link) => link.getAttribute("href")?.includes("claude"))).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Start chat" }));
-    await waitFor(() => expect(launches).toBe(2));
+    await waitFor(() => expect(onComplete).toHaveBeenCalledWith("first"));
+    expect(launches).toBe(2);
     expect(creates).toBe(1);
   });
 });

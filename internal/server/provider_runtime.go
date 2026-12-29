@@ -104,11 +104,21 @@ func providerIncompatibleError(err error) *runtime.APIError {
 	return ae
 }
 
+// startSettingRefusal distinguishes a known startup rejection from a lost reply.
+func startSettingRefusal(err error) *runtime.APIError {
+	if errors.Is(err, runtime.ErrSettingUnavailable) || errors.Is(err, runtime.ErrSettingUnsupported) ||
+		errors.Is(err, runtime.ErrSettingRejected) || errors.Is(err, runtime.ErrSettingIgnored) {
+		return apiError(runtime.CodeProviderSettingRefused, err.Error()+". Review this backend's model and settings, then retry.")
+	}
+	return apiError(runtime.CodeRuntimeStartFailed, err.Error())
+}
+
 // providerErrorCodes are the envelopes that can name a desktop executable path.
 var providerErrorCodes = map[string]bool{
 	runtime.CodeProviderExecutableMissing: true,
 	runtime.CodeProviderExecutableInvalid: true,
 	runtime.CodeProviderIncompatible:      true,
+	runtime.CodeProviderSettingRefused:    true,
 }
 
 // remoteProviderError rewrites a provider error envelope for the phone: no
@@ -138,6 +148,8 @@ func remoteProviderError(body []byte) []byte {
 	}
 	var msg string
 	switch env.Error.Code {
+	case runtime.CodeProviderSettingRefused:
+		msg = fmt.Sprintf("The provider could not apply a required setting. Review this backend's model and settings in Chuck on the %s, then retry.", hostNoun)
 	case runtime.CodeProviderExecutableMissing:
 		if details["source"] == providerexec.SourceDetected {
 			msg = fmt.Sprintf("%s was not found on the %s. Install it there, recheck it in Chuck Settings, then retry.", name, hostNoun)

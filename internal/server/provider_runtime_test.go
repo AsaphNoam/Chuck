@@ -154,6 +154,56 @@ func TestMissingProviderFailsBeforeSideEffects(t *testing.T) {
 	}
 }
 
+func TestRequiredProviderSettingRefusalAllowsLaunchAndResumeRetry(t *testing.T) {
+	srv, ts := switchTestServer(t)
+	launch := ts.URL + "/api/sessions"
+	req := map[string]string{"role": "impl", "project": "tmpproj", "effort": "high"}
+	assertRefusal := func(url string, body any) {
+		t.Helper()
+		resp, raw := post(t, url, body)
+		if resp.StatusCode != http.StatusUnprocessableEntity || apiErrorCode(t, raw) != rt.CodeProviderSettingRefused || !strings.Contains(string(raw), "effort") {
+			t.Fatalf("setting refusal = %d %s", resp.StatusCode, raw)
+		}
+	}
+
+	t.Setenv("FAKEACP_MISSING_OPTION", "effort")
+	assertRefusal(launch, req)
+	if agents, err := srv.stateStore.ListAgents(); err != nil || len(agents) != 0 {
+		t.Fatalf("failed launch left agents: %v, %v", agents, err)
+	}
+
+	t.Setenv("FAKEACP_MISSING_OPTION", "")
+	resp, raw := post(t, launch, req)
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("launch retry = %d %s", resp.StatusCode, raw)
+	}
+	var launched sessionResponse
+	if err := json.Unmarshal(raw, &launched); err != nil || launched.Agent.AgentID == "" {
+		t.Fatalf("launch retry response = %s, %v", raw, err)
+	}
+	id := launched.Agent.AgentID
+	if resp, raw := post(t, launch+"/"+id+"/stop", nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("stop = %d %s", resp.StatusCode, raw)
+	}
+	before, err := srv.stateStore.ReadSession(id)
+	if err != nil || before.LastSessionID == "" {
+		t.Fatalf("pre-resume session = %+v, %v", before, err)
+	}
+
+	t.Setenv("FAKEACP_MISSING_OPTION", "effort")
+	resume := launch + "/" + id + "/resume"
+	assertRefusal(resume, nil)
+	after, err := srv.stateStore.ReadSession(id)
+	if err != nil || after.LastSessionID != before.LastSessionID || srv.registry.Owns(id) {
+		t.Fatalf("refused resume changed session: %+v, %v", after, err)
+	}
+
+	t.Setenv("FAKEACP_MISSING_OPTION", "")
+	if resp, raw := post(t, resume, nil); resp.StatusCode != http.StatusOK {
+		t.Fatalf("resume retry = %d %s", resp.StatusCode, raw)
+	}
+}
+
 // FS-09.R74/A43, TS-04.R76: a phone launch that hits a missing provider gets
 // the typed code and desktop Settings guidance, but no executable path.
 func TestRemoteProviderErrorsRedactPaths(t *testing.T) {

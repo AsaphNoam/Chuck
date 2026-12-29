@@ -52,7 +52,7 @@ function credentialGuidance(status: string, detail: string | null, type: Backend
     return `The ${providerName(type)} executable path set for this backend is not usable. Fix or clear it in Settings → Backends, then check again.`;
   }
   if (detail === "cli_incompatible") {
-    return `The installed ${BACKEND_TYPE_LABELS[type]} adapter is too old for Chuck's readiness check, so its sign-in could not be confirmed. Update the adapter, then check again.`;
+    return `The installed ${providerName(type)} CLI does not support this sign-in check. Update it, then check again.`;
   }
   if (detail === "not_logged_in") {
     return signInProvider[type]

@@ -226,8 +226,8 @@ exit 2
 		config.Model{},
 		map[string]string{},
 	)
-	if result.Status != "failed" {
-		t.Fatalf("status = %q, want failed", result.Status)
+	if result.Status != "skipped" {
+		t.Fatalf("status = %q, want skipped", result.Status)
 	}
 	if result.Detail != "status_check_failed" {
 		t.Errorf("detail = %q, want status_check_failed: account identity and raw output must not cross the API boundary", result.Detail)
@@ -508,7 +508,7 @@ func TestClaudeProberUsesTheSelectedExecutable(t *testing.T) {
 	if r := (claudeProber{}).Check(context.Background(), be, model, nil); r.Status != "ok" {
 		t.Fatalf("model-selected claude = %+v", r)
 	}
-	if r := (claudeProber{}).Check(context.Background(), config.Backend{}, config.Model{Env: map[string]string{"CLAUDE_CODE_EXECUTABLE": "/missing/claude"}}, nil); r.Status != "skipped" || r.Detail != "cli_not_installed" {
+	if r := (claudeProber{}).Check(context.Background(), config.Backend{}, config.Model{Env: map[string]string{"CLAUDE_CODE_EXECUTABLE": "/missing/claude"}}, nil); r.Status != "skipped" || r.Detail != "cli_invalid" {
 		t.Fatalf("missing claude = %+v", r)
 	}
 }

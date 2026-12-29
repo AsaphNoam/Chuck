@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/release"
 	"github.com/AsaphNoam/Chuck/internal/wsl"
 )
 
@@ -371,9 +372,19 @@ func managedPrefixes(root string) []string {
 	if root == "" {
 		return nil
 	}
-	out := []string{filepath.Clean(root)}
-	if canonical, err := filepath.EvalSymlinks(root); err == nil && canonical != out[0] {
+	root = filepath.Clean(root)
+	out := []string{root}
+	if versions := release.RuntimeVersionsDir(root); versions != "" {
+		out = append(out, versions)
+		if canonical, err := filepath.EvalSymlinks(versions); err == nil && canonical != versions {
+			out = append(out, canonical)
+		}
+	}
+	if canonical, err := filepath.EvalSymlinks(root); err == nil && canonical != root {
 		out = append(out, canonical)
+		if versions := release.RuntimeVersionsDir(canonical); versions != "" {
+			out = append(out, versions)
+		}
 	}
 	return out
 }

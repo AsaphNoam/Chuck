@@ -51,6 +51,23 @@ function renderWithQuery(ui: React.ReactElement) {
 }
 
 describe("BackendsEditor", () => {
+  it.each([
+    ["skipped", "cli_incompatible", /installed CLI does not support this sign-in check.*Update it/i],
+    ["skipped", "status_check_failed", /sign-in status unknown/i],
+    ["failed", "not_logged_in", /sign-in needed/i],
+  ])("reports the sign-in check result for %s / %s", async (status, detail, guidance) => {
+    server.use(http.post("/api/backends/claude/refresh-provider", () => HttpResponse.json({
+      credentials: { status, detail },
+      catalog: { status: "unchanged", added_count: 0 },
+      runtime: { state: "available", source: "detected" },
+    })));
+    renderWithQuery(<BackendsEditor />);
+    const refresh = await screen.findByRole("button", { name: "Refresh provider" });
+    await waitFor(() => expect(refresh).toBeEnabled());
+    fireEvent.click(refresh);
+    expect(await screen.findByText(guidance)).toBeInTheDocument();
+  });
+
   it("keeps the old validator and draft when another writer advances the catalog after refresh", async () => {
     let refreshed = false;
     let putValidator: string | null = null;

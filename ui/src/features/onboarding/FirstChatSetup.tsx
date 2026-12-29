@@ -250,7 +250,7 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
               const runtimeProblem = result?.runtime ? describeProviderRuntime(entry.type, result.runtime).problem : undefined;
               return <div className="form-field" key={id}>
                 <strong>{providerName(entry.type)}</strong>
-                <p className="form-hint">{outcome?.pending || !outcome ? "Checking…" : ready(id) ? "Ready" : outcome.error || result?.check_error?.message || runtimeProblem || (detail === "cli_incompatible" ? "Installed executable needs an update." : detail === "not_logged_in" ? "Sign in to continue." : "The check could not complete. Native sign-in could not be confirmed.")}</p>
+                <p className="form-hint">{outcome?.pending || !outcome ? "Checking…" : ready(id) ? "Ready" : outcome.error || result?.check_error?.message || runtimeProblem || (detail === "cli_incompatible" ? "The installed CLI does not support this sign-in check. Update it, then check again." : detail === "not_logged_in" ? "Sign in to continue." : "The check could not complete. Native sign-in could not be confirmed.")}</p>
                 {!outcome?.pending && !ready(id) && <>
                   {detail === "not_logged_in" && <p className="form-hint">Run <code>chuck auth {id}</code> in your terminal, then check again.</p>}
                   {missing && <a href={providerInstallURL(entry.type)} target="_blank" rel="noopener">Install {providerName(entry.type)}</a>}

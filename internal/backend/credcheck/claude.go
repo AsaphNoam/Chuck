@@ -21,13 +21,18 @@ func (claudeProber) Check(ctx context.Context, backend config.Backend, model con
 	if unusable != nil {
 		return *unusable
 	}
+	return NativeSignIn(ctx, p, path, buildEnv(mergedEnv))
+}
 
-	// Run `claude auth status` non-interactively. Older Claude builds may not
-	// support `--no-color`, so retry once without it before surfacing a
-	// failure (INV §12).
-	outcome, out, err := probeNativeLogin(ctx, path, p, mergedEnv, "--no-color")
-	if err != nil && rejectsNoColorFlag(out) {
-		outcome, out, err = probeNativeLogin(ctx, path, p, mergedEnv)
+// NativeSignIn checks sign-in for an already selected executable.
+func NativeSignIn(ctx context.Context, p providerauth.Provider, path string, env []string) CredResult {
+	var args []string
+	if p.ID == "claude" {
+		args = []string{"--no-color"}
+	}
+	outcome, out, err := probeNativeLogin(ctx, path, p, env, args...)
+	if len(args) > 0 && err != nil && rejectsNoColorFlag(out) {
+		outcome, out, err = probeNativeLogin(ctx, path, p, env)
 	}
 
 	if ctx.Err() != nil {
@@ -50,7 +55,7 @@ func (claudeProber) Check(ctx context.Context, backend config.Backend, model con
 		}
 		// Return only a bounded vocabulary; raw CLI output and account
 		// identity never cross the API boundary (TS-04.R15, INV §8/§12).
-		return CredResult{Status: "failed", Detail: "status_check_failed"}
+		return CredResult{Status: "skipped", Detail: "status_check_failed"}
 	}
 	return CredResult{Status: "skipped", Detail: "status_check_unavailable"}
 }

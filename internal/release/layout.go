@@ -121,6 +121,17 @@ func VersionDirName(version string) string {
 	return hostTarget.versionDirName(version)
 }
 
+// RuntimeVersionsDir returns the managed versions directory containing root.
+func RuntimeVersionsDir(root string) string {
+	version := filepath.Dir(root)
+	versions := filepath.Dir(version)
+	if filepath.IsAbs(root) && filepath.Base(root) == "runtime" &&
+		filepath.Base(versions) == "versions" && versionFromName(filepath.Base(version)) != "" {
+		return versions
+	}
+	return ""
+}
+
 // EnsureLayout creates the application root and its owner-only skeleton. It never
 // touches version contents or the pointers. Directories are 0700 so no other
 // account can read or plant a runtime (TS-05.R12).
