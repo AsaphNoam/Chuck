@@ -1,7 +1,7 @@
 # Operate Think Tanks and templates from agent chat
 
-**State:** In progress. Storage review closed. Agent discovery, inspection, creation and
-template saves are ready for independent review.
+**State:** In progress. Storage and agent-access reviews are closed through `a3b79d14`.
+Controls, shared messages, annotations and desktop attribution remain.
 **Why:** The operator wants agents to carry out the same room work as humans without
 using the operator CLI. Confirmed 2026-12-28.
 **Relevant requirements:** [FS-21.R67–R73 and A49–A52](../specs/features/FS-21-think-tanks.md#agent-created-think-tanks),

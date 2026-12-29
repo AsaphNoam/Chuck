@@ -172,6 +172,9 @@ Follow the selected skill. Archives are not live queues.
   with this checkpoint applied. Spec checks, TypeScript checking and all 73
   Think Tank UI tests passed. Logs are in project resources under
   `think-tank-agent-access/`.
+  Independent review of agent access (`980909ea`) closed through `a3b79d14`.
+  Its full plain and FTS5 Go suites, isolated embed and build, and the affected
+  UI checks are recorded under `think-tank-access-fix/` in project resources.
   Next are controls including judge repair, queued shared messages, annotations,
   desktop attribution display and the remaining acceptance checks. R87 can move
   room ownership after this checkpoint. Coordinate full suites and embed with
@@ -1099,6 +1102,16 @@ release records to distinguish resource causes and test any excess admission.
 
 ## Investigations awaiting evidence
 
+### LOAD-GUIDANCE-FIXTURE-1 — initialize timeout before the Load exit trial (2026-12-29)
+
+The full FTS5 trial on `a3b79d14` failed
+`TestResumeLoadTransportFailureKeepsStartupGuidance/exit` at the fake adapter's
+500 ms initialize deadline, before it could exercise the intended Load exit.
+The same case passed five focused repetitions. The initialize timing still
+needs evidence. The failed full run and targeted rerun are retained under
+`think-tank-access-fix/` in project resources. This fixture investigation is
+separate from the Think Tank access findings.
+
 ### LIFECYCLE-FIXTURE-RACES-1 — pipeline Continue timeout (2026-12-26) — **Fix model:** trivial/easy — cheapest advertised capable model.
 
 `TestPipelineControlLaunchOutlivesItsRequest/continue` timed out once waiting 10 seconds for
@@ -1787,48 +1800,22 @@ stays with the active change.
   guidance, preservation of the project and conversation, and explicit retry
   after repair. FS-09.R104–R105 and TS-04.R149 govern the change.
 
-### THINK-TANK-ACCESS — agent-think-tank-operations (`980909ea`, 2026-12-29) — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### THINK-TANK-ACCESS — agent-think-tank-operations (`980909ea`, 2026-12-29) — closed
 
-Route this checkpoint together to `/fix`. Storage review and unrelated commits are excluded.
+`e6690ece` repairs template effort presence and replay, refusal codes,
+requested and confirmed launch inspection, and installed guidance.
+`089e643e` includes the repair for missing projects and retired chat choices
+found in the independent check. Astra 6.3 medium verified the registered MCP
+boundary, the desktop draft consumer, installed guidance and pre-repair
+regression failures (FS-17.R23/A14, FS-18.R24/A20, FS-21.R68–R70/R73,
+TS-14.R30–R31/R35–R38, INV §§2/7/10/11/17/19–21/24).
 
-- **Must fix** (medium) — **Template effort and replay.** In
-  `internal/server/think_tank_agent_writes.go`, SaveAgentThinkTankTemplate passes
-  through templateLaunchChoice, losing effort presence before fingerprinting.
-  thinkTankSetupFromTemplate then always supplies an effort pointer. An isolated
-  registered-tool probe saved a draft with effort omitted and replayed the same ID
-  with explicit empty effort. Both returned one template. Direct create retained
-  nil while template create stored an explicit empty override, bypassing ordinary
-  model defaults in launch.go. Preserve presence through save, room capture and
-  reuse, including legacy and desktop drafts. Check a nonempty model default,
-  changed-intent conflict and exact replay for participants and judge
-  (FS-21.R68–R69, TS-14.R30–R31/R35–R36, INV §§2/11/19/24).
-- **Must fix** (easy) — **Refusal codes.** In
-  `internal/messaging/think_tank_access.go:163–171` an unavailable model returned
-  `validation` with retry `never` in the probe. Return `validation_failed` with
-  `after_change`, row and repair guidance. Use `room_command_conflict` for changed
-  replay and `room_not_found` for deleted rooms, both `never`. Update the shared
-  classifier and registered tests. TestThinkTankAgentToolsCreateAndSave currently
-  expects `request_conflict` against FS-17.R23/A14 (INV §§11/17/21).
-- **Must fix** (medium) — **Launch inspection.** In
-  `internal/server/think_tank_agent_reads.go:455–473`, thinkTankPublicLaunch
-  returns a live session or falls back on any read error to the requested setup
-  under the same field. A failed launch looks like confirmed settings, and a
-  pending judge in another project loses its project entirely. Distinguish
-  requested setup from confirmed values, surface read failures and retain the
-  judge project. Compare pending, failed and launched cross-project slots
-  through inspect_think_tank (FS-21.R70, TS-14.R38, INV §§7/11/20).
-- **Must fix** (easy) — **Installed guidance.** Under
-  `internal/agentknowledge/operating-chuck`, SKILL.md routes only participation.
-  references/think-tanks.md still promises other participants never see briefs
-  and attributes goal files to the person. Any coordination agent can explicitly
-  inspect those briefs and create rooms with files. Explain automatic delivery
-  versus inspection, route setup too and name save_think_tank_template. Check
-  the installed text against a nonmember read and agent-authored room
-  (FS-18.R24/A20, FS-21.R70/R73, INV §§10/17/21).
-
-Seven focused Go tests passed on isolated `980909ea` across server, state,
-messaging and runtime. The additional MCP probe reproduced the first two
-findings. Full suites, embed and later acceptance remain with coordinated work.
+The final pin `a3b79d14` removes the test-only store writer and passes the full
+plain suite, the full FTS5 retry, spec checks, 139 affected UI tests and
+`make build` with a matching isolated embed. The built desktop preserved an
+explicitly empty effort through a live template save. The initial FTS5 timeout
+remains separate under LOAD-GUIDANCE-FIXTURE-1. Evidence is in
+`think-tank-access-fix/` in project resources.
 
 ### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
