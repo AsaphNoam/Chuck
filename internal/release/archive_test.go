@@ -45,6 +45,64 @@ func testComponents(version string) map[string]string {
 	}
 }
 
+func TestInstalledProvidersArchiveLayout(t *testing.T) {
+	withTarget(t, "linux-amd64")
+	const version = "1.2.3"
+	for _, tc := range []struct {
+		name, layout, extraComponent, payload, missing string
+	}{
+		{name: "provider-free", layout: "installed-providers-v1"},
+		{name: "unknown format", layout: "unrecognized"},
+		{name: "mixed inventory", layout: "installed-providers-v1", extraComponent: "codex"},
+		{name: "nested provider", layout: "installed-providers-v1", payload: "runtime/node_modules/@agentclientprotocol/codex-acp/node_modules/@openai/codex-linux-x64/bin/codex"},
+		{name: "Antigravity payload", layout: "installed-providers-v1", payload: "runtime/providers/antigravity/agy"},
+		{name: "missing Node", layout: "installed-providers-v1", missing: "runtime/node/bin/node"},
+		{name: "incomplete predecessor", extraComponent: "codex"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "chuck-1.2.3-linux-amd64")
+			if err := os.Mkdir(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			parts := map[string]string{"node": "22.22.0", "claude-agent-acp": "0.115.1", "codex-acp": "2.13.0", "chuck": version}
+			if tc.extraComponent != "" {
+				parts[tc.extraComponent] = "1.0.0"
+			}
+			if tc.layout == "" {
+				parts["claude"] = "1.0.0"
+			}
+			if err := WriteInternalManifest(dir, InternalManifest{Layout: tc.layout, Version: version, Target: "linux-amd64", Components: parts}); err != nil {
+				t.Fatal(err)
+			}
+			for _, rel := range []string{
+				"bin/chuck", "libexec/chuck", "runtime/node/bin/node",
+				"runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js",
+				"runtime/node_modules/@agentclientprotocol/codex-acp/dist/index.js", tc.payload,
+			} {
+				if rel == "" || rel == tc.missing {
+					continue
+				}
+				p := filepath.Join(dir, rel)
+				if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			archive, manifest := releaseFrom(t, dir, version)
+			l := NewLayout(filepath.Join(t.TempDir(), "root"))
+			_, err := l.Install(archive, manifest)
+			if (err == nil) != (tc.name == "provider-free") {
+				t.Fatalf("install: %v", err)
+			}
+			if _, selected, err := l.Current(); err != nil || selected != (tc.name == "provider-free") {
+				t.Fatalf("current selection: %t, %v", selected, err)
+			}
+		})
+	}
+}
+
 // Release assembly produces an archive and a public manifest that fully agree
 // before either reaches GitHub Releases (TS-06.R17, R21).
 func TestPackageRelease(t *testing.T) {

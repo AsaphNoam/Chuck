@@ -58,6 +58,15 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+- [Use installed provider CLIs only](../ready-changes/installed-provider-clis-only.md)
+  — TS-06.R49–R50 layout checkpoint. The verifier distinguishes provider-free
+  archives from predecessor layouts and rejects mixed inventories and nested
+  provider payloads. Focused release layout, packaging and transaction tests passed.
+  Next, complete the verified first-transition writer handoff
+  and switch archive assembly and qualification to the new layout. Then remove
+  bundled runtime selection across launch, auth and probes, update setup and
+  repair surfaces, and qualify the adapter operations under TS-04.R149.
+
 - [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)
   — R86 review of `8a4e2a21` found an R91 inventory gap. See EXEC-PACKAGE-1
   under [Review findings](#review-findings) for `/fix`.

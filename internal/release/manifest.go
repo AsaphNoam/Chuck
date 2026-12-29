@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/backend"
 )
@@ -14,8 +15,9 @@ import (
 // internalManifestName is the manifest that travels inside the archive/version
 // directory and records the runtime's identity (TS-06.R15).
 const (
-	internalManifestName = "runtime-manifest.json"
-	legacyManifestName   = "manifest.json"
+	internalManifestName     = "runtime-manifest.json"
+	legacyManifestName       = "manifest.json"
+	InstalledProvidersLayout = "installed-providers-v1"
 )
 
 var releaseVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?$`)
@@ -25,16 +27,41 @@ var releaseVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-
 // verification, and tests agree (INV §2): adapter entrypoints come from the
 // backend launch table and bundled providers from the shared resolver
 // (TS-06.R30), so the layout cannot name a path launch does not use.
-func requiredLayout() []string {
+func commonLayout() []string {
 	return []string{
 		"bin/chuck",             // wrapper
 		"libexec/chuck",         // FTS5 Go binary
 		"runtime/node/bin/node", // private Node runtime
 		filepath.Join("runtime", backend.ManagedEntrypoint("claude-acp")), // official Claude ACP adapter
 		filepath.Join("runtime", backend.ManagedEntrypoint("codex-acp")),  // official Codex ACP adapter
+	}
+}
+
+func requiredLayout() []string {
+	return append(commonLayout(),
 		filepath.Join("runtime", hostTarget.bundledRelPath("claude")),
 		filepath.Join("runtime", hostTarget.bundledRelPath("codex")),
+	)
+}
+
+// providerPayload matches assembly paths, including npm's nested dependencies.
+func providerPayload(rel string) bool {
+	if rel == "runtime/providers/antigravity" || strings.HasPrefix(rel, "runtime/providers/antigravity/") {
+		return true
 	}
+	parts := strings.Split(rel, "/")
+	for i := 0; i+2 < len(parts); i++ {
+		if parts[i] != "node_modules" {
+			continue
+		}
+		scope, name := parts[i+1], parts[i+2]
+		if scope == "@openai" && (name == "codex" || strings.HasPrefix(name, "codex-")) ||
+			scope == "@anthropic-ai" && (name == "claude-code" || strings.HasPrefix(name, "claude-agent-sdk-")) ||
+			scope == ".bin" && (name == "claude" || name == "codex" || name == "agy") {
+			return true
+		}
+	}
+	return false
 }
 
 // ReleaseManifest is the small, machine-readable file published alongside the
@@ -51,6 +78,7 @@ type ReleaseManifest struct {
 // InternalManifest is the internal archive manifest: the runtime's own record
 // of its version, target, and pinned component versions (TS-06.R14/R15).
 type InternalManifest struct {
+	Layout      string                `json:"layout,omitempty"`
 	Version     string                `json:"version"`
 	Target      string                `json:"target"`
 	Components  map[string]string     `json:"components"` // node, claude-agent-acp, codex-acp, claude, codex, chuck
@@ -117,8 +145,8 @@ func ReadInternalManifest(dir string) (InternalManifest, error) {
 	if err := decodeMetadata(data, &m); err != nil {
 		return InternalManifest{}, fmt.Errorf("parse internal manifest: %w", err)
 	}
-	if name == legacyManifestName && m.Antigravity != nil {
-		return InternalManifest{}, fmt.Errorf("legacy manifest declares an Antigravity component")
+	if name == legacyManifestName && (m.Layout != "" || m.Antigravity != nil) {
+		return InternalManifest{}, fmt.Errorf("legacy manifest declares a modern layout or Antigravity component")
 	}
 	return m, nil
 }
@@ -154,15 +182,41 @@ func WriteInternalManifest(dir string, m InternalManifest) error {
 // VerifyLayout checks that an extracted version directory contains every required
 // component before it may become current (TS-06.R15, R17).
 func VerifyLayout(dir string) error {
-	for _, rel := range requiredLayout() {
+	m, err := ReadInternalManifest(dir)
+	if err != nil {
+		return err
+	}
+	return verifyLayout(dir, m)
+}
+
+func verifyLayout(dir string, m InternalManifest) error {
+	if err := m.verifyComponents(); err != nil {
+		return err
+	}
+	required := requiredLayout()
+	if m.Layout == InstalledProvidersLayout {
+		required = commonLayout()
+	}
+	for _, rel := range required {
 		p := filepath.Join(dir, rel)
 		if _, err := os.Stat(p); err != nil {
 			return fmt.Errorf("release layout: missing %s: %w", rel, err)
 		}
 	}
-	m, err := ReadInternalManifest(dir)
-	if err != nil {
-		return err
+	if m.Layout == InstalledProvidersLayout {
+		return filepath.WalkDir(filepath.Join(dir, "runtime"), func(path string, _ os.DirEntry, err error) error {
+			if err != nil {
+				return err
+			}
+			rel, err := filepath.Rel(dir, path)
+			if err != nil {
+				return err
+			}
+			if providerPayload(filepath.ToSlash(rel)) {
+				return fmt.Errorf("release layout: unexpected provider payload %s", rel)
+			}
+			return nil
+		})
 	}
 	return verifyAntigravity(dir, m.Antigravity)
 }
@@ -200,7 +254,22 @@ func verifyInternalManifest(dir, wantVersion string) error {
 	if wantVersion != "" && m.Version != wantVersion {
 		return fmt.Errorf("internal manifest version %q does not match release %q", m.Version, wantVersion)
 	}
-	for _, component := range []string{"node", "claude-agent-acp", "codex-acp", "claude", "codex", "chuck"} {
+	return m.verifyComponents()
+}
+
+func (m InternalManifest) verifyComponents() error {
+	required := []string{"node", "claude-agent-acp", "codex-acp", "chuck"}
+	switch m.Layout {
+	case "":
+		required = append(required, "claude", "codex")
+	case InstalledProvidersLayout:
+		if len(m.Components) != len(required) || m.Antigravity != nil {
+			return fmt.Errorf("internal manifest declares an unexpected component for %s", m.Layout)
+		}
+	default:
+		return fmt.Errorf("internal manifest has unknown layout %q", m.Layout)
+	}
+	for _, component := range required {
 		if m.Components[component] == "" {
 			return fmt.Errorf("internal manifest is missing %s component version", component)
 		}

@@ -52,10 +52,10 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 
 ## Changes waiting to start
 
-- [Use installed provider CLIs only](installed-provider-clis-only.md) — remove bundled
-  executables and source choices, verify compatibility and the first smaller release upgrade.
-
 ## Changes in progress
+
+- [Use installed provider CLIs only](installed-provider-clis-only.md) — provider-free
+  archive layout verification under way. Writer transition, runtime and UI slices follow.
 
 - [Complete the server package extraction](complete-server-package-extraction.md) — R86
   execution checkpoint ready for independent review. Rooms follow the Think Tank operations

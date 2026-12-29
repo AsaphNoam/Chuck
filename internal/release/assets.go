@@ -101,11 +101,20 @@ func inspectArchive(archive, version string, t ReleaseTarget) (revision string, 
 		nodeBinary = "runtime/node/bin/node"
 	)
 	root := t.versionDirName(version) + "/"
-	found := map[string]bool{
-		goBinary: false, nodeBinary: false, internalManifestName: false,
-		path.Join("runtime", filepath.ToSlash(t.bundledRelPath("claude"))): false,
-		path.Join("runtime", filepath.ToSlash(t.bundledRelPath("codex"))):  false,
+	found := map[string]bool{goBinary: false, nodeBinary: false, internalManifestName: false}
+	legacyProviders := []string{
+		path.Join("runtime", filepath.ToSlash(t.bundledRelPath("claude"))),
+		path.Join("runtime", filepath.ToSlash(t.bundledRelPath("codex"))),
 	}
+	for _, rel := range legacyProviders {
+		found[rel] = false
+	}
+	commonFiles := make(map[string]bool)
+	for _, rel := range commonLayout() {
+		commonFiles[filepath.ToSlash(rel)] = false
+	}
+	var im InternalManifest
+	var payload string
 	tr := tar.NewReader(gz)
 	for {
 		h, err := tr.Next()
@@ -119,6 +128,12 @@ func inspectArchive(archive, version string, t ReleaseTarget) (revision string, 
 		if !ok {
 			continue
 		}
+		if payload == "" && providerPayload(rel) {
+			payload = rel
+		}
+		if _, required := commonFiles[rel]; required && h.Typeflag == tar.TypeReg {
+			commonFiles[rel] = true
+		}
 		if seen, wanted := found[rel]; !wanted {
 			continue
 		} else if seen {
@@ -129,7 +144,6 @@ func inspectArchive(archive, version string, t ReleaseTarget) (revision string, 
 			return "", fmt.Errorf("%s is not a regular file", rel)
 		}
 		if rel == internalManifestName {
-			var im InternalManifest
 			data, err := readMetadata(tr, 16<<10)
 			if err == nil {
 				err = decodeMetadata(data, &im)
@@ -162,6 +176,24 @@ func inspectArchive(archive, version string, t ReleaseTarget) (revision string, 
 		if revision, err = goBuild(append(head, body...), t); err != nil {
 			return "", fmt.Errorf("%s: %w", rel, err)
 		}
+	}
+	if im.Layout == InstalledProvidersLayout {
+		if payload != "" {
+			return "", fmt.Errorf("archive contains unexpected provider payload %s", payload)
+		}
+		for rel, seen := range commonFiles {
+			if !seen {
+				return "", fmt.Errorf("archive has no regular %s", rel)
+			}
+		}
+		if err := im.verifyComponents(); err != nil {
+			return "", err
+		}
+		for _, rel := range legacyProviders {
+			delete(found, rel)
+		}
+	} else if im.Layout != "" {
+		return "", fmt.Errorf("archive has unknown internal layout %q", im.Layout)
 	}
 	for rel, seen := range found {
 		if !seen {

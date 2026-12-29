@@ -1,6 +1,6 @@
 # Use installed provider CLIs only
 
-**State:** Waiting to start
+**State:** In progress
 
 **Why:** The operator's users already install their CLIs. Remove duplicate downloads and
 distribution work, including Antigravity. No former Bundle migration or setup wizard.
