@@ -207,6 +207,8 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
   const list = useRef<HTMLDivElement>(null);
   const glider = useRef<HTMLSpanElement>(null);
   const [focused, setFocused] = useState<string | null>(null);
+  const pendingMove = useRef<string | null>(null);
+  const lastMoved = useRef<string | null>(null);
   const dragged = useRef(false);
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
@@ -220,6 +222,11 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
   const tabElement = (id: string | undefined) => [...(bar.current?.querySelectorAll<HTMLElement>("[data-tab-id]") ?? [])]
     .find((tab) => tab.dataset.tabId === id);
   const button = (id: string) => tabElement(id)?.querySelector<HTMLButtonElement>("[role=\"tab\"]");
+  const reveal = (tab?: Element | null) => tab?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  const focusedMove = () => {
+    const id = lastMoved.current;
+    return id && button(id) === document.activeElement ? tabElement(id) : undefined;
+  };
 
   // Remembers the scroll place and fades whichever edge hides more tabs.
   const onListScroll = () => {
@@ -230,10 +237,19 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
     element.toggleAttribute("data-more-after", element.scrollLeft < element.scrollWidth - element.clientWidth - 1);
   };
   useLayoutEffect(() => {
-    list.current!.scrollLeft = place.current.scroll;
+    const element = list.current!;
+    element.scrollLeft = place.current.scroll;
     if (typeof ResizeObserver === "undefined") return undefined;
-    const observer = new ResizeObserver(onListScroll);
-    observer.observe(list.current!);
+    let width = element.getBoundingClientRect().width;
+    const observer = new ResizeObserver(() => {
+      const nextWidth = element.getBoundingClientRect().width;
+      if (nextWidth !== width) {
+        width = nextWidth;
+        reveal(focusedMove() ?? element.querySelector('.file-tab[data-state="active"]'));
+      }
+      onListScroll();
+    });
+    observer.observe(element);
     return () => observer.disconnect();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -274,23 +290,39 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
       return undefined;
     }
     const tab = button(active.id);
-    const reveal = () => tab?.closest(".file-tab")?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
-    reveal();
+    if (!pendingMove.current) reveal(tabElement(active.id));
     glide();
     onListScroll();
     if (restoreTabFocus.current) {
       restoreTabFocus.current = false;
       tab?.focus({ preventScroll: true });
     }
-    const frame = requestAnimationFrame(reveal);
+    const frame = requestAnimationFrame(() => { if (!focusedMove()) reveal(tabElement(active.id)); });
     return () => cancelAnimationFrame(frame);
   }, [selectedId, activeIndex, tabs.length, restoreListFocus]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Menu and shortcut moves target the reordered node after React places it.
+  useLayoutEffect(() => {
+    const id = pendingMove.current;
+    if (!id) return;
+    pendingMove.current = null;
+    lastMoved.current = id;
+    button(id)?.focus({ preventScroll: true });
+    reveal(tabElement(id));
+    onListScroll();
+  }, [tabIds]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const moveWithFocus = (id: string, index: number) => {
+    pendingMove.current = id;
+    setFocused(id);
+    onMove(id, index);
+  };
 
   const openMenu = (tab: FileTab, index: number, at: { x: number; y: number; returnFocus?: HTMLElement }) => setMenu({
     ...at,
     actions: [
-      { label: "Move left", description: MOVE_KEYS.left, disabled: index === 0, select: () => onMove(tab.id, index - 1) },
-      { label: "Move right", description: MOVE_KEYS.right, disabled: index === tabs.length - 1, select: () => onMove(tab.id, index + 1) },
+      { label: "Move left", description: MOVE_KEYS.left, disabled: index === 0, select: () => moveWithFocus(tab.id, index - 1) },
+      { label: "Move right", description: MOVE_KEYS.right, disabled: index === tabs.length - 1, select: () => moveWithFocus(tab.id, index + 1) },
       ...pathActions(tab.path, reportTabMenuFailure, openBrowserFor ? (path) => openBrowserFor(tab, path) : undefined, revealInFinder),
     ],
   });
@@ -300,7 +332,7 @@ function TabStrip({ tabs, active: activeFile, onSelect, onClose, onMove, sourceL
     const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
     if (file && step && event.altKey && event.shiftKey) {
       event.preventDefault();
-      if (tabs[index + step]) onMove(file.id, index + step);
+      if (tabs[index + step]) moveWithFocus(file.id, index + step);
       return;
     }
     if (file && (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))) {

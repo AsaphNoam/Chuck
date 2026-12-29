@@ -1846,29 +1846,19 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### FOLDER-TABS — desktop file-viewer folder tabs `823efd99` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### FOLDER-TABS — desktop file-viewer folder tabs `823efd99` — closed
 
-- **Must fix** FOLDER-TABS-1 (FS-03.R146/A115, INV §§13, 17).
-  In `ui/src/features/fileTabs/FileTabs.tsx`, pointer Move actions omit the
-  keyboard menu's focus return. Right-click file-10.md in the overflow journey
-  and choose Move left. Chromium focuses the body. Shift+F10 → Move right
-  restores focus, but three Alt+Shift+Left presses leave that focused tab
-  entirely outside the list (right edge −27px, list starts at 41px).
-  TabStrip reveals only the active file and misses background moves.
-  Coordinate menu dismissal, roving focus and reveal after reorder by moved ID
-  without selecting it or changing the address. Check focus and bounds before
-  any manual focus call in `ui/scripts/file-tabs-journey.mjs`, which currently
-  refocuses the tab itself. Include a background move across the viewport edge.
-- **Must fix** FOLDER-TABS-2 (FS-03.A115, TS-08.R198, INV §13).
-  TabStrip's ResizeObserver only refreshes fades. With file-11.md selected
-  at the end of the overflow fixture, resize 1440 → 1024. The list ends at
-  384px while the selected tab and Close remain entirely beyond it at 385–481px.
-  Reveal the selection on width changes without undoing intentional scrolling
-  or pulling focus away from a moved tab. Check the full tab after layout settles.
-  Independent Chromium probes reproduced both in all four skins. Pinned
-  transitions animated normally and skipped animation under reduced motion.
-  The 360px emulated phone retained Move and Close (24 journey checks passed).
-  FileTabs and ChatPanel passed 89 tests. No physical phone check.
+FOLDER-TABS-1 and FOLDER-TABS-2 are repaired (FS-03.R146/A115, TS-08.R198, INV §§13, 17).
+Pointer and keyboard moves focus and reveal the moved tab by ID with the selection and
+address preserved. List-width changes reveal the selected file, prioritizing the moved
+tab while it has focus. Wheel scrolling preserves the user's chosen position.
+
+Independent Sol 6.2 check passed. The added Chromium checks failed before repair and
+the overflow journey passed all 124 checks across four appearances at 1024 and 1440 px.
+The room journey passed 9 checks and the emulated 360 px phone passed 24. The broader
+desktop journey passed the move checks and reproduced the same four duplicate-read
+assertion failures on the repair and on `6d092303` with development StrictMode enabled.
+Logs and screenshots are in project resources under `folder-tabs-fix/`.
 
 ### FILE-LIMITS — large source views (`ed054ef6`, 2026-12-29) — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

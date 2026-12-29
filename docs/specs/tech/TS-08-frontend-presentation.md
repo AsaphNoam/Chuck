@@ -2953,8 +2953,11 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   animates one glider element from the previous tab's box to the selected tab's, both measured in
   the new strip and clamped to the visible list. The glider sits outside the scrolling list so it
   can cross to the pinned tabs. At rest each selected tab owns its shape, so drag, scroll and
-  resize need no tracking. The narrow form is a container query on the strip. Move actions
-  extend the existing path menu. This supersedes R145's desktop Move buttons and instant selection.
+  resize need no shape tracking. The narrow form is a container query on the strip. A list
+  width change reveals the selection, giving priority to a moved tab that still has focus.
+  Scrolling the strip only updates its fades and remembered offset. Move actions extend the
+  existing path menu. Menu and shortcut moves restore roving focus and reveal by tab ID after
+  the reorder. This supersedes R145's desktop Move buttons and instant selection.
 
 ## 3. Interfaces & data shapes
 

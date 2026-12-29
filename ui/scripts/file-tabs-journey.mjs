@@ -296,7 +296,7 @@ async function flowMain(browser, skin, width) {
     await tab(page, "a.md").click({ button: "right" });
     await page.locator(".context-menu").getByRole("button", { name: "Move right", exact: true }).click();
     record(`${label}: Move right from the tab menu`, sameList(await tabNames(page), ["c.md", "b.md", "a.md"]), (await tabNames(page)).join(","));
-    await tab(page, "a.md").focus();
+    record(`${label}: pointer Move returns focus to the moved tab`, await tab(page, "a.md").evaluate((el) => el === document.activeElement));
     await page.keyboard.press("Alt+Shift+ArrowLeft");
     await page.keyboard.press("Alt+Shift+ArrowLeft");
     record(`${label}: shortcut moves left twice, keeping focus`, sameList(await tabNames(page), ["a.md", "c.md", "b.md"]) && await tab(page, "a.md").evaluate((el) => el === document.activeElement), (await tabNames(page)).join(","));
@@ -382,6 +382,56 @@ async function flowOverflow(browser, skin, width) {
       return { list: l.right, close: [c.left, c.right], visible: c.left >= l.left - 1 && c.right <= l.right + 1 };
     });
     record(`${label}: the active tab's close control is fully visible`, closeClip.visible, JSON.stringify(closeClip));
+    const list = page.locator(".file-tabs-list");
+    const tabState = (id) => list.evaluate((element, tabId) => {
+      const wrapper = element.querySelector(`[data-tab-id="${tabId}"]`);
+      const button = wrapper.querySelector('[role="tab"]');
+      const bounds = wrapper.getBoundingClientRect();
+      const viewport = element.getBoundingClientRect();
+      return {
+        visible: bounds.left >= viewport.left - 1 && bounds.right <= viewport.right + 1,
+        focused: document.activeElement === button,
+        tabbable: button.tabIndex === 0,
+        index: Array.from(element.children).indexOf(wrapper),
+      };
+    }, id);
+    if (width === 1440) {
+      await page.setViewportSize({ width: 1024, height: 900 });
+      await settle(page, 300);
+      record(`${label}: narrowing reveals the whole selected tab`, (await tabState("t11")).visible);
+      await shot("narrow-selection");
+    }
+    const scrollBefore = await list.evaluate((element) => element.scrollLeft);
+    const selectedBeforeScroll = await tabState("t11");
+    await list.dispatchEvent("wheel", { deltaY: -10_000 });
+    await settle(page, 300);
+    record(`${label}: intentional scrolling can hide the selected tab`, selectedBeforeScroll.visible
+      && await list.evaluate((element) => element.scrollLeft) < scrollBefore
+      && !(await tabState("t11")).visible);
+    await list.dispatchEvent("wheel", { deltaY: scrollBefore });
+
+    const address = page.url();
+    const background = tab(page, "file-10.md");
+    await background.click({ button: "right" });
+    const menu = page.locator(".context-menu");
+    const move = (direction) => menu.getByRole("button", { name: `Move ${direction}`, exact: true }).click();
+    await move("left");
+    const pointer = await tabState("t10");
+    record(`${label}: pointer Move focuses and reveals a background tab`, pointer.focused && pointer.tabbable && pointer.visible && pointer.index === 9, JSON.stringify(pointer));
+
+    // Let each check run independently after recording a failure.
+    if (!pointer.focused) await background.focus();
+    await page.keyboard.press("Shift+F10");
+    await move("right");
+    const keyboard = await tabState("t10");
+    record(`${label}: keyboard menu keeps the moved tab visible and focused`, keyboard.focused && keyboard.tabbable && keyboard.visible && keyboard.index === 10, JSON.stringify(keyboard));
+    for (let index = 9; index >= 7; index--) {
+      await page.keyboard.press("Alt+Shift+ArrowLeft");
+      const moved = await tabState("t10");
+      record(`${label}: shortcut reveals and focuses the moved tab at index ${index}`, moved.focused && moved.tabbable && moved.visible && moved.index === index, JSON.stringify(moved));
+    }
+    record(`${label}: background moves keep the selection and address`, await activeName(page) === "file-11.md" && page.url() === address);
+    await shot("background-move");
     const styled = await page.evaluate(() => {
       const css = (selector) => getComputedStyle(document.querySelector(selector));
       const tabStyle = css(".file-tab");

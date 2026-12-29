@@ -2512,8 +2512,10 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
 - **A115** (R146) — With three and nine files open at normal and narrow reader widths, select each
   kind of tab. The folder shape lands exactly on it and slides from the previous one, including
   from a file to Follow-ups. Files and Follow-ups stay visible at the right while files scroll,
-  and the selected file is fully in view. Reorder from the pointer menu, Shift+F10 and the
-  shortcut without changing the selection or address. Focus stays on the moved tab. Close
+  and the selected file is fully in view after narrowing the reader. Scroll the list away
+  from the selected file and confirm it stays scrolled. Reorder a background tab across a
+  clipped edge from the pointer menu, Shift+F10 and the shortcut without changing the
+  selection or address. The moved tab stays fully visible and receives focus. Close
   from hover and Delete. Mark an unsaved edit. Repeat in Focus file and a room, in all four
   appearances, with reduced motion, and confirm the phone keeps its Move buttons.
   *Verify:* `FileTabs.test.tsx`, `ChatPanel.test.tsx` and a rendered browser pass.
