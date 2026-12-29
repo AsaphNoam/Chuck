@@ -1,8 +1,7 @@
 #!/usr/bin/env node
 // Uses an installed Chuck the way a person does, with stand-in providers under
 // the packaged ACP adapters (TS-06.R44). verify-ubuntu.sh starts the dashboard
-// and installs fake-provider.mjs twice: labelled "installed" on PATH and
-// "bundled" in place of the release's own providers. Every reply carries that
+// and installs fake-provider.mjs as Claude and Codex on PATH. Every reply carries its
 // label, so each step also proves which executable Chuck selected.
 //
 //   node test-packaged-journey.mjs CHUCK DASHBOARD_URL
@@ -73,13 +72,13 @@ let project;
 const launch = async (provider, ...options) =>
     (await ask("agent", "launch", "--role", "default", "--project", project, "--backend", provider, ...options)).agent.agent_id;
 
-async function select(mode) {
+async function configureModels() {
     const etag = scratchFile();
     const { version, backends } = await ask("backend", "list", "--etag-output", etag);
     for (const provider of providers) {
         assert.equal(backends[provider].type, types[provider]);
         Object.assign(backends[provider], {
-            provider_mode: mode, default_model: "fake",
+            default_model: "fake",
             models: { fake: { name: "Fake", model: "fake", efforts: [], fast: false } },
         });
     }
@@ -150,14 +149,12 @@ async function dependentTasks(first, second) {
 
 try {
     project = await addProject();
-    await select("installed");
+    await configureModels();
     const [claude, codex] = await Promise.all(providers.map((provider) => chat(provider, "installed")));
     await terminal();
     await message(claude, "claude", codex, "codex");
     await message(codex, "codex", claude, "claude");
     await dependentTasks(claude, codex);
-    await select("bundled");
-    await Promise.all(providers.map((provider) => chat(provider, "bundled")));
 } finally {
     rmSync(scratch, { recursive: true, force: true });
 }

@@ -183,8 +183,7 @@ func CreateArchive(srcDir, archivePath string) error {
 func isRequiredNPMBin(rel string) bool {
 	switch filepath.ToSlash(rel) {
 	case "runtime/node_modules/.bin/claude-agent-acp",
-		"runtime/node_modules/.bin/codex-acp",
-		"runtime/node_modules/.bin/codex":
+		"runtime/node_modules/.bin/codex-acp":
 		return true
 	default:
 		return false

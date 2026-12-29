@@ -66,9 +66,12 @@ Follow the selected skill. Archives are not live queues.
   before bypassing the predecessor writer. Plain and FTS5 focused release/CLI
   checks passed, including intent recovery before staging and rollback/forward
   writer ownership in a simulated Linux target.
-  Next, switch archive assembly and qualification to the new layout. Then remove
-  bundled runtime selection across launch, auth and probes, update setup and
-  repair surfaces, and qualify the adapter operations under TS-04.R149.
+  Assembly now builds the provider-free layout and the asset gate requires it.
+  The pinned adapter patches, external fixture startup and missing executable
+  checks passed with local Node 22.23.1. Packaged checks on pinned Node 22.22.0,
+  predecessor installs and archive size comparisons are owed.
+  Next, remove bundled runtime selection across launch, auth and probes, update
+  setup and repair surfaces, and qualify the adapter operations under TS-04.R149.
 
 - [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)
   — R86 review of `8a4e2a21` found an R91 inventory gap. See EXEC-PACKAGE-1

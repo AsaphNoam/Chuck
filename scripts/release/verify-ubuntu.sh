@@ -51,15 +51,9 @@ installed="$(readlink -f "$HOME/.local/share/chuck/release-state/current")"
 [ "${installed##*/}" != current ] || die "no release is selected"
 "$installed/libexec/chuck" release verify-assets --host-only --dir "$assets" --version "$version"
 
-echo "==> Starting the packaged adapters and providers"
+echo "==> Starting the packaged adapters with external provider fixtures"
 "$here/check-runtime.sh" "$installed"
-{ read -r _ && read -r _ && read -r claude && read -r codex; } < <("$installed/libexec/chuck" release target)
-for provider in "$claude" "$codex"; do
-  "$installed/runtime/$provider" --version
-done
 
-# The release's own providers have just run. From here a labelled stand-in takes
-# the place of each one, and another is what a person installed on PATH.
 node="$installed/runtime/node/bin/node"
 mkdir -p "$HOME/.local/bin"
 stand_in() { # PROVIDER LABEL DESTINATION
@@ -67,8 +61,6 @@ stand_in() { # PROVIDER LABEL DESTINATION
   printf '#!/bin/sh\nexec "%s" "%s" %s %s "$@"\n' "$node" "$here/fake-provider.mjs" "$1" "$2" > "$3"
   chmod 755 "$3"
 }
-stand_in claude bundled "$installed/runtime/$claude"
-stand_in codex bundled "$installed/runtime/$codex"
 stand_in claude installed "$HOME/.local/bin/claude"
 stand_in codex installed "$HOME/.local/bin/codex"
 export PATH="$HOME/.local/bin:$PATH"

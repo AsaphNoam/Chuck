@@ -71,10 +71,21 @@ func (b *assetBuilder) add(dir, id, version string, chuck []byte, files map[stri
 	b.t.Helper()
 	withTarget(b.t, id)
 	stage := buildFakeVersion(b.t, b.t.TempDir(), version)
+	for _, scope := range []string{"@anthropic-ai", "@openai"} {
+		if err := os.RemoveAll(filepath.Join(stage, "runtime", "node_modules", scope)); err != nil {
+			b.t.Fatal(err)
+		}
+	}
+	components := testComponents(version)
+	delete(components, "claude")
+	delete(components, "codex")
+	if err := WriteInternalManifest(stage, InternalManifest{
+		Layout: "installed-providers-v1", Version: version, Target: id, Components: components,
+	}); err != nil {
+		b.t.Fatal(err)
+	}
 	contents := map[string]string{
 		"libexec/chuck": string(chuck), "runtime/node/bin/node": machineHeads[id],
-		"runtime/" + hostTarget.bundledRelPath("claude"): machineHeads[id],
-		"runtime/" + hostTarget.bundledRelPath("codex"):  machineHeads[id],
 	}
 	for rel, body := range files {
 		contents[rel] = body
@@ -154,9 +165,9 @@ func TestVerifyAssetsAcceptsOnlyOneCompleteMatchingSet(t *testing.T) {
 			data[len(data)/2] ^= 1
 			must(t, os.WriteFile(path, data, 0o600))
 		}},
-		{"another CPU's provider", "is built for linux/arm64", func(t *testing.T, dir string) {
+		{"another CPU's private Node", "is built for linux/arm64", func(t *testing.T, dir string) {
 			b.add(dir, "linux-amd64", "1.2.3", built["linux-amd64"],
-				map[string]string{"runtime/" + amd64.bundledRelPath("claude"): machineHeads["linux-arm64"]})
+				map[string]string{"runtime/node/bin/node": machineHeads["linux-arm64"]})
 		}},
 		{"another CPU's Chuck", "is built for linux/arm64", func(t *testing.T, dir string) {
 			b.add(dir, "linux-amd64", "1.2.3", built["linux-arm64"], nil)

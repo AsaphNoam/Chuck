@@ -1,9 +1,7 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
-	"os"
 
 	"github.com/spf13/cobra"
 
@@ -42,36 +40,19 @@ func newReleaseWrapperCmd() *cobra.Command {
 }
 
 func newReleaseManifestCmd() *cobra.Command {
-	var dir, version, node, claudeACP, codexACP, claudeCLI, codexCLI, antigravity, agyExecutable string
+	var dir, version, node, claudeACP, codexACP string
 	cmd := &cobra.Command{
 		Use:   "manifest",
 		Short: "Write the internal identity manifest into an assembled version directory",
 		RunE: func(_ *cobra.Command, _ []string) error {
 			m := release.InternalManifest{
+				Layout:  release.InstalledProvidersLayout,
 				Version: version,
 				Target:  release.HostTarget().ID,
 				Components: map[string]string{
 					"node": node, "claude-agent-acp": claudeACP, "codex-acp": codexACP,
-					"claude": claudeCLI, "codex": codexCLI, "chuck": version,
+					"chuck": version,
 				},
-			}
-			if antigravity != "" {
-				data, err := os.ReadFile(antigravity)
-				if err != nil {
-					return err
-				}
-				m.Antigravity = new(release.AntigravityComponent)
-				if err := json.Unmarshal(data, m.Antigravity); err != nil {
-					return err
-				}
-			}
-			if agyExecutable != "" {
-				if m.Antigravity == nil {
-					return fmt.Errorf("Antigravity assembly requires an artifact identity")
-				}
-				if err := release.StageAntigravity(dir, agyExecutable, *m.Antigravity); err != nil {
-					return err
-				}
 			}
 			return release.WriteInternalManifest(dir, m)
 		},
@@ -81,11 +62,7 @@ func newReleaseManifestCmd() *cobra.Command {
 	cmd.Flags().StringVar(&node, "node", "", "private Node version")
 	cmd.Flags().StringVar(&claudeACP, "claude-acp", "", "Claude ACP adapter version")
 	cmd.Flags().StringVar(&codexACP, "codex-acp", "", "Codex ACP adapter version")
-	cmd.Flags().StringVar(&claudeCLI, "claude", "", "bundled Claude Code version (explicit Bundle choice)")
-	cmd.Flags().StringVar(&codexCLI, "codex", "", "bundled Codex CLI version (explicit Bundle choice)")
-	cmd.Flags().StringVar(&antigravity, "antigravity-manifest", "", "identity of the approved staged Antigravity component")
-	cmd.Flags().StringVar(&agyExecutable, "antigravity-executable", "", "local Antigravity executable to verify and stage")
-	for _, flag := range []string{"dir", "version", "node", "claude-acp", "codex-acp", "claude", "codex"} {
+	for _, flag := range []string{"dir", "version", "node", "claude-acp", "codex-acp"} {
 		_ = cmd.MarkFlagRequired(flag)
 	}
 	return cmd
@@ -119,15 +96,14 @@ func newReleasePackageCmd() *cobra.Command {
 func newReleaseTargetCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "target",
-		Short: "Print this build's release target, npm platform and bundled provider paths",
+		Short: "Print this build's release target and npm platform",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			t := release.HostTarget()
 			if t.Platform == "" {
 				return fmt.Errorf("Chuck releases do not support %s", t.ID)
 			}
-			for _, field := range []string{t.ID, t.Platform,
-				release.BundledRelPath("claude", t.GOOS, t.GOARCH), release.BundledRelPath("codex", t.GOOS, t.GOARCH)} {
+			for _, field := range []string{t.ID, t.Platform} {
 				fmt.Fprintln(cmd.OutOrStdout(), field)
 			}
 			return nil

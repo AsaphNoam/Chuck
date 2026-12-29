@@ -12,8 +12,6 @@ cd "$ROOT"
 VERSION="${VERSION:-${1:-}}"
 NODE_TARBALL="${NODE_TARBALL:-}"
 NODE_VERSION="${NODE_VERSION:-22.22.0}"
-ANTIGRAVITY_EXECUTABLE="${ANTIGRAVITY_EXECUTABLE:-}"
-ANTIGRAVITY_COMPONENT="${ANTIGRAVITY_COMPONENT:-}"
 # Published by nodejs.org for each node-v22.22.0-<platform>.tar.gz. These pins
 # keep the private runtime input reproducible; changing them is a deliberate
 # release dependency update and requires refreshing the matching Node archive.
@@ -44,11 +42,6 @@ CODEX_ACP_SOURCE_SHA256="a1c465ed2667750c1edf30dd459889bb975f7e011a48ea5f6446368
 CODEX_ACP_QUOTA_READ_SHA256="22d616f378e07092f91f9e025fe8ec9f5cbbfd438c19960f4ceb1603784b6c10"
 CODEX_ACP_COMPLETE_TURN_SHA256="8e2fa1704986953eb8f8175f16f86df188ac653a5af47c2284db498d3b8d7f1a"
 CODEX_ACP_PATCHED_SHA256="4d8deb311deefff1bdc754405eb28945c927646ad2ca6265806b369bda9ed683"
-# The Codex CLI is a direct runtime dependency, not just codex-acp's transitive
-# one: its platform binary is the single managed Codex a backend can explicitly
-# select as the Chuck bundle (TS-06.R30). Keep in step with
-# scripts/release/package.json.
-CODEX_CLI_VERSION="0.172.0"
 OUT_DIR="${OUT_DIR:-$ROOT/dist/release}"
 
 die() { echo "error: $*" >&2; exit 1; }
@@ -58,12 +51,7 @@ sha256() {
 [ -n "$VERSION" ] || die "set VERSION or pass the release version as the first argument"
 [ -n "$NODE_TARBALL" ] || die "set NODE_TARBALL to a verified Node ${NODE_VERSION} tarball for this computer"
 [ -f "$NODE_TARBALL" ] || die "NODE_TARBALL does not exist: $NODE_TARBALL"
-if [ -n "$ANTIGRAVITY_EXECUTABLE" ] || [ -n "$ANTIGRAVITY_COMPONENT" ]; then
-  [ -f "$ANTIGRAVITY_EXECUTABLE" ] && [ -f "$ANTIGRAVITY_COMPONENT" ] \
-    || die "Antigravity staging needs both the approved executable and its component manifest"
-fi
 if [ "$(uname -s)" = Linux ]; then
-  [ -z "$ANTIGRAVITY_EXECUTABLE$ANTIGRAVITY_COMPONENT" ] || die "Linux releases do not include Antigravity"
   (. /etc/os-release && [ "$ID" = ubuntu ] && [ "$VERSION_ID" = 24.04 ]) \
     || die "assemble Linux releases on Ubuntu 24.04"
 fi
@@ -76,10 +64,7 @@ trap cleanup EXIT
 
 echo "==> Building embedded Chuck ${VERSION}"
 make dist VERSION="$VERSION"
-# The built executable owns the target table: archive and npm platform names,
-# then the bundled providers inside the managed runtime root, which are the
-# same paths the resolver selects and layout verification requires.
-{ read -r TARGET && read -r PLATFORM && read -r CLAUDE_NATIVE && read -r CODEX_NATIVE; } \
+{ read -r TARGET && read -r PLATFORM; } \
   < <(bin/chuck release target) || die "this computer has no release target"
 NODE_SHA256="$(node_sha256 "$PLATFORM")" || die "no pinned Node ${NODE_VERSION} for ${PLATFORM}"
 
@@ -95,16 +80,16 @@ node_source="$work/node-v${NODE_VERSION}-${PLATFORM}"
 [ -x "$node_source/bin/node" ] || die "NODE_TARBALL is not the Node ${NODE_VERSION} ${PLATFORM} distribution"
 mv "$node_source" "$stage/runtime/node"
 
-echo "==> Installing pinned ACP adapters and Codex CLI"
+echo "==> Installing pinned ACP adapters and SDKs"
 cp scripts/release/package.json scripts/release/package-lock.json "$stage/runtime/"
-"$stage/runtime/node/bin/npm" ci --omit=dev --prefix "$stage/runtime"
+# The lockfile's optional dependencies are provider platform packages. Codex
+# ACP also depends on the CLI's JavaScript launcher. Remove it and its bin link
+# at every dependency depth. The adapter receives the user's CODEX_PATH.
+PATH="$stage/runtime/node/bin:$PATH" "$stage/runtime/node/bin/npm" ci --omit=dev --omit=optional --prefix "$stage/runtime"
+find "$stage/runtime/node_modules" \( -path '*/node_modules/@openai/codex' \
+  -o -path '*/node_modules/.bin/codex' \) -prune -exec rm -rf {} +
 [ -f "$stage/runtime/node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js" ] || die "Claude ACP adapter was not installed"
 [ -f "$stage/runtime/node_modules/@agentclientprotocol/codex-acp/dist/index.js" ] || die "Codex ACP adapter was not installed"
-# The lockfile does not say which C library a package needs, so npm also
-# installs the musl build of Claude Code, which Ubuntu cannot use.
-rm -rf "$stage/runtime/node_modules/@anthropic-ai/claude-agent-sdk-${PLATFORM}-musl"
-[ -x "$stage/runtime/$CLAUDE_NATIVE" ] || die "bundled Claude Code was not installed"
-[ -x "$stage/runtime/$CODEX_NATIVE" ] || die "bundled Codex CLI was not installed"
 
 # Claude ACP drops root quota refusals from held-turn background followups.
 # Keep this repair tied to the complete reviewed upstream artifact (TS-04.R86).
@@ -185,51 +170,11 @@ codex_acp_sum="$(sha256 "$codex_acp_source")"
 "$stage/runtime/node/bin/node" scripts/release/test-codex-steering-contract.mjs "$stage/runtime"
 "$stage/runtime/node/bin/node" scripts/release/test-codex-async-question-contract.mjs "$stage/runtime"
 
-# The direct Codex pin and codex-acp's range must dedupe. A nested second copy
-# recreates the catalog/runtime contradiction that the private pin closes.
-codex_package_count="$(find "$stage/runtime/node_modules" -path '*/@openai/codex/package.json' -type f | wc -l | tr -d ' ')"
-[ "$codex_package_count" = "1" ] || die "private runtime resolved ${codex_package_count} Codex packages; expected exactly one"
-
-# Prove both bundled providers run directly, without Node, before packaging:
-# an explicit Bundle choice executes exactly these binaries (TS-06.R30).
-codex_probe="$("$stage/runtime/$CODEX_NATIVE" --version 2>&1)" \
-  || die "bundled Codex CLI is not runnable: $codex_probe"
-case "$codex_probe" in
-  *"$CODEX_CLI_VERSION"*) ;;
-  *) die "bundled Codex CLI does not report expected version ${CODEX_CLI_VERSION}: $codex_probe" ;;
-esac
-claude_probe="$(HOME="$work" "$stage/runtime/$CLAUDE_NATIVE" --version 2>&1)" \
-  || die "bundled Claude Code is not runnable: $claude_probe"
-CLAUDE_CLI_VERSION="$(printf '%s\n' "$claude_probe" | awk 'NR==1 {print $1}')"
-case "$CLAUDE_CLI_VERSION" in
-  [0-9]*.[0-9]*.[0-9]*) ;;
-  *) die "bundled Claude Code reported an unparseable version: $claude_probe" ;;
-esac
-
-# Codex starts these beside its own executable; a missing one fails only later,
-# in the middle of a person's work.
-codex_vendor="$(dirname "$(dirname "$stage/runtime/$CODEX_NATIVE")")"
-codex_helpers=(bin/codex-code-mode-host codex-path/rg)
-[ "$(uname -s)" != Linux ] || codex_helpers+=(codex-resources/bwrap)
-for helper in "${codex_helpers[@]}"; do
-  [ -x "$codex_vendor/$helper" ] || die "bundled Codex CLI is missing its ${helper} helper"
-done
-"$codex_vendor/codex-path/rg" --version >/dev/null || die "bundled Codex search helper is not runnable"
-if [ "$(uname -s)" = Linux ]; then
-  "$codex_vendor/codex-resources/bwrap" --version >/dev/null || die "bundled Codex sandbox helper is not runnable"
-fi
 scripts/release/check-runtime.sh "$stage"
 
 "$stage/libexec/chuck" release wrapper --dir "$stage"
-antigravity_args=()
-if [ -n "$ANTIGRAVITY_EXECUTABLE" ]; then
-  antigravity_args=(--antigravity-executable "$ANTIGRAVITY_EXECUTABLE" --antigravity-manifest "$ANTIGRAVITY_COMPONENT")
-fi
-# The release verifier checks the compiled artifact approval before staging
-# any optional Antigravity bytes. The provider executable is never run here.
 "$stage/libexec/chuck" release manifest --dir "$stage" --version "$VERSION" \
-  --node "$NODE_VERSION" --claude-acp "$CLAUDE_ACP_COMPONENT_VERSION" --codex-acp "$CODEX_ACP_COMPONENT_VERSION" \
-  --claude "$CLAUDE_CLI_VERSION" --codex "$CODEX_CLI_VERSION" ${antigravity_args[@]+"${antigravity_args[@]}"}
+  --node "$NODE_VERSION" --claude-acp "$CLAUDE_ACP_COMPONENT_VERSION" --codex-acp "$CODEX_ACP_COMPONENT_VERSION"
 
 mkdir -p "$OUT_DIR"
 "$stage/libexec/chuck" release package --dir "$stage" --output-dir "$OUT_DIR" --version "$VERSION"
