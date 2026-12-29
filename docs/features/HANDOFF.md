@@ -41,7 +41,6 @@ Follow the selected skill. Archives are not live queues.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
 - **Open findings.** The SKILL-PICK-IME-1 gate exception applies only to v0.32.0 after v0.31.0.
-  AGY-IMPORT-1 through -3 block release.
   See [Review findings](#review-findings). Older reports under
   **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. Its tracked files are unchanged since v0.30.0. The untracked
@@ -83,7 +82,10 @@ Follow the selected skill. Archives are not live queues.
   isolated `4d28529b` after the R88 verification slot released. Chromium verified
   restart retention, non-default launch, repeat Settings import and suppression
   of a superseded check. Evidence is under `antigravity-model-import/` in project resources.
-  Review routed AGY-IMPORT-1 through -3 to `/fix antigravity-model-import`.
+  AGY-IMPORT-1 through -3 closed in `aeb7ea41` and `c5a6fae5`. Both full Go
+  variants, the build, the matching embed and all 2,061 UI tests passed on
+  `c5a6fae5`. Chromium verified reload after a confirmed save and failed
+  catalog read, retained launch, keyboard focus and the catalog after restart.
   Signed-in Mac, WSL2 and ACP qualification remain separate acceptance gates.
 
 - [Use installed provider CLIs only](../ready-changes/installed-provider-clis-only.md)
@@ -1935,31 +1937,21 @@ to `/fix USABILITY-20261229`. The report holds reproductions and local evidence.
   a queued run leaves the owner “Starting” after reload and announces completion.
   Verify terminal owner text and suppress the completion toast on cancellation.
 
-### AGY-IMPORT — [Antigravity model import](../ready-changes/antigravity-model-import.md) `4d28529b` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### AGY-IMPORT — [Antigravity model import](../ready-changes/antigravity-model-import.md) `4d28529b` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-- **Must fix** AGY-IMPORT-1 (FS-09.R107–R108/A74, TS-04.R150, INV §§12/17/20).
-  In `internal/backend/providerexec/antigravity.go`, `agyTabModels` checks a few
-  literal IDs. Prefixing valid stdout with `ModelID\tDisplayName` and
-  `Loading...\tFetching available models (1/3)` persisted both as choices through
-  the saved refresh route. Test each recognizable header and progress row separately
-  alongside valid rows. Require unavailable and an unchanged catalog and ETag.
-- **Must fix** AGY-IMPORT-2 (FS-09.R107, TS-04.R150, INV §§12/24).
-  In the same file, `agyModelFormat` ends Flags at a wrapped description.
-  Help listing `--help`, then `--filter` with an indented continuation, then
-  `--json` selected plain TSV. Preserve standalone declarations across wrapped
-  descriptions. Verify exact JSON argv and no plain fallback on failure.
-- **Must fix** AGY-IMPORT-3 (FS-09.R108/A73, TS-03.R100, TS-08.R165, INV §§1/8).
-  `ui/src/features/onboarding/FirstChatSetup.tsx` clears import progress on POST
-  success while `useRefreshProvider` only schedules a catalog read. Returning 503
-  on subsequent backend GETs left “Added 1 model. Choose a model above.” with
-  only Starter available and the old ETag for retry. Reconcile the saved choices
-  before directing selection. On read failure report the saved result and offer
-  a reload without another import. Preserve focus, launch and target ownership.
-
-The original FTS5 race refresh test and all 12 setup tests passed. Isolated
-fixture changes and failing logs are under `antigravity-model-import/review/`
-in project resources. The later barrier miss in the header probe follows its
-unexpected ETag change. Signed-in Mac, WSL2 and ACP gates remain separate.
+AGY-IMPORT-1 and -2 reject recognizable header and progress rows and retain JSON
+selection across wrapped descriptions and aligned long options. The saved-route
+tests assert unchanged ETags, exact listing arguments and refusal after JSON
+failure (FS-09.R107–R108/A74, TS-04.R150, INV §§12/17/20/24).
+AGY-IMPORT-3 waits for saved choices before directing selection. After a confirmed
+save and failed read, the setup shows the saved count and offers a catalog-only
+reload with existing choices still launchable (FS-09.R108/A73, TS-03.R100,
+TS-08.R165, INV §§1/8/17). The independent fix check reproduced the original
+failures, found the aligned-option and overlapping-read cases, and verified the
+final focused regressions and adjacent Settings reconciliation. Full closure
+passed on `c5a6fae5`. Logs and screenshots are in project resources under
+`antigravity-model-import/fix/` and `antigravity-model-import/independent-fix-check/`.
+Signed-in Mac, WSL2 and pre-session ACP acceptance remain open.
 
 ### FOLDER-TABS — desktop file-viewer folder tabs `823efd99` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

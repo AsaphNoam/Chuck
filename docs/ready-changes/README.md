@@ -53,7 +53,7 @@ implementation plan. A large change may have a temporary plan in `docs/plans/` f
 ## Changes in progress
 
 - [Import Antigravity models during first-chat setup](antigravity-model-import.md) —
-  saved refresh and setup verified on `4d28529b`. Queued for independent review.
+  review findings closed on `c5a6fae5`. Signed-in Mac, WSL2 and ACP acceptance remain.
 
 - [Use installed provider CLIs only](installed-provider-clis-only.md) — provider-free
   archive layout verification under way. Writer transition, runtime and UI slices follow.
