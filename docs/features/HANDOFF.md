@@ -66,6 +66,10 @@ Follow the selected skill. Archives are not live queues.
   Focused plain Go and shuffled FTS5 race checks for state, server and messaging
   passed on isolated `f8cb695e` with this slice applied. The build, spec checks
   and 73 Think Tank UI tests passed.
+  Independent review of storage checkpoint `68d8cc00` closed cleanly. Focused
+  state and REST tests passed twice under shuffled FTS5 race checks. An isolated
+  eight-way template save race returned one template and preserved the original
+  saver after source deletion, restart and rename at one and four CPUs.
   Next, wire authenticated discovery and inspection, generation-fenced creation,
   template saves and provenance, and attachment staging and durable cleanup.
   Controls, queued messages, annotations, desktop authorship and installed guidance
