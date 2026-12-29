@@ -3291,7 +3291,8 @@ executable and composed environment, require successful top-level help offering 
 `models` command and successful command-specific help identifying `agy models`.
 Accept help on either stream with separate line boundaries. Distinguish failed,
 truncated, generic or unrecognized help from a recognized flags list lacking JSON.
-Only the latter permits plain `agy models`. An advertised standalone `--json` selects
+Only the latter permits plain `agy models`. A wrapped flag description does not
+end the flags section or declare a flag. An advertised standalone `--json` selects
 `agy models --json` and the existing object with a non-null `models` array of ID
 records. A chosen command's failure or invalid result ends discovery. Never downgrade
 on errors, parse diagnostic prose, call usage for IDs or infer support from version.

@@ -1571,8 +1571,12 @@ Follow TS-08.R165–R166 for setup focus, form lifetime and Settings draft recon
 Track discovery separately from readiness. Preserve current readiness on listing
 failure, subject to newer readiness evidence or target invalidation. Refresh the
 saved catalog after additions even for a superseded selection. Apply feedback only
-to the originating live generation. Never replace a newer catalog or draft from a
-late response. On conflict or uncertain commit, require a successful fresh catalog
+to the originating live generation. In first chat, wait for the refreshed catalog
+before directing the operator to choose an imported model. If the read fails after
+a confirmed save, report the saved count and offer a catalog-only reload. Preserve
+readiness for the existing choices and require a successful read before another
+import. Never replace a newer catalog or draft from a late response. On conflict
+or uncertain commit, require a successful fresh catalog
 read before explicit retry, recheck changed targets and never replay automatically.
 Disable duplicate submission and same-target launch during the bounded request.
 Other providers remain usable. Setup dismissal cancels undispatched work only.

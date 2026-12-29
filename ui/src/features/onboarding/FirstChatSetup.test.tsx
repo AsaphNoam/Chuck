@@ -91,6 +91,59 @@ describe("first chat setup", () => {
     expect(screen.getByRole("button", { name: "Start chat" })).toBeEnabled();
   });
 
+  it("reloads saved choices after a successful import and a failed catalog read", async () => {
+    let imports = 0;
+    let catalogRestored = false;
+    const starter = { name: "Starter", model: "starter" };
+    const extra = { name: "New model", model: "new-model" };
+    server.use(
+      http.get("/api/backends", () => {
+        if (imports && !catalogRestored) return new HttpResponse(null, { status: 503 });
+        return HttpResponse.json({ ...catalog, backends: { ...catalog.backends, google: {
+          name: "Google work", type: "antigravity-acp", default: false, default_model: "starter",
+          models: imports ? { starter, "new-model": extra } : { starter },
+        } } }, { headers: { ETag: imports ? '"imported"' : '"catalog"' } });
+      }),
+      http.post("/api/backends/:id/refresh-provider", async ({ params, request }) => {
+        const headers = { ETag: imports ? '"imported"' : '"catalog"' };
+        if (params.id !== "google") return HttpResponse.json(ready, { headers });
+        expect(request.headers.get("If-Match")).toBe(headers.ETag);
+        if ((await request.json() as { check_only?: boolean }).check_only) return HttpResponse.json(ready, { headers });
+        imports++;
+        return HttpResponse.json({ ...ready, catalog: {
+          status: imports === 1 ? "added" : "unchanged", added_count: imports === 1 ? 1 : 0,
+        } }, { headers: { ETag: '"imported"' } });
+      }),
+    );
+    show();
+    await screen.findByText(/Chuck imports available models/);
+    fireEvent.change(screen.getByLabelText("Project folder"), { target: { value: "/tmp/kept" } });
+    const provider = screen.getByLabelText("Provider");
+    provider.focus();
+    fireEvent.change(provider, { target: { value: "google" } });
+    await screen.findByText("Added 1 model. Saved choices could not be loaded.");
+    expect(screen.queryByText(/Choose a model above/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: "New model" })).not.toBeInTheDocument();
+    expect(provider).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Start chat" })).toBeEnabled();
+    const retry = screen.getByRole("button", { name: "Import models" });
+    expect(retry).toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(retry);
+
+    catalogRestored = true;
+    const reload = screen.getByRole("button", { name: "Reload models" });
+    reload.focus();
+    fireEvent.click(reload);
+    await screen.findByRole("option", { name: "New model" });
+    expect(reload).toHaveFocus();
+    expect(screen.getByLabelText("Model")).toHaveValue("starter");
+    expect(screen.getByLabelText("Project folder")).toHaveValue("/tmp/kept");
+    expect(imports).toBe(1);
+    fireEvent.click(retry);
+    await screen.findByText("No new models found.");
+    expect(imports).toBe(2);
+  });
+
   it("drops a confirmed check superseded by a provider change before import", async () => {
     let finishCheck!: () => void;
     const barrier = new Promise<void>((resolve) => { finishCheck = resolve; });

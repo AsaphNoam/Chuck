@@ -11,7 +11,7 @@ import { getCurrentSessions } from "../../api/client";
 import { backendIdFor } from "../settings/AddBackendDialog";
 
 type Check = { pending: boolean; result?: RefreshProviderResponse; error?: string; identity?: string };
-type ModelImport = { modelId: string; message: string };
+type ModelImport = { modelId: string; message: string; saved?: boolean };
 
 function readinessIdentity(backend: Backend, modelId = backend.default_model): string {
   return JSON.stringify({ type: backend.type, env: backend.env ?? {}, modelId, model: backend.models[modelId] });
@@ -85,17 +85,25 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
     setImports((previous) => ({ ...previous, [id]: undefined }));
     try {
       const result = await refreshProvider({ backendId: id, modelId, catalogEtag: current.catalogEtag });
+      const added = result.catalog?.status === "added";
+      const latest = added ? await refetchCatalog({ cancelRefetch: false }) : undefined;
+      const reloaded = latest?.isSuccess && latest.fetchStatus === "idle" &&
+        !!latest.data && latest.data.catalogEtag !== current.catalogEtag;
+      if (added && mounted.current) setImportNeedsReload((previous) => ({ ...previous, [id]: !reloaded }));
       if (!isCurrent()) return;
       setChecks((previous) => ({ ...previous, [id]: {
         pending: false, result, identity: readinessIdentity(current.backends[id], modelId),
       } }));
       const count = result.catalog?.added_count ?? 0;
-      const message = result.catalog?.status === "added" ? `Added ${count} ${count === 1 ? "model" : "models"}. Choose a model above.` :
+      const saved = `Added ${count} ${count === 1 ? "model" : "models"}.`;
+      const message = added ? !reloaded ? `${saved} Saved choices could not be loaded.` :
+        latest?.data?.catalogEtag === result.catalogEtag ? `${saved} Choose a model above.` :
+          `${saved} Loaded the latest saved choices.` :
         result.catalog?.status === "unchanged" ? "No new models found." :
         result.runtime?.state === "available" && result.credentials?.detail !== "not_logged_in"
           ? "Antigravity returned no usable model list. Retry import or enter a model ID in backend settings."
           : "Model import skipped. Repair Antigravity and check again.";
-      setImports((previous) => ({ ...previous, [id]: { modelId, message } }));
+      setImports((previous) => ({ ...previous, [id]: { modelId, message, saved: added } }));
     } catch (failure) {
       const latest = await refetchCatalog();
       if (mounted.current) setImportNeedsReload((previous) => ({ ...previous, [id]: !latest.isSuccess }));
@@ -237,15 +245,20 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
     if (!modelId || agyCheck?.pending || activeImports.current.has(backend)) return;
     let target = selection.current;
     if (importNeedsReload[backend]) {
-      const latest = await refetchCatalog();
-      if (!mounted.current || selection.current !== target || claimed.current || !latest.isSuccess || !latest.data) return;
+      const latest = await refetchCatalog({ cancelRefetch: false });
+      if (!mounted.current || selection.current !== target || claimed.current ||
+          !latest.isSuccess || latest.fetchStatus !== "idle" || !latest.data) return;
       savedCatalog.current = latest.data;
       const entry = latest.data.backends[backend];
-      if (!entry) return;
+      setImportNeedsReload((previous) => ({ ...previous, [backend]: false }));
+      if (entry?.type !== "antigravity-acp") return;
+      if (imports[backend]?.saved) {
+        setImports((previous) => ({ ...previous, [backend]: { modelId, message: "Saved model choices reloaded." } }));
+        return;
+      }
       const model = Object.prototype.hasOwnProperty.call(entry.models, modelId) ? modelId : entry.default_model;
       target = { backend, modelId: model };
       selection.current = target;
-      setImportNeedsReload((previous) => ({ ...previous, [backend]: false }));
       setImports((previous) => ({ ...previous, [backend]: undefined }));
       void check(backend, target.modelId, true);
       return;
@@ -404,7 +417,7 @@ export function FirstChatSetup({ onComplete }: { onComplete: (agentId?: string) 
             {agyResult?.runtime?.state === "missing" && <a href={providerInstallURL(selected.type)} target="_blank" rel="noopener">Install Antigravity</a>}
             {agyAvailable && agyResult?.credentials?.status !== "ok" && <p className="form-hint">To sign in with Google, run <code>{antigravitySignInCommand(backend, modelId === selected.default_model ? undefined : modelId)}</code> in your terminal.</p>}
             <div className="form-actions">
-              <button className="ad-button-secondary onboarding-provider-action" type="button" onClick={() => void checkAntigravityAgain()} aria-disabled={agyCheck?.pending || importing[backend]} disabled={pending || !!launched}>Check again</button>
+              <button className="ad-button-secondary onboarding-provider-action" type="button" onClick={() => void checkAntigravityAgain()} aria-disabled={agyCheck?.pending || importing[backend]} disabled={pending || !!launched}>{importNeedsReload[backend] ? "Reload models" : "Check again"}</button>
               <button type="button" onClick={() => {
                 const current = savedCatalog.current;
                 const target = selection.current;

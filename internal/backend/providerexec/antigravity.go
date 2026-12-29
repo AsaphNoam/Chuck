@@ -171,6 +171,7 @@ func AntigravityModels(ctx context.Context, sel Selection, env []string) (ids []
 
 func agyModelFormat(help string) string {
 	var usage, flags, helpFlag, jsonFlag bool
+	flagIndent := -1
 	for line := range strings.SplitSeq(help, "\n") {
 		switch strings.TrimSpace(line) {
 		case "Usage: agy models [flags]":
@@ -178,6 +179,7 @@ func agyModelFormat(help string) string {
 			continue
 		case "Flags:":
 			flags = usage
+			flagIndent = -1
 			continue
 		}
 		if !flags {
@@ -187,10 +189,16 @@ func agyModelFormat(help string) string {
 		if len(fields) == 0 {
 			continue
 		}
+		indent := len(line) - len(strings.TrimLeft(line, " \t"))
+		if flagIndent >= 0 && indent > flagIndent {
+			// A continuation can contain flag-like examples in its description.
+			continue
+		}
 		if !strings.HasPrefix(fields[0], "-") {
 			flags = false
 			continue
 		}
+		flagIndent = indent
 		// In an alias declaration the comma separates the two flag tokens.
 		if strings.HasSuffix(fields[0], ",") && len(fields) > 1 {
 			fields = fields[1:]
@@ -272,7 +280,7 @@ func agyTabModels(out string) []string {
 			return nil
 		}
 		switch strings.ToLower(strings.TrimSuffix(id, ":")) {
-		case "id", "model", "model_id", "usage", "warning", "error", "info", "progress":
+		case "id", "model", "modelid", "model_id", "usage", "warning", "error", "info", "progress", "loading...":
 			return nil
 		}
 		if previous, exists := names[id]; exists && previous != name {

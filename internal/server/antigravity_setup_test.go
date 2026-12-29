@@ -49,11 +49,12 @@ case "$*" in
     if [ "$mode" = baseline ]; then printf 'Usage of agy:\nFlags:\n  --help  Show help\n'; exit 0; fi
     printf 'Usage: agy models [flags]\n\nList available models\n\nFlags:\n  -h      Show help\n  --help  Show help\n'
     case "$mode" in
-      plain|unknown|mixed|header|duplicate|empty|oversized|bad-utf8|too-many|failed-plain) ;;
+      plain|unknown|mixed|header|compact-header|progress-row|duplicate|empty|oversized|bad-utf8|too-many|failed-plain) ;;
+      wrapped-json) printf '  --filter  Match names or IDs\n            in the results\n  --json    JSON output\n' ;;
       *) printf '  --json  JSON output\n' ;;
     esac ;;
   'models --json')
-    if [ "$mode" = failed-json ]; then printf 'unknown flag\n' >&2; exit 1; fi
+    if [ "$mode" = failed-json ] || [ "$mode" = wrapped-json ]; then printf 'unknown flag\n' >&2; exit 1; fi
     if [ "$mode" = ambiguous-json ]; then printf '{"models":[{"id":"one","id":"two"}]}\n'; exit 0; fi
     if [ "$mode" = timeout ]; then exec /bin/sleep 10; fi
     if [ "$mode" = race ]; then
@@ -66,6 +67,8 @@ case "$*" in
     case "$mode" in
       empty) exit 0 ;;
       header) printf 'ID\tDisplay name\n' ;;
+      compact-header) printf 'ModelID\tDisplayName\n' ;;
+      progress-row) printf 'Loading...\tFetching available models (1/3)\n' ;;
       mixed) printf 'partial\tValid first row\nretry later\n'; exit 0 ;;
       duplicate) printf 'same\tFirst\r\nsame\tSecond\r\n'; exit 0 ;;
       oversized) printf 'huge\t%65536s\n' Name; exit 0 ;;
@@ -188,7 +191,7 @@ esac
 	}
 	setMode("unknown")
 	check(plainETag, "", "skipped", "status_check_unavailable", "unchanged")
-	for _, mode := range []string{"mixed", "header", "duplicate", "empty", "oversized", "bad-utf8", "too-many", "failed-plain", "failed-json", "ambiguous-json"} {
+	for _, mode := range []string{"mixed", "header", "compact-header", "progress-row", "duplicate", "empty", "oversized", "bad-utf8", "too-many", "failed-plain", "failed-json", "ambiguous-json", "wrapped-json"} {
 		t.Run(mode, func(t *testing.T) {
 			resetCalls()
 			setMode(mode)
