@@ -869,6 +869,26 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 
 ## Confirmed investigations
 
+### AGY-IMPORT-13 — [GitHub #13](https://github.com/AsaphNoam/Chuck/issues/13) — **Fix model** none, working as specified
+
+**Confirmed.** In Settings → Backends → Antigravity → Import models, Chuck v0.32.0
+on WSL2 Linux amd64 reported signed in but discovery unavailable and added nothing.
+The reporter supplied CLI excerpts for installed agy 1.6.5. Plain `agy models` returned
+23 tab-separated rows with progress on stderr. Help listed only help flags and
+`models --json` exited 1. No Chuck trace was attached.
+
+On Darwin arm64 an isolated v0.32.0 (`8782f11e`) FTS5 replay in
+`TestAntigravitySetupRefresh` with a signed-in stand-in and the reported help passed.
+The saved-backend refresh returned credentials `ok`, catalog `unavailable` and the
+original ETag. Calls ended at `models --help` before either listing command.
+This explains the report independently of #11. Live WSL2 was unavailable.
+
+TS-04.R130 explicitly requires advertised JSON for CLI import and preserves manual
+entry for text-only providers (FS-09.R92/A60, TS-03.R53, INV §§8/12/20).
+`internal/backend/providerexec/antigravity.go` still enforces that rule at `6c83c366`.
+No code defect or ambiguous requirement. [Text import](../ideas.md#antigravity-model-import-without-json)
+needs a product decision before implementation.
+
 ### UPDATE-QUOTA-1 — [GitHub #12](https://github.com/AsaphNoam/Chuck/issues/12) — closed
 
 The updater and installer now explain exhausted GitHub API quota and when to retry
