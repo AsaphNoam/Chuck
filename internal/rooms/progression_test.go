@@ -1,4 +1,4 @@
-package server
+package rooms
 
 import (
 	"context"
@@ -39,30 +39,33 @@ func TestRoomSetupRecordsReservationAndRefusalInOrder(t *testing.T) {
 	}
 	var launches, updates int
 	const refusal = "launch refused"
-	progression := roomProgression{
-		store: store, log: slog.New(slog.DiscardHandler),
-		launchReserved: func(_ context.Context, agentID, launchConfig string, placement roomPlacement, generation string) (string, string) {
-			launches++
-			detail := read()
-			if agentID != "a_first" || launchConfig != config || placement != (roomPlacement{Group: "Proposal"}) {
-				t.Fatalf("wrong launch target: %q, %q, %+v", agentID, launchConfig, placement)
-			}
-			slot := detail.Members[0]
-			if slot.SetupState != state.ThinkTankSetupLaunching || generation == "" || slot.LaunchGeneration != generation || updates != 0 {
-				t.Fatalf("launch before reservation or after publication: %+v, generation %q, updates %d", slot, generation, updates)
-			}
-			return "", refusal
+	progression := New(Dependencies{
+		Store: store, Log: slog.New(slog.DiscardHandler),
+		Effects: Effects{
+			MintGeneration: func() string { return "new-generation" },
+			LaunchReserved: func(_ context.Context, agentID, launchConfig string, placement Placement, generation string) (string, string) {
+				launches++
+				detail := read()
+				if agentID != "a_first" || launchConfig != config || placement != (Placement{Group: "Proposal"}) {
+					t.Fatalf("wrong launch target: %q, %q, %+v", agentID, launchConfig, placement)
+				}
+				slot := detail.Members[0]
+				if slot.SetupState != state.ThinkTankSetupLaunching || generation == "" || slot.LaunchGeneration != generation || updates != 0 {
+					t.Fatalf("launch before reservation or after publication: %+v, generation %q, updates %d", slot, generation, updates)
+				}
+				return "", refusal
+			},
+			PublishUpdate: func(update state.ThinkTankDetail) {
+				updates++
+				detail := read()
+				if launches != 1 || update.Room.Revision != detail.Room.Revision ||
+					detail.Members[0].SetupState != state.ThinkTankSetupFailed ||
+					!strings.Contains(detail.Room.Hold, refusal) || detail.Members[1].SetupState != state.ThinkTankSetupPending {
+					t.Fatalf("publication before refusal committed or later slot changed: %+v", detail)
+				}
+			},
 		},
-		publish: func(update state.ThinkTankDetail) {
-			updates++
-			detail := read()
-			if launches != 1 || update.Room.Revision != detail.Room.Revision ||
-				detail.Members[0].SetupState != state.ThinkTankSetupFailed ||
-				!strings.Contains(detail.Room.Hold, refusal) || detail.Members[1].SetupState != state.ThinkTankSetupPending {
-				t.Fatalf("publication before refusal committed or later slot changed: %+v", detail)
-			}
-		},
-	}
+	})
 
 	if progression.launchSetup(t.Context(), room) || progression.launchSetup(t.Context(), room) {
 		t.Fatal("refusal or stale setup requested another pass")
@@ -93,33 +96,42 @@ func TestRoomJudgePublishesReservationAndRefusalInOrder(t *testing.T) {
 	var published []string
 	var launches int
 	const refusal = "judge launch refused"
-	progression := roomProgression{
-		store: store, log: slog.New(slog.DiscardHandler),
-		publish: func(update state.ThinkTankDetail) {
-			detail, err := store.ReadThinkTank(room.Room.RoomID)
-			if err != nil || detail.Room.Revision != update.Room.Revision || detail.Room.JudgeStatus != update.Room.JudgeStatus {
-				t.Fatalf("judge publication differs from committed state: published=%s stored=%s err=%v",
-					update.Room.JudgeStatus, detail.Room.JudgeStatus, err)
-			}
-			published = append(published, update.Room.JudgeStatus)
+	progression := New(Dependencies{
+		Store: store, Log: slog.New(slog.DiscardHandler),
+		Effects: Effects{
+			MintGeneration: func() string { return "new-generation" },
+			JudgeIdentity: func(config string) (string, string, error) {
+				if config != settings {
+					t.Fatalf("judge identity got %q", config)
+				}
+				return "Judge", "alpha", nil
+			},
+			PublishUpdate: func(update state.ThinkTankDetail) {
+				detail, err := store.ReadThinkTank(room.Room.RoomID)
+				if err != nil || detail.Room.Revision != update.Room.Revision || detail.Room.JudgeStatus != update.Room.JudgeStatus {
+					t.Fatalf("judge publication differs from committed state: published=%s stored=%s err=%v",
+						update.Room.JudgeStatus, detail.Room.JudgeStatus, err)
+				}
+				published = append(published, update.Room.JudgeStatus)
+			},
+			LaunchReserved: func(_ context.Context, agentID, config string, placement Placement, generation string) (string, string) {
+				launches++
+				detail, err := store.ReadThinkTank(room.Room.RoomID)
+				if err != nil {
+					t.Fatal(err)
+				}
+				judge := detail.Members[len(detail.Members)-1]
+				if len(published) != 1 || published[0] != state.ThinkTankJudgeLaunching ||
+					detail.Room.JudgeAgentID != agentID || judge.AgentID != agentID || judge.Role != state.ThinkTankRoleJudge ||
+					judge.AgentName != "Judge" || judge.Project != "alpha" || generation == "" || judge.LaunchGeneration != generation ||
+					config != settings || placement != (Placement{Group: "Proposal"}) {
+					t.Fatalf("launch lacks matching published reservation: judge=%+v published=%v", judge, published)
+				}
+				return "", refusal
+			},
 		},
-		launchReserved: func(_ context.Context, agentID, config string, placement roomPlacement, generation string) (string, string) {
-			launches++
-			detail, err := store.ReadThinkTank(room.Room.RoomID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			judge := detail.Members[len(detail.Members)-1]
-			if len(published) != 1 || published[0] != state.ThinkTankJudgeLaunching ||
-				detail.Room.JudgeAgentID != agentID || judge.AgentID != agentID || judge.Role != state.ThinkTankRoleJudge ||
-				judge.AgentName != "Judge" || judge.Project != "alpha" || generation == "" || judge.LaunchGeneration != generation ||
-				config != settings || placement != (roomPlacement{Group: "Proposal"}) {
-				t.Fatalf("launch lacks matching published reservation: judge=%+v published=%v", judge, published)
-			}
-			return "", refusal
-		},
-	}
-	if progression.progress(t.Context(), room) || launches != 0 {
+	})
+	if progression.Progress(t.Context(), room) || launches != 0 {
 		t.Fatal("judge launched before discussion ended")
 	}
 	ended, err := store.EndThinkTank(room.Room.RoomID)
@@ -127,7 +139,7 @@ func TestRoomJudgePublishesReservationAndRefusalInOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	published = nil // Observe publication from the final step.
-	if !progression.progress(t.Context(), ended) || progression.progress(t.Context(), ended) {
+	if !progression.Progress(t.Context(), ended) || progression.Progress(t.Context(), ended) {
 		t.Fatal("judge outcome did not kick or a stale snapshot launched again")
 	}
 	detail, err := store.ReadThinkTank(room.Room.RoomID)
@@ -184,39 +196,41 @@ func TestRoomProgressionCompensatesRefusedActivationUnderClaim(t *testing.T) {
 		}
 	}
 	log := slog.New(slog.DiscardHandler)
-	turns := newRoomTurnService(store, log, nil, nil, publish)
-	progression := roomProgression{
-		store: store, log: log, turns: turns, publish: publish,
-		readProject: func(string) (config.Project, error) { return config.Project{}, nil },
-		claimRunning: func(id string) func() {
-			if claimed || id != agentID {
-				t.Fatalf("unexpected claim for %q", id)
-			}
-			claimed = true
-			return func() { claimed = false }
+	var progression *Owner
+	progression = New(Dependencies{
+		Store: store, Log: log,
+		Effects: Effects{PublishUpdate: publish,
+			ReadProject: func(string) (config.Project, error) { return config.Project{}, nil },
+			ClaimRunning: func(id string) func() {
+				if claimed || id != agentID {
+					t.Fatalf("unexpected claim for %q", id)
+				}
+				claimed = true
+				return func() { claimed = false }
+			},
+			OwnsRunning: func(string) bool { return true },
+			Activate: func(_ context.Context, id string, begin TurnAdmission) (bool, error) {
+				if !claimed || id != agentID || read().Active != nil {
+					t.Fatal("activation did not precede admission under the claim")
+				}
+				if err := begin(generation, turnID); err != nil {
+					t.Fatal(err)
+				}
+				attempt := read().Active
+				capture := progression.captures[id]
+				if attempt == nil || attempt.AgentID != id || attempt.Generation != generation || attempt.TurnID != turnID ||
+					capture == nil || capture.attemptID != attempt.AttemptID || capture.generation != generation || capture.turnID != turnID {
+					t.Fatalf("wrong execution binding: attempt=%+v capture=%+v", attempt, capture)
+				}
+				return false, errors.New(refusal)
+			},
 		},
-		ownsRunning: func(string) bool { return true },
-		activate: func(_ context.Context, id string, begin roomTurnAdmission) (bool, error) {
-			if !claimed || id != agentID || read().Active != nil {
-				t.Fatal("activation did not precede admission under the claim")
-			}
-			if err := begin(generation, turnID); err != nil {
-				t.Fatal(err)
-			}
-			attempt := read().Active
-			capture := turns.captures[id]
-			if attempt == nil || attempt.AgentID != id || attempt.Generation != generation || attempt.TurnID != turnID ||
-				capture == nil || capture.attemptID != attempt.AttemptID || capture.generation != generation || capture.turnID != turnID {
-				t.Fatalf("wrong execution binding: attempt=%+v capture=%+v", attempt, capture)
-			}
-			return false, errors.New(refusal)
-		},
-	}
+	})
 	progression.progressTurns(t.Context(), room)
 	progression.progressTurns(t.Context(), read())
 	entries, err := store.ListThinkTankEntries(room.Room.RoomID, 0, 10)
-	if updates != 1 || claimed || turns.captures[agentID] != nil || len(entries) != 0 || err != nil {
+	if updates != 1 || claimed || progression.captures[agentID] != nil || len(entries) != 0 || err != nil {
 		t.Fatalf("refusal aftermath: updates=%d claimed=%v capture=%+v entries=%+v err=%v",
-			updates, claimed, turns.captures[agentID], entries, err)
+			updates, claimed, progression.captures[agentID], entries, err)
 	}
 }

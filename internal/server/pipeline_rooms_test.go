@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/pipeline"
+	"github.com/AsaphNoam/Chuck/internal/rooms"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -177,9 +178,9 @@ func TestPipelineStopRetiresLateJudgeLaunch(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			p := srv.roomProgression
-			launch := p.launchReserved
-			p.launchReserved = func(ctx context.Context, id, settings string, placement roomPlacement, generation string) (string, string) {
+			deps := srv.roomDependencies()
+			launch := deps.Effects.LaunchReserved
+			deps.Effects.LaunchReserved = func(ctx context.Context, id, settings string, placement rooms.Placement, generation string) (string, string) {
 				if closeDuringLaunch {
 					run, err := srv.pipelineMgr.Stop(ctx, runID, detail.Run.Revision)
 					if err != nil || run.Run.State != "stopping" || run.Run.PendingAction != "cleanup_run" {
@@ -194,7 +195,8 @@ func TestPipelineStopRetiresLateJudgeLaunch(t *testing.T) {
 				}
 				return name, refusal
 			}
-			if !p.progress(ctx, ended) {
+			owner := rooms.New(deps)
+			if !owner.Progress(ctx, ended) {
 				t.Fatal("judge launch outcome was not recorded")
 			}
 			launched, err := srv.stateStore.ReadThinkTank(roomID)
@@ -248,17 +250,17 @@ func testPipelineStopFencesJudgeResume(t *testing.T, fenceAfterResume, private b
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.progressThinkTank(ctx, stage.RoomID)
+	srv.rooms.ProgressRoom(ctx, stage.RoomID)
 	selected, err := srv.stateStore.ReadThinkTank(stage.RoomID)
 	if err != nil || selected.Room.JudgeStatus != state.ThinkTankJudgeStarting {
 		t.Fatalf("judge launch did not leave a turn to dispatch: %q, %v", selected.Room.JudgeStatus, err)
 	}
 	id := selected.Room.JudgeAgentID
 	stopForRoom(t, srv, id)
-	p := srv.roomProgression
+	deps := srv.roomDependencies()
 	resumed := false
-	resume := p.resume
-	p.resume = func(ctx context.Context, id string, before, after func() error) *runtime.APIError {
+	resume := deps.Effects.Resume
+	deps.Effects.Resume = func(ctx context.Context, id string, before, after func() error) *runtime.APIError {
 		return resume(ctx, id, before, func() error {
 			resumed = true
 			if fenceAfterResume {
@@ -279,7 +281,8 @@ func testPipelineStopFencesJudgeResume(t *testing.T, fenceAfterResume, private b
 	if !fenceAfterResume {
 		fenceTestRoomRun(t, srv, detail.Run.RunID)
 	}
-	p.progress(ctx, selected)
+	owner := rooms.New(deps)
+	owner.Progress(ctx, selected)
 	if resumed != fenceAfterResume {
 		t.Errorf("provider resume reached activation callback = %v, want %v", resumed, fenceAfterResume)
 	}
@@ -289,7 +292,7 @@ func testPipelineStopFencesJudgeResume(t *testing.T, fenceAfterResume, private b
 	if err := srv.pipelineMgr.Reconcile(ctx, detail.Run.RunID); err != nil {
 		t.Fatal(err)
 	}
-	srv.roomProgression.progress(ctx, selected)
+	srv.rooms.Progress(ctx, selected)
 	srv.progressThinkTanks(ctx)
 	assertClosedRoomJudge(t, srv, ended.Room, id, promptLog, private)
 }

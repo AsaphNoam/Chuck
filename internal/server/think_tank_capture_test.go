@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -14,66 +13,6 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
-
-// TS-14.R6/R10. The room-turn service can seal a staged contribution using
-// SQLite and observed execution facts alone. A missing canonical source
-// fences the contribution even when its event type would normally be filtered.
-func TestRoomTurnServiceSettlesOnlyCommittedSource(t *testing.T) {
-	for _, tc := range []struct {
-		name        string
-		source      runtime.CommitOutcome
-		wantState   string
-		wantEntries int
-	}{
-		{"committed", runtime.CommitCommitted, state.ThinkTankAttemptFinalized, 1},
-		{"uncommitted", runtime.CommitUncertain, state.ThinkTankAttemptFailed, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			store, err := state.Open(t.TempDir())
-			if err != nil {
-				t.Fatal(err)
-			}
-			t.Cleanup(func() { _ = store.Close() })
-			turns := newRoomTurnService(store, slog.New(slog.DiscardHandler), nil,
-				func(state.ThinkTankActivity) { t.Error("private prose was published") },
-				func(state.ThinkTankDetail) { t.Error("settlement installed an unexpected recovery hold") })
-			room, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{
-				CommandID: "room-turn-service", Goal: "Choose", OriginProject: "alpha",
-				Members: []state.ThinkTankMember{
-					{AgentID: "a_one", AgentName: "One", Project: "alpha", Cap: 2},
-					{AgentID: "a_two", AgentName: "Two", Project: "alpha", Cap: 2},
-				},
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			attempt, err := store.BeginThinkTankAttempt(state.ThinkTankBegin{
-				RoomID: room.Room.RoomID, Revision: room.Room.Revision, AgentID: "a_one",
-				Turn: state.ThinkTankTurnDiscussion, Generation: "g1", TurnID: "t1",
-			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			turns.beginThinkTankCapture("a_one", attempt, "One", "alpha")
-			const contribution = "Use a durable queue."
-			if _, err := store.StageThinkTankTurn("a_one", attempt.Token, state.ThinkTankReply,
-				contribution, "ttr_"+strings.TrimPrefix(attempt.AttemptID, "tta_")+"_0"); err != nil {
-				t.Fatal(err)
-			}
-			source := roomEvent(t, "a_one", "g1", "t1", 1, runtime.EvAssistantText, runtime.AssistantTextData{Delta: "private draft"})
-			turns.captureThinkTankEvent(runtime.Observation{Event: source, Outcome: tc.source})
-			end := roomEvent(t, "a_one", "g1", "t1", 2, runtime.EvTurnEnd, runtime.TurnEndData{StopReason: "end_turn"})
-			finish, ok := turns.settle(end)
-			if !ok || finish.Attempt.AttemptID != attempt.AttemptID || finish.Attempt.State != tc.wantState {
-				t.Fatalf("settlement = %+v, committed = %v", finish.Attempt, ok)
-			}
-			entries, err := store.ListThinkTankEntries(room.Room.RoomID, 0, 10)
-			if err != nil || len(entries) != tc.wantEntries || (len(entries) == 1 && entries[0].Body != contribution) {
-				t.Fatalf("retained entries = %+v, err = %v", entries, err)
-			}
-		})
-	}
-}
 
 func roomEvent(t *testing.T, agentID, generation, turnID string, seq int64, typ string, data any) runtime.Event {
 	t.Helper()
@@ -102,12 +41,11 @@ VALUES(?, ?, 'impl', 'alpha', 'claude', '', 'chat', ?, '', '2026-10-06T09:00:00Z
 	if !ok || next.AgentID != agentID {
 		t.Fatalf("next = %+v, want %s", next, agentID)
 	}
-	a, err := srv.stateStore.BeginThinkTankAttempt(state.ThinkTankBegin{RoomID: room, Revision: d.Room.Revision,
+	a, err := srv.rooms.BeginTurn(d, state.ThinkTankBegin{RoomID: room, Revision: d.Room.Revision,
 		AgentID: agentID, Turn: next.Turn, Generation: "g1", TurnID: turnID})
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.roomTurns.beginThinkTankCapture(agentID, a, agentID, "alpha")
 	return a
 }
 
@@ -134,7 +72,7 @@ func TestThinkTankCaptureCorrelationOverflow(t *testing.T) {
 				t.Helper()
 				seq++
 				ev := roomEvent(t, a.AgentID, a.Generation, a.TurnID, seq, typ, data)
-				srv.roomTurns.captureThinkTankEvent(runtime.Observation{Event: ev, Outcome: runtime.CommitCommitted})
+				srv.rooms.CaptureEvent(runtime.Observation{Event: ev, Outcome: runtime.CommitCommitted})
 			}
 			call := func(id string) {
 				emit(runtime.EvToolCall, runtime.ToolCallData{ToolCallID: id, Name: "read_think_tank",
@@ -143,9 +81,6 @@ func TestThinkTankCaptureCorrelationOverflow(t *testing.T) {
 			for i := 0; i < tc.fill; i++ {
 				call(fmt.Sprintf("%04d", i) + strings.Repeat("x", 4092))
 			}
-			if got := len(srv.roomTurns.captures[a.AgentID].internal); got != tc.fill {
-				t.Fatalf("at limit: retained %d IDs, want %d", got, tc.fill)
-			}
 			live, unsubscribe := srv.eventBus.Subscribe()
 			defer unsubscribe()
 			call(tc.id)
@@ -153,9 +88,6 @@ func TestThinkTankCaptureCorrelationOverflow(t *testing.T) {
 				Args: json.RawMessage(`{"cursor":"private-room-cursor"}`)})
 			emit(runtime.EvToolResult, runtime.ToolResultData{ToolCallID: tc.id, Status: "completed",
 				Content: json.RawMessage(`"private-room-result"`)})
-			if got := len(srv.roomTurns.captures[a.AgentID].internal); got != 0 {
-				t.Errorf("after overflow: retained %d IDs, want zero", got)
-			}
 			rows, err := srv.stateStore.ListThinkTankActivity(room.RoomID, int64(tc.fill)+1, 10)
 			if err != nil || len(rows) != 3 {
 				t.Fatalf("overflow rows = %d, err = %v", len(rows), err)
@@ -216,14 +148,14 @@ func TestThinkTankCaptureProjectsRoomActivity(t *testing.T) {
 			Direction: "sent", Messages: []runtime.MailDetail{{ToAddress: "b", Subject: "s", Body: "private mail body"}}})),
 	}
 	for _, ev := range events {
-		srv.roomTurns.captureThinkTankEvent(runtime.Observation{Event: ev, Outcome: runtime.CommitCommitted, IndexOK: true})
+		srv.rooms.CaptureEvent(runtime.Observation{Event: ev, Outcome: runtime.CommitCommitted, IndexOK: true})
 	}
 	if _, err := srv.stateStore.StageThinkTankTurn("a_one", a.Token, state.ThinkTankReply, "A", "ttr_"+strings.TrimPrefix(a.AttemptID, "tta_")+"_0"); err != nil {
 		t.Fatal(err)
 	}
 	srv.finishThinkTankTurn(roomEvent(t, "a_one", "g1", "t1", 10, runtime.EvTurnEnd, runtime.TurnEndData{StopReason: "end_turn"}))
 	beginCapturedTurn(t, srv, room.RoomID, "a_two", "t2", cwdB)
-	srv.roomTurns.captureThinkTankEvent(runtime.Observation{Event: roomEvent(t, "a_two", "g1", "t2", 1, runtime.EvDiff, runtime.DiffData{ToolCallID: "d1", Path: "notes.md"}), Outcome: runtime.CommitCommitted, IndexOK: true})
+	srv.rooms.CaptureEvent(runtime.Observation{Event: roomEvent(t, "a_two", "g1", "t2", 1, runtime.EvDiff, runtime.DiffData{ToolCallID: "d1", Path: "notes.md"}), Outcome: runtime.CommitCommitted, IndexOK: true})
 
 	base := "/api/think-tanks/" + room.RoomID
 	act := doJSON(t, h, http.MethodGet, base+"/activity", "")
@@ -240,7 +172,8 @@ func TestThinkTankCaptureProjectsRoomActivity(t *testing.T) {
 		Activity []thinkTankActivityWire `json:"activity"`
 	}
 	_ = json.Unmarshal(act.Body.Bytes(), &page)
-	if len(page.Activity) != 8 || page.Activity[0].AgentName != "a_one" || page.Activity[1].SourceSeq != 2 {
+	if len(page.Activity) != 8 || page.Activity[0].AgentName != "Ari" || page.Activity[1].SourceSeq != 2 ||
+		page.Activity[7].AgentName != "Bea" || page.Activity[7].Project != "beta" {
 		t.Fatalf("activity rows = %+v", page.Activity)
 	}
 	if !page.Activity[0].Published || page.Activity[len(page.Activity)-1].Published {
@@ -274,7 +207,7 @@ func TestThinkTankCaptureProjectsRoomActivity(t *testing.T) {
 		roomEvent(t, "a_two", "g1", "t2", 5, runtime.EvToolCallUpdate, runtime.ToolCallUpdateData{ToolCallID: "s2", Name: "execute", Args: json.RawMessage(`{"command":"make"}`)}),
 		roomEvent(t, "a_two", "g1", "t2", 6, runtime.EvToolCallUpdate, runtime.ToolCallUpdateData{ToolCallID: "s2", Name: "execute", Args: json.RawMessage(`{"command":"make test"}`)}),
 	} {
-		srv.roomTurns.captureThinkTankEvent(runtime.Observation{Event: ev, Outcome: runtime.CommitCommitted, IndexOK: true})
+		srv.rooms.CaptureEvent(runtime.Observation{Event: ev, Outcome: runtime.CommitCommitted, IndexOK: true})
 	}
 	if body := doJSON(t, h, http.MethodGet, base+"/activity", "").Body.String(); strings.Contains(body, "streamed-secret") {
 		t.Fatalf("activity leaked streamed Chuck input: %s", body)
@@ -432,7 +365,7 @@ func TestThinkTankOpeningActivityIsWithheld(t *testing.T) {
 	var room thinkTankDetailWire
 	_ = json.Unmarshal(rec.Body.Bytes(), &room)
 	beginCapturedTurn(t, srv, room.RoomID, "a_one", "t1", t.TempDir())
-	srv.roomTurns.captureThinkTankEvent(runtime.Observation{Event: roomEvent(t, "a_one", "g1", "t1", 1, runtime.EvToolCall, runtime.ToolCallData{ToolCallID: "c", Name: "Bash", Args: json.RawMessage(`{"command":"opening secret"}`)}), Outcome: runtime.CommitCommitted, IndexOK: true})
+	srv.rooms.CaptureEvent(runtime.Observation{Event: roomEvent(t, "a_one", "g1", "t1", 1, runtime.EvToolCall, runtime.ToolCallData{ToolCallID: "c", Name: "Bash", Args: json.RawMessage(`{"command":"opening secret"}`)}), Outcome: runtime.CommitCommitted, IndexOK: true})
 	if got := doJSON(t, h, http.MethodGet, "/api/think-tanks/"+room.RoomID+"/activity", "").Body.String(); strings.Contains(got, "opening secret") {
 		t.Fatalf("withheld opening activity offered: %s", got)
 	}
@@ -447,13 +380,13 @@ func TestThinkTankUncommittedSourceFailsAttempt(t *testing.T) {
 	var room thinkTankDetailWire
 	_ = json.Unmarshal(rec.Body.Bytes(), &room)
 	a := beginCapturedTurn(t, srv, room.RoomID, "a_one", "t1", t.TempDir())
-	srv.roomTurns.captureThinkTankEvent(runtime.Observation{Event: roomEvent(t, "a_one", "g1", "t1", 1, runtime.EvToolCall,
+	srv.rooms.CaptureEvent(runtime.Observation{Event: roomEvent(t, "a_one", "g1", "t1", 1, runtime.EvToolCall,
 		runtime.ToolCallData{ToolCallID: "c1", Name: "Bash", Args: json.RawMessage(`{"command":"ls"}`)}), Outcome: runtime.CommitCommitted, IndexOK: true})
 	if _, err := srv.stateStore.StageThinkTankTurn("a_one", a.Token, state.ThinkTankReply, "A", "ttr_"+strings.TrimPrefix(a.AttemptID, "tta_")+"_0"); err != nil {
 		t.Fatal(err)
 	}
 	end := roomEvent(t, "a_one", "g1", "t1", 2, runtime.EvTurnEnd, runtime.TurnEndData{StopReason: "end_turn"})
-	srv.roomTurns.captureThinkTankEvent(runtime.Observation{Event: end, Outcome: runtime.CommitUncertain, IndexOK: true})
+	srv.rooms.CaptureEvent(runtime.Observation{Event: end, Outcome: runtime.CommitUncertain, IndexOK: true})
 	srv.finishThinkTankTurn(end)
 
 	d, err := srv.stateStore.ReadThinkTank(room.RoomID)
@@ -492,7 +425,7 @@ func TestThinkTankFailedSettlementRetainsCaptureFailure(t *testing.T) {
 				}
 			}
 			exec(`CREATE TRIGGER fail_activity BEFORE INSERT ON think_tank_activity BEGIN SELECT RAISE(ABORT, 'activity write failure'); END`)
-			srv.roomTurns.captureThinkTankEvent(runtime.Observation{Event: roomEvent(t, "a_one", "g1", "t1", 1, runtime.EvToolCall, runtime.ToolCallData{ToolCallID: "c1", Name: "Bash"}), Outcome: runtime.CommitCommitted, IndexOK: true})
+			srv.rooms.CaptureEvent(runtime.Observation{Event: roomEvent(t, "a_one", "g1", "t1", 1, runtime.EvToolCall, runtime.ToolCallData{ToolCallID: "c1", Name: "Bash"}), Outcome: runtime.CommitCommitted, IndexOK: true})
 			exec(`DROP TRIGGER fail_activity`)
 			if _, err := srv.stateStore.StageThinkTankTurn("a_one", a.Token, state.ThinkTankReply, "A", "ttr_"+strings.TrimPrefix(a.AttemptID, "tta_")+"_0"); err != nil {
 				t.Fatal(err)
@@ -519,7 +452,7 @@ func TestThinkTankFailedSettlementRetainsCaptureFailure(t *testing.T) {
 			if err := srv.stateStore.DB().QueryRow(`SELECT COUNT(*) FROM think_tank_activity WHERE attempt_id = ? AND source_seq = 1`, a.AttemptID).Scan(&replayed); err != nil || replayed != 0 {
 				t.Fatalf("failed activity replayed: %d, %v", replayed, err)
 			}
-			if _, ok := srv.roomTurns.retainedThinkTankFailure("a_one", "g1", "t1"); ok {
+			if _, ok := srv.rooms.RetainedFailure("a_one", "g1", "t1"); ok {
 				t.Fatal("committed failure is still retained")
 			}
 		})

@@ -25,7 +25,7 @@ import (
 func TestServerLaunchSpecHasOneBuilder(t *testing.T) {
 	_, path, _, _ := goruntime.Caller(0)
 	var files []string
-	for _, dir := range []string{".", "../agentlife"} {
+	for _, dir := range []string{".", "../agentlife", "../rooms"} {
 		matches, err := filepath.Glob(filepath.Join(filepath.Dir(path), dir, "*.go"))
 		if err != nil {
 			t.Fatal(err)

@@ -112,7 +112,7 @@ func (s *Server) RoomLaunchConfig(_ context.Context, execution pipeline.StageExe
 // own running turns through the guarded generation/turn seam, so a newer
 // private turn is never killed (TS-09.R54, FS-21.R42).
 func (s *Server) StopRoom(ctx context.Context, roomID string) error {
-	return s.roomProgression.stopPipelineRoom(ctx, roomID)
+	return s.rooms.StopPipelineRoom(ctx, roomID)
 }
 
 // A room may finish launching after Stop. The lifecycle claim serializes this

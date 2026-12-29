@@ -1,4 +1,4 @@
-package server
+package rooms
 
 import (
 	"encoding/json"
@@ -91,7 +91,7 @@ func (s *roomTurnService) beginThinkTankCapture(agentID string, a state.ThinkTan
 
 // endThinkTankCapture removes the capture owned by exactly this turn and
 // reports whether its storage failed.
-func (s *roomTurnService) endThinkTankCapture(agentID, generation, turnID string) (failed bool) {
+func (s *roomTurnService) EndCapture(agentID, generation, turnID string) (failed bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	c := s.captures[agentID]
@@ -107,11 +107,11 @@ type thinkTankAttemptKey struct{ agentID, generation, turnID string }
 
 // abandonThinkTankStart compensates an admitted room turn that never reached
 // its provider. Failed storage compensation retains the ordinary sweep owner.
-func (s *roomTurnService) abandonThinkTankStart(agentID string, begun *state.ThinkTankAttempt, cause error) {
+func (s *roomTurnService) AbandonStart(agentID string, begun *state.ThinkTankAttempt, cause error) {
 	if begun == nil {
 		return
 	}
-	s.endThinkTankCapture(agentID, begun.Generation, begun.TurnID)
+	s.EndCapture(agentID, begun.Generation, begun.TurnID)
 	reason := "The room turn could not start."
 	if cause != nil {
 		reason = "The room turn could not start: " + cause.Error()
@@ -144,7 +144,7 @@ func (s *roomTurnService) failThinkTankAttempt(agentID, generation, turnID, reas
 }
 
 // retainedThinkTankFailure reports the uncommitted failure of exactly this attempt.
-func (s *roomTurnService) retainedThinkTankFailure(agentID, generation, turnID string) (string, bool) {
+func (s *roomTurnService) RetainedFailure(agentID, generation, turnID string) (string, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	reason, ok := s.failures[thinkTankAttemptKey{agentID, generation, turnID}]
@@ -153,7 +153,7 @@ func (s *roomTurnService) retainedThinkTankFailure(agentID, generation, turnID s
 
 // retryThinkTankFailures retries each retained failure from the room sweep, so
 // the obligation does not depend on a repeated terminal event.
-func (s *roomTurnService) retryThinkTankFailures() {
+func (s *roomTurnService) RetryFailures() {
 	s.mu.Lock()
 	keys := make([]thinkTankAttemptKey, 0, len(s.failures))
 	for key := range s.failures {
@@ -176,7 +176,7 @@ func (s *roomTurnService) retryThinkTankFailures() {
 // source: any uncommitted event of the attempt's turn, including its turn_end,
 // fails the capture monotonically, so finishThinkTankTurn fails or holds the
 // attempt instead of accepting unsupported output (TS-01.R39, TS-04.R100).
-func (s *roomTurnService) captureThinkTankEvent(obs runtime.Observation) {
+func (s *roomTurnService) CaptureEvent(obs runtime.Observation) {
 	ev := obs.Event
 	if ev.TurnID == "" || (obs.Committed() && !thinkTankCapturedTypes[ev.Type]) {
 		return
@@ -327,7 +327,7 @@ func chuckToolReceipt(name string) string {
 
 // Requested Stop suppresses turn_end. Settle only attempts owned by the exiting
 // generation, releasing capture and allowance-free intervention on every exit.
-func (s *roomTurnService) interruptThinkTankOnExit(agentID, generation, cause string, ending runtime.TurnOutcome) bool {
+func (s *roomTurnService) OnExit(agentID, generation, cause string, ending runtime.TurnOutcome) bool {
 	attempts, err := s.store.RunningThinkTankAttempts(agentID, generation)
 	if err != nil {
 		s.log.Warn("read exiting think tank attempts", "agent", agentID, "err", err)
@@ -341,7 +341,7 @@ func (s *roomTurnService) interruptThinkTankOnExit(agentID, generation, cause st
 		reason = thinkTankStopText(ending) + " The agent stopped. Retry explicitly, or end the discussion."
 	}
 	for _, a := range attempts {
-		s.endThinkTankCapture(agentID, generation, a.TurnID)
+		s.EndCapture(agentID, generation, a.TurnID)
 		f, err := s.failThinkTankAttempt(agentID, generation, a.TurnID, reason)
 		if err == nil {
 			s.publishUpdate(f.Detail)
@@ -352,15 +352,15 @@ func (s *roomTurnService) interruptThinkTankOnExit(agentID, generation, cause st
 	return true
 }
 
-func (s *roomTurnService) settle(ev runtime.Event) (state.ThinkTankFinish, bool) {
+func (s *roomTurnService) Settle(ev runtime.Event) (state.ThinkTankFinish, bool) {
 	if ev.TurnID == "" {
 		return state.ThinkTankFinish{}, false
 	}
 	outcome, _, _ := runtime.DecodeTurnEnd(ev)
 	var finish state.ThinkTankFinish
 	var err error
-	captureFailed := s.endThinkTankCapture(ev.AgentID, ev.Generation, ev.TurnID)
-	if retained, ok := s.retainedThinkTankFailure(ev.AgentID, ev.Generation, ev.TurnID); ok {
+	captureFailed := s.EndCapture(ev.AgentID, ev.Generation, ev.TurnID)
+	if retained, ok := s.RetainedFailure(ev.AgentID, ev.Generation, ev.TurnID); ok {
 		// An uncommitted failure fences finalization until it commits.
 		finish, err = s.failThinkTankAttempt(ev.AgentID, ev.Generation, ev.TurnID, retained)
 	} else if captureFailed {
@@ -408,4 +408,30 @@ func thinkTankStopText(outcome runtime.TurnOutcome) string {
 	default:
 		return "The provider reported an error."
 	}
+}
+
+// BeginTurn records admission before opening capture for the exact execution.
+func (s *roomTurnService) BeginTurn(detail state.ThinkTankDetail, in state.ThinkTankBegin) (state.ThinkTankAttempt, error) {
+	attempt, err := s.store.BeginThinkTankAttempt(in)
+	if err != nil {
+		return state.ThinkTankAttempt{}, err
+	}
+	var member state.ThinkTankMember
+	for _, m := range detail.Members {
+		if m.AgentID == in.AgentID {
+			member = m
+		}
+	}
+	s.beginThinkTankCapture(in.AgentID, attempt, member.AgentName, member.Project)
+	return attempt, nil
+}
+
+// CapturedAttempt reports the attempt identity without exposing capture data.
+func (s *roomTurnService) CapturedAttempt(agentID string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if capture := s.captures[agentID]; capture != nil {
+		return capture.attemptID
+	}
+	return ""
 }

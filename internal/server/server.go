@@ -26,6 +26,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/pipeline"
 	"github.com/AsaphNoam/Chuck/internal/remote"
+	"github.com/AsaphNoam/Chuck/internal/rooms"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -116,14 +117,7 @@ type Server struct {
 	antigravityQuotaSelection func(agentID, generation, route string) state.AntigravityQuotaSelection
 	// thinkTankKick nudges the Think Tank progression dispatcher.
 	thinkTankKick chan struct{}
-	// thinkTankSlots bounds rooms progressing at once; thinkTankRooms keeps
-	// each room serial, and thinkTankMissed re-kicks after a skipped room.
-	thinkTankSlots  chan struct{}
-	thinkTankRoomMu sync.Mutex
-	thinkTankRooms  map[string]struct{}
-	thinkTankMissed bool
-	roomTurns       *roomTurnService
-	roomProgression roomProgression
+	rooms         *rooms.Owner
 	// taskStartMu protects taskStartLocks. The locks themselves are per task, so
 	// unrelated task launches retain the configured concurrency (INV §5).
 	taskStartMu    sync.Mutex
@@ -350,8 +344,6 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		activationCh:              activationCh,
 		activationSlots:           make(chan struct{}, messaging.ActivationBatch),
 		thinkTankKick:             make(chan struct{}, 1),
-		thinkTankSlots:            make(chan struct{}, thinkTankProgressBatch),
-		thinkTankRooms:            map[string]struct{}{},
 		taskStartLocks:            map[string]*taskStartLock{},
 		cfg:                       cfg,
 		log:                       log,
@@ -436,38 +428,12 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 			return s.antigravityQuotaSelection(agentID, generation, route)
 		},
 		retireCapture: func(agentID, generation, turnID string) {
-			s.roomTurns.endThinkTankCapture(agentID, generation, turnID)
+			s.rooms.EndCapture(agentID, generation, turnID)
 		},
 		publishRoom:   s.publishThinkTankUpdate,
 		publishAgents: s.publishQuotaAgents,
 	}
-	s.roomTurns = newRoomTurnService(stateStore, log, msg.ToolNames(),
-		func(activity state.ThinkTankActivity) {
-			eventBus.Publish("think_tank_activity", nil, thinkTankActivityLive(activity))
-		}, s.publishThinkTankUpdate)
-	s.roomProgression = roomProgression{
-		store: stateStore, log: log,
-		launchReserved: s.launchReservedThinkTankAgent,
-		publish:        s.publishThinkTankUpdate,
-		turns:          s.roomTurns,
-		openingSlots:   make(chan struct{}, thinkTankOpeningStartsTotal),
-		readProject:    s.configStore.ReadProject,
-		claimRunning:   s.claimRunningThinkTankTurn,
-		ownsRunning:    s.registry.Owns,
-		wakeCandidate: func(agentID string) (bool, *runtime.APIError) {
-			_, ok, ae := s.wakeCandidate(agentID)
-			return ok, ae
-		},
-		resume: func(ctx context.Context, agentID string, before, after func() error) *runtime.APIError {
-			return s.resumeSessionWithHooks(ctx, agentID, resumeOverride{}, before, after)
-		},
-		stopResumeIdle: func(ctx context.Context, agentID string) error {
-			return s.execution.StopIdleClaimed(ctx, agentID)
-		},
-		activate:   s.activateThinkTankTurn,
-		cancelTurn: s.registry.CancelGuarded,
-		stopOwned:  s.stopRoomOwnedGeneration,
-	}
+	s.rooms = rooms.New(s.roomDependencies())
 	s.newRemoteNode = func() (remote.Node, error) {
 		return remote.NewTSNetNode(filepath.Join(cfgStore.Home(), "remote", "tailscale"), remoteHostname, log)
 	}
@@ -623,7 +589,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 					s.log.Error("confirm quota continuation progress", "agent", ev.AgentID, "err", err)
 				}
 			}
-			s.roomTurns.captureThinkTankEvent(obs)
+			s.rooms.CaptureEvent(obs)
 			if ev.Type == runtime.EvPermissionRequest || ev.Type == runtime.EvPermissionResolved {
 				s.handlePermissionEvent(ev)
 			}

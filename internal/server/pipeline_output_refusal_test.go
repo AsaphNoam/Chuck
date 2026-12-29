@@ -40,7 +40,7 @@ func TestRoomLoopAcceptsOutputWhileJudgeLaunchIsBlocked(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(func() {
 		cancel()
-		waitFor(t, func() bool { return len(srv.thinkTankSlots) == 0 })
+		waitFor(t, func() bool { return !srv.rooms.DispatchInFlight() })
 	})
 	srv.startThinkTanks(ctx)
 	srv.kickThinkTanks()

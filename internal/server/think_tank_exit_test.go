@@ -89,10 +89,7 @@ func TestThinkTankRequestedExitSettlesActiveWork(t *testing.T) {
 						t.Fatalf("exit charged %s", m.AgentID)
 					}
 				}
-				srv.roomTurns.mu.Lock()
-				capture := srv.roomTurns.captures[a.AgentID]
-				srv.roomTurns.mu.Unlock()
-				if capture != nil {
+				if srv.rooms.CapturedAttempt(a.AgentID) != "" {
 					t.Fatal("exit left capture active")
 				}
 				if phase == "judge" {
@@ -130,20 +127,17 @@ func TestThinkTankStaleExitCannotSettleNewGeneration(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := srv.stateStore.BeginThinkTankAttempt(state.ThinkTankBegin{RoomID: room, Revision: d.Room.Revision,
+	b, err := srv.rooms.BeginTurn(d, state.ThinkTankBegin{RoomID: room, Revision: d.Room.Revision,
 		AgentID: "a_one", Turn: state.ThinkTankTurnDiscussion, Generation: "g2", TurnID: "new-turn"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv.roomTurns.beginThinkTankCapture(b.AgentID, b, "A", "alpha")
 	srv.interruptThinkTankOnExit(a.AgentID, a.Generation, "process_exit", runtime.TurnProcessEnded)
 	d, err = srv.stateStore.ReadThinkTank(room)
 	if err != nil || d.Active == nil || d.Active.AttemptID != b.AttemptID {
 		t.Fatalf("new attempt after stale exit: %+v %v", d.Active, err)
 	}
-	srv.roomTurns.mu.Lock()
-	defer srv.roomTurns.mu.Unlock()
-	if capture := srv.roomTurns.captures[b.AgentID]; capture == nil || capture.generation != "g2" {
+	if got := srv.rooms.CapturedAttempt(b.AgentID); got != b.AttemptID {
 		t.Fatal("stale exit removed new capture")
 	}
 }

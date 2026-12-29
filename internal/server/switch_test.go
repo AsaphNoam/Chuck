@@ -19,6 +19,7 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/hooks"
 	persistindex "github.com/AsaphNoam/Chuck/internal/index"
 	"github.com/AsaphNoam/Chuck/internal/messaging"
+	"github.com/AsaphNoam/Chuck/internal/rooms"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/runtime/terminal"
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -978,7 +979,7 @@ func TestRoomLaunchHandshakeFencesStopAndArchive(t *testing.T) {
 			id := "a_room_handshake"
 			done := make(chan string, 1)
 			go func() {
-				_, msg := srv.launchReservedThinkTankAgent(context.Background(), id, `{"role":"impl","project":"tmpproj"}`, roomPlacement{Group: "Room"}, "")
+				_, msg := srv.launchReservedThinkTankAgent(context.Background(), id, `{"role":"impl","project":"tmpproj"}`, rooms.Placement{Group: "Room"}, "")
 				done <- msg
 			}()
 			deadline := time.Now().Add(10 * time.Second)

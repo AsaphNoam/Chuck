@@ -200,7 +200,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		var err error
 		started, err = s.registry.StartActivation(ctx, q.AgentID, kind, before)
 		if !started {
-			s.roomTurns.abandonThinkTankStart(q.AgentID, begun, err)
+			s.rooms.AbandonStart(q.AgentID, begun, err)
 		}
 		if errors.Is(err, errQuotaSelectionChanged) {
 			return nil
@@ -414,23 +414,12 @@ func (s *Server) beginQuotaRoomTurn(q state.QuotaIntent, generation, turn string
 	if err != nil {
 		return state.ThinkTankAttempt{}, err
 	}
-	a, err := s.stateStore.BeginThinkTankAttempt(state.ThinkTankBegin{
+	return s.rooms.BeginTurn(d, state.ThinkTankBegin{
 		RoomID: q.Owner.RoomID, Revision: d.Room.Revision, AgentID: q.AgentID, Turn: q.Owner.Turn,
 		Generation: generation, TurnID: turn,
 		QuotaContinuation: &state.ThinkTankQuotaContinuation{EpisodeID: q.EpisodeID, Revision: q.Revision,
 			AttemptToken: q.AttemptToken, SourceAttemptID: q.Owner.AttemptID},
 	})
-	if err != nil {
-		return state.ThinkTankAttempt{}, err
-	}
-	name, project := "", ""
-	for _, m := range d.Members {
-		if m.AgentID == q.AgentID {
-			name, project = m.AgentName, m.Project
-		}
-	}
-	s.roomTurns.beginThinkTankCapture(q.AgentID, a, name, project)
-	return a, nil
 }
 
 // postponeToSnapshotReset is TS-04.R111's pre-check: immediately before a

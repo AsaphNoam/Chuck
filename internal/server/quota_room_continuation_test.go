@@ -23,11 +23,11 @@ func TestQuotaRoomInterruptionReleasesExactCapture(t *testing.T) {
 				t.Fatal(err)
 			}
 			a := beginCapturedTurn(t, s, room.RoomID, "a_one", "quota-source", t.TempDir())
-			s.roomTurns.captureThinkTankEvent(runtime.Observation{Event: roomEvent(t, a.AgentID, a.Generation, a.TurnID, 1,
+			s.rooms.CaptureEvent(runtime.Observation{Event: roomEvent(t, a.AgentID, a.Generation, a.TurnID, 1,
 				runtime.EvToolCall, runtime.ToolCallData{ToolCallID: "read", Name: "read_think_tank"}), Outcome: runtime.CommitCommitted})
-			before := s.roomTurns.captures[a.AgentID]
-			if !before.internal["read"] {
-				t.Fatal("fixture did not retain the private call ID")
+			before := s.rooms.CapturedAttempt(a.AgentID)
+			if before != a.AttemptID {
+				t.Fatal("fixture did not retain the attempt capture")
 			}
 			exec := func(query string) {
 				t.Helper()
@@ -60,7 +60,7 @@ func TestQuotaRoomInterruptionReleasesExactCapture(t *testing.T) {
 				t.Fatal(err)
 			}
 			if mode == "write failure" {
-				if attemptState != state.ThinkTankAttemptRunning || s.roomTurns.captures[a.AgentID] != before {
+				if attemptState != state.ThinkTankAttemptRunning || s.rooms.CapturedAttempt(a.AgentID) != before {
 					t.Fatal("failed write retired the running attempt or its capture")
 				}
 				exec(`DROP TRIGGER deny_quota_attempt`)
@@ -70,7 +70,7 @@ func TestQuotaRoomInterruptionReleasesExactCapture(t *testing.T) {
 			} else if attemptState != state.ThinkTankAttemptFailed {
 				t.Fatalf("quota interruption did not commit: attempt is %s", attemptState)
 			}
-			if s.roomTurns.captures[a.AgentID] != nil {
+			if s.rooms.CapturedAttempt(a.AgentID) != "" {
 				t.Error("committed quota interruption retained capture")
 			}
 			if mode != "commit" {
@@ -80,11 +80,10 @@ func TestQuotaRoomInterruptionReleasesExactCapture(t *testing.T) {
 				t.Fatal(err)
 			}
 			b := beginCapturedTurn(t, s, room.RoomID, a.AgentID, "new-turn", t.TempDir())
-			replacement := s.roomTurns.captures[b.AgentID]
 			if err := settle(); err != nil {
 				t.Fatal(err)
 			}
-			if s.roomTurns.captures[b.AgentID] != replacement {
+			if s.rooms.CapturedAttempt(b.AgentID) != b.AttemptID {
 				t.Fatal("duplicate quota settlement removed the newer same-generation capture")
 			}
 		})

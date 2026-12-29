@@ -168,9 +168,24 @@ Follow the selected skill. Archives are not live queues.
   The execution control, launch builder, application import and recovery-order inventories
   include `agentlife`. Verification logs are under `server-package-extraction/r86/` in
   project resources. The combined verification is under [Current position](#current-position).
-  Next is R87 room capture and settlement, followed by progression and teardown, after
-  Think Tank operations settle. R88 tasks follows R87, R89 quota follows the execution,
-  room and task boundaries, and R90 assesses both Follow-ups and submission separately.
+  The R86 review queue item is settled by `6243f9b1`.
+  R87 moves matching capture, redaction, synchronous settlement, retained failure retry,
+  progression, opening admission, setup, judge reservation and pipeline teardown into one
+  `internal/rooms` owner. It holds the room claims, opening and dispatch limits,
+  and missed-work kick. Ordinary and quota reservations call the same room admission
+  operation. Server wires reserved launch, judge identity decoding, claimed activation,
+  exact-turn Cancel and generation-scoped Stop. Server keeps authorization, transport,
+  runtime hooks, loop order and pipeline acceptance.
+  Pre-move characterization and final focused plain SQLite and FTS5 race checks passed,
+  including uncommitted input, withheld openings, late judge launch, invalidated judge
+  resume and a private successor. Package checks cover bounded dispatch, redaction,
+  committed source and launch or activation outcomes. The typed inventories cover room
+  dispatch, exit, settlement and teardown order. Isolated controls detected a forbidden
+  Server import, duplicate runtime control and omitted failure retry. Evidence is under
+  `server-package-extraction/r87/` in project resources. Combined Go suites and build
+  remain for the integration pin.
+  R88 tasks follows R87, R89 quota follows the execution, room and task boundaries,
+  and R90 assesses both Follow-ups and submission separately.
 
 - [Agent Think Tank operations](../ready-changes/agent-think-tank-operations.md) —
   TS-14.R34/R36/R37 checkpoint. Migration 111 keeps legacy human and pipeline
@@ -854,8 +869,8 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-- **Complete the server package extraction, R86 execution checkpoint** — review the commit
-  titled “Extract the execution lifecycle into agentlife” for TS-01.R85–R86/R91.
+- **Complete the server package extraction, R87 room checkpoint** — review the commit
+  titled “Extract Think Tank room progression and settlement” for TS-01.R85/R87/R91.
   The active change records the package boundary, verification and next slices.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and

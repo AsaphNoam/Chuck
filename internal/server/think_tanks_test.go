@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/AsaphNoam/Chuck/internal/rooms"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 	"github.com/AsaphNoam/Chuck/internal/transcript"
@@ -357,9 +358,9 @@ func TestThinkTankResumeCompensatesCommittedRefusal(t *testing.T) {
 			agents := strings.Split(ids, ",")
 			room := createTestRoom(t, srv, agents, 2)
 			stopForRoom(t, srv, agents[0])
-			p := srv.roomProgression
+			deps := srv.roomDependencies()
 			var generation string
-			p.activate = func(_ context.Context, id string, begin roomTurnAdmission) (bool, error) {
+			deps.Effects.Activate = func(_ context.Context, id string, begin rooms.TurnAdmission) (bool, error) {
 				generation = srv.registry.Generation(id)
 				if err := begin(generation, "refused-turn"); err != nil {
 					t.Fatal(err)
@@ -367,8 +368,9 @@ func TestThinkTankResumeCompensatesCommittedRefusal(t *testing.T) {
 				return false, tc.err
 			}
 			var settled state.ThinkTankDetail
-			resume := p.resume
-			p.resume = func(ctx context.Context, id string, before, after func() error) *runtime.APIError {
+			var owner *rooms.Owner
+			resume := deps.Effects.Resume
+			deps.Effects.Resume = func(ctx context.Context, id string, before, after func() error) *runtime.APIError {
 				return resume(ctx, id, before, func() error {
 					startErr := after()
 					var err error
@@ -384,10 +386,7 @@ func TestThinkTankResumeCompensatesCommittedRefusal(t *testing.T) {
 						settled.Members[0].Completed != 0 || settled.Members[0].Checkpoint != 0 {
 						t.Fatalf("refusal at resume boundary: %+v", settled)
 					}
-					srv.roomTurns.mu.Lock()
-					capture := srv.roomTurns.captures[id]
-					srv.roomTurns.mu.Unlock()
-					if capture != nil {
+					if owner.CapturedAttempt(id) != "" {
 						t.Fatal("refused attempt still owns capture")
 					}
 					return startErr
@@ -397,7 +396,8 @@ func TestThinkTankResumeCompensatesCommittedRefusal(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			p.progressTurns(context.Background(), d)
+			owner = rooms.New(deps)
+			owner.Progress(context.Background(), d)
 			if settled.Room.RoomID == "" {
 				t.Fatal("resume callback did not run")
 			}
@@ -437,9 +437,9 @@ func TestThinkTankEndDuringFailedResumeAdmitsJudge(t *testing.T) {
 		t.Fatal(err)
 	}
 	srv.registry.Chat().SetCommand(script)
-	p := srv.roomProgression
-	resume := p.resume
-	p.resume = func(ctx context.Context, id string, before, after func() error) *runtime.APIError {
+	deps := srv.roomDependencies()
+	resume := deps.Effects.Resume
+	deps.Effects.Resume = func(ctx context.Context, id string, before, after func() error) *runtime.APIError {
 		ae := resume(ctx, id, before, after)
 		if ae == nil {
 			t.Fatal("participant resume succeeded")
@@ -451,10 +451,10 @@ func TestThinkTankEndDuringFailedResumeAdmitsJudge(t *testing.T) {
 		return ae
 	}
 	ctx := context.Background()
-	p.progressTurns(ctx, d)
+	rooms.New(deps).Progress(ctx, d)
 	srv.registry.Chat().SetCommand(buildFakeACP(t))
-	srv.progressThinkTank(ctx, room) // reserve and launch the judge
-	srv.progressThinkTank(ctx, room) // admit the judge
+	srv.rooms.ProgressRoom(ctx, room) // reserve and launch the judge
+	srv.rooms.ProgressRoom(ctx, room) // admit the judge
 	got, err := srv.stateStore.ReadThinkTank(room)
 	if err != nil || got.Room.Hold != "" || got.Active == nil ||
 		got.Active.Turn != state.ThinkTankTurnJudge || got.Active.AgentID != got.Room.JudgeAgentID {
@@ -482,7 +482,7 @@ func TestThinkTankRoomChangeDuringResumeKeepsAgentRunning(t *testing.T) {
 	if _, _, err := srv.stateStore.AddThinkTankRecord(room, "note", "context", ""); err != nil {
 		t.Fatal(err)
 	}
-	if srv.roomProgression.startThinkTankTurn(context.Background(), d, next) {
+	if srv.rooms.StartTurn(context.Background(), d, next) {
 		t.Fatal("a stale selection was admitted")
 	}
 	if _, err := srv.stateStore.ReadRunning(agents[0]); err != nil {

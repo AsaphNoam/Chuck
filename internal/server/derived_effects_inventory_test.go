@@ -17,7 +17,7 @@ import (
 // a pass but carries no meaning of its own, so removing a pass from its loop, or
 // a cursor from its pass, is the regression this guards.
 func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
-	checkApplicationImports(t, "../pipeline", "../agentlife")
+	checkApplicationImports(t, "../pipeline", "../agentlife", "../rooms")
 	funcs := compositionFuncFacts(t)
 	for _, tc := range []struct {
 		effect, loop, pass, reads string
@@ -26,8 +26,8 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 		cursor string
 	}{
 		{"park the dependents of a parked task", "server.Server.runTaskDispatcher", "server.taskProgression.reconcileParkedTaskSources", "state.Store.ParkedTaskSourcesAfter", "parkedTaskAfter"},
-		{"rediscover rooms with pending work", "server.Server.startThinkTanks", "server.Server.dispatchThinkTanks", "state.Store.ListActiveThinkTankRooms", ""},
-		{"retry retained room failures", "server.Server.dispatchThinkTanks", "server.roomTurnService.retryThinkTankFailures", "server.roomTurnService.failThinkTankAttempt", ""},
+		{"rediscover rooms with pending work", "server.Server.startThinkTanks", "rooms.Owner.Dispatch", "state.Store.ListActiveThinkTankRooms", ""},
+		{"retry retained room failures", "rooms.Owner.Dispatch", "rooms.roomTurnService.RetryFailures", "rooms.roomTurnService.failThinkTankAttempt", ""},
 		{"project a room phase onto its run", "server.Server.startThinkTanks", "server.Server.syncPipelineRoomPhases", "pipeline.Manager.SyncRoomPhase", "roomPhaseAfter"},
 		{"accept a published synthesis after a missed kick", "server.Server.startThinkTanks", "pipeline.Manager.AcceptRoomOutputs", "state.Store.PendingThinkTankStageOutputs", ""},
 		{"release a runtime after a reported or yielded turn", "server.Server.runTaskDispatcher", "server.taskCleanup.reconcileDueTaskCleanup", "state.Store.DueTaskCleanup", "dueAfter"},
@@ -70,7 +70,7 @@ func TestCompositionInvocationOrder(t *testing.T) {
 		function string
 		order    []string
 	}{
-		{"server.New", []string{"server.newRoomTurnService", "server.Server.recoverAttachmentStorage", "runtime.Registry.SetHistoryPublisher", "runtime.Registry.SetEventSink", "server.quotaContinuationSettlement.confirmProgress", "runtime.Registry.SetExitHook"}},
+		{"server.New", []string{"rooms.New", "server.Server.recoverAttachmentStorage", "runtime.Registry.SetHistoryPublisher", "runtime.Registry.SetEventSink", "server.quotaContinuationSettlement.confirmProgress", "runtime.Registry.SetExitHook"}},
 		{"server.quotaTurnSettlement.settleOutcome", []string{"server.quotaContinuationSettlement.confirmSuccess", "state.Store.ResolveQuota", "state.Store.HoldQuota", "state.Store.HoldQuotaManualTurn"}},
 		{"server.quotaTurnSettlement.observeInterruption", []string{"server.quotaTurnSettlement.lockPolicy", "state.Store.ObserveOwnedQuota", "server.quotaTurnSettlement.retireCapture", "state.Store.ReadThinkTank", "server.quotaTurnSettlement.publishRoom"}},
 		{"server.quotaContinuationSettlement.repair", []string{"server.quotaContinuationSettlement.retryRefusedStarts", "state.Store.PendingQuotaNotices"}},
@@ -89,7 +89,12 @@ func TestCompositionInvocationOrder(t *testing.T) {
 			"server.Server.recoverStartingTasks", "server.Server.continueQueuedInput", "server.Server.dispatchReadyTasks",
 		}},
 		{"server.Server.recoverTasks", []string{"state.Store.DiscardDependencyActivations", "server.taskCleanup.reconcileDueTaskCleanup", "state.Store.TasksInStates", "server.taskStartRecovery.recover", "state.Store.TasksInStates", "server.taskProgression.reconcileTaskWaits"}},
-		{"server.Server.startThinkTanks", []string{"server.Server.dispatchThinkTanks", "server.Server.syncPipelineRoomPhases", "pipeline.Manager.AcceptRoomOutputs"}},
+		{"server.Server.startThinkTanks", []string{"rooms.Owner.Dispatch", "server.Server.syncPipelineRoomPhases", "pipeline.Manager.AcceptRoomOutputs"}},
+		{"rooms.Owner.Dispatch", []string{"rooms.roomTurnService.RetryFailures", "state.Store.ListActiveThinkTankRooms", "rooms.Owner.claimThinkTankRoom", "rooms.Owner.releaseThinkTankRoom", "rooms.Owner.ProgressRoom"}},
+		{"server.Server.interruptThinkTankOnExit", []string{"rooms.roomTurnService.OnExit", "server.Server.kickThinkTanks"}},
+		{"rooms.roomTurnService.BeginTurn", []string{"state.Store.BeginThinkTankAttempt", "rooms.roomTurnService.beginThinkTankCapture"}},
+		{"server.Server.finishThinkTankTurn", []string{"rooms.roomTurnService.Settle", "server.Server.publishThinkTankUpdate", "pipeline.Manager.AcceptRoomOutput"}},
+		{"rooms.roomProgression.StopPipelineRoom", []string{"state.Store.ClosePipelineThinkTank", "rooms.Effects.CancelTurn", "rooms.Effects.StopOwned", "state.Store.ClearThinkTankStopTeardown"}},
 		{"server.Server.shutdownAgents", []string{"server.Server.quiesceLifecycle", "runtime.Registry.Shutdown", "agentlife.Owner.CloseAgentRegistrations"}},
 		{"server.Server.handleAgentExit", []string{
 			"agentlife.Owner.RetireExitedRegistration", "server.Server.interruptTaskOnExit", "server.Server.interruptThinkTankOnExit", "server.Server.clearPermissionTools", "pipeline.Manager.ClearPermissionAttention",

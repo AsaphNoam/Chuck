@@ -28,13 +28,13 @@ type inventoryPackage struct {
 }
 
 // Use the compiler's export data for dependencies and type-check the
-// production files selected by Go for these three packages.
+// production files selected by Go for these packages.
 var loadInventoryPackages = sync.OnceValues(func() (map[string]inventoryPackage, error) {
 	type listedPackage struct {
 		ImportPath, Dir, Export string
 		GoFiles                 []string
 	}
-	cmd := exec.Command("go", "list", "-buildvcs=false", "-deps", "-export", "-json", ".", "../agentlife", "../pipeline")
+	cmd := exec.Command("go", "list", "-buildvcs=false", "-deps", "-export", "-json", ".", "../agentlife", "../pipeline", "../rooms")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -63,7 +63,7 @@ var loadInventoryPackages = sync.OnceValues(func() (map[string]inventoryPackage,
 		Sizes: types.SizesFor("gc", runtime.GOARCH),
 	}
 	packages := make(map[string]inventoryPackage)
-	for _, name := range []string{"server", "agentlife", "pipeline"} {
+	for _, name := range []string{"server", "agentlife", "pipeline", "rooms"} {
 		path := inventoryModule + name
 		pkg, ok := listed[path]
 		if !ok || len(pkg.GoFiles) == 0 {

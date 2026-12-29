@@ -16,7 +16,7 @@ func TestExecutionControlHasOneOwner(t *testing.T) {
 	}
 	owned := map[string]bool{}
 	packages := inventoryPackages(t)
-	for _, name := range []string{"server", "agentlife"} {
+	for _, name := range []string{"server", "agentlife", "rooms"} {
 		pkg := packages[name]
 		for _, file := range pkg.files {
 			for _, decl := range file.Decls {

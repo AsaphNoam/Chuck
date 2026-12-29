@@ -93,16 +93,18 @@ WHEN OLD.turn_id<>'quota-source' AND NEW.state='failed' BEGIN SELECT RAISE(FAIL,
 				t.Fatalf("provider prompts=%d", n)
 			}
 			if tc.failCompensation {
-				s.roomTurns.mu.Lock()
-				pending := len(s.roomTurns.failures)
-				s.roomTurns.mu.Unlock()
-				if pending != 1 {
-					t.Fatalf("failed compensation lost recovery owner: %d", pending)
+				beforeRetry, err := s.stateStore.ReadThinkTank(room)
+				if err != nil || len(beforeRetry.Running) != 1 {
+					t.Fatalf("failed compensation lost recovery attempt: %+v, %v", beforeRetry.Running, err)
+				}
+				pending := beforeRetry.Running[0]
+				if _, ok := s.rooms.RetainedFailure(pending.AgentID, pending.Generation, pending.TurnID); !ok {
+					t.Fatal("failed compensation lost the exact in-memory recovery owner")
 				}
 				if _, err := s.stateStore.DB().Exec(`DROP TRIGGER fail_room_compensation`); err != nil {
 					t.Fatal(err)
 				}
-				s.roomTurns.retryThinkTankFailures()
+				s.rooms.RetryFailures()
 			}
 			d, err = s.stateStore.ReadThinkTank(room)
 			if err != nil {
@@ -128,10 +130,7 @@ WHEN OLD.turn_id<>'quota-source' AND NEW.state='failed' BEGIN SELECT RAISE(FAIL,
 			if contributions != 0 {
 				t.Fatalf("failed start published %d entries", contributions)
 			}
-			s.roomTurns.mu.Lock()
-			capture := s.roomTurns.captures[id]
-			s.roomTurns.mu.Unlock()
-			if capture != nil {
+			if capture := s.rooms.CapturedAttempt(id); capture != "" {
 				t.Fatalf("capture survived failed start: %+v", capture)
 			}
 		})
