@@ -149,14 +149,10 @@ func (s *Server) claimAgentThinkTankAnnotationLaunch(ctx context.Context, caller
 	command state.ThinkTankAgentCommand, room state.ThinkTank, settings *messaging.ThinkTankLaunch,
 	existing state.ThinkTankAnnotationLaunch) (state.ThinkTankAnnotationLaunch, bool, error) {
 	var request *launchRequest
-	id, generation := "", ""
+	generation := ""
 	if existing.AgentID == "" {
 		var err error
 		request, err = s.resolveAgentThinkTankLaunch(room.OriginProject, "annotation recipient", settings)
-		if err != nil {
-			return existing, false, err
-		}
-		id, err = s.stateStore.NewAgentID()
 		if err != nil {
 			return existing, false, err
 		}
@@ -166,7 +162,7 @@ func (s *Server) claimAgentThinkTankAnnotationLaunch(ctx context.Context, caller
 	var owned bool
 	err := s.admitThinkTankWrite(caller, claim, func() error {
 		var commitErr error
-		launch, owned, commitErr = s.stateStore.ClaimThinkTankAnnotationLaunch(command, id, generation)
+		launch, owned, commitErr = s.stateStore.ClaimThinkTankAnnotationLaunch(command, generation)
 		return commitErr
 	})
 	if err != nil || !owned || launch.State != "launching" {

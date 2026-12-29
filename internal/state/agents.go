@@ -31,9 +31,10 @@ func newAgentID(q thinkTankQueryer) (string, error) {
 		var exists int
 		err := q.QueryRow(`SELECT 1 FROM agents WHERE agent_id = ?
  UNION ALL SELECT 1 FROM think_tank_members WHERE agent_id = ?
+ UNION ALL SELECT 1 FROM think_tank_annotation_launches WHERE agent_id = ?
  UNION ALL SELECT 1 FROM follow_up_revisits WHERE target_agent_id = ?
    AND target_kind = 'new' AND state NOT IN ('delivered','discarded')
- LIMIT 1`, id, id, id).Scan(&exists)
+ LIMIT 1`, id, id, id, id).Scan(&exists)
 		if errors.Is(err, sql.ErrNoRows) {
 			return id, nil
 		}

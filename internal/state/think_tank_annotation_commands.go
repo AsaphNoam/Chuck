@@ -65,7 +65,7 @@ func (s *Store) InspectAgentThinkTankAnnotation(c ThinkTankAgentCommand, private
 
 // ClaimThinkTankAnnotationLaunch chooses exactly one launch owner, or a retry
 // owner for undelivered mail to the originally confirmed recipient.
-func (s *Store) ClaimThinkTankAnnotationLaunch(c ThinkTankAgentCommand, id, generation string) (ThinkTankAnnotationLaunch, bool, error) {
+func (s *Store) ClaimThinkTankAnnotationLaunch(c ThinkTankAgentCommand, generation string) (ThinkTankAnnotationLaunch, bool, error) {
 	key, intent, err := c.identity()
 	if err != nil {
 		return ThinkTankAnnotationLaunch{}, false, err
@@ -89,8 +89,12 @@ func (s *Store) ClaimThinkTankAnnotationLaunch(c ThinkTankAgentCommand, id, gene
 			owned, launch.Active = true, true
 			return err
 		}
-		if id == "" || generation == "" {
-			return thinkTankInvalid("annotation launch needs a reserved identity")
+		if generation == "" {
+			return thinkTankInvalid("annotation launch needs a reserved generation")
+		}
+		id, err := newAgentID(tx)
+		if err != nil {
+			return err
 		}
 		_, err = tx.Exec(`INSERT INTO think_tank_annotation_launches(room_id, command_key, intent, agent_id, generation, state, active)
 VALUES(?, ?, ?, ?, ?, 'launching', 1)`, c.RoomID, key, intent, id, generation)
