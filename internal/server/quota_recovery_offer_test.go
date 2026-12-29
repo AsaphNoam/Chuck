@@ -116,7 +116,7 @@ BEGIN INSERT INTO premature_offers VALUES (NEW.request_id); END;`); err != nil {
 	}
 	// Renewed quota keeps the chain and remains under automatic control.
 	makeDue()
-	srv.dispatchQuotaContinuations(context.Background())
+	srv.quota.Dispatch(context.Background())
 	waitPrompts(t, promptLog, 2)
 	renewed := waitQuota(t, srv, id, func(q state.QuotaIntent) bool {
 		return q.State == state.QuotaScheduled && q.EpisodeID != scheduled.EpisodeID
@@ -133,7 +133,7 @@ BEGIN INSERT INTO premature_offers VALUES (NEW.request_id); END;`); err != nil {
 		t.Fatal(err)
 	}
 	makeDue()
-	srv.dispatchQuotaContinuations(context.Background())
+	srv.quota.Dispatch(context.Background())
 	waitPrompts(t, promptLog, 3)
 	waitQuota(t, srv, id, func(q state.QuotaIntent) bool { return q.State == state.QuotaContinued && q.SuccessConfirmed })
 	assertRecovery(source, "settled")

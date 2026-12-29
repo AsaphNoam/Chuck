@@ -1647,7 +1647,7 @@ pipeline effects at their existing points. A failed settlement retries only the 
 Preserve the distinction between borrowed and owned executions and between a deferral and
 a spent attempt.
 
-**R89 (planned) — Extract quota policy and episode handling.** Move R80 due selection,
+**R89 (implemented 2026-12-29) — Extract quota policy and episode handling.** Move R80 due selection,
 action-key exclusion, manual snapshot and cancellation decisions, eligibility, check and
 continuation orchestration, settlement, cleanup and notice repair. Keep HTTP capture,
 buffering and response projection in server. Pass scoped owner identities and execution

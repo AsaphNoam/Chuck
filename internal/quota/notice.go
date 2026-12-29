@@ -1,4 +1,4 @@
-package server
+package quota
 
 import (
 	"encoding/json"
@@ -13,47 +13,47 @@ import (
 
 // persistQuotaNotice appends through the current transcript writer (or claims
 // the inactive conversation) and acknowledges the receipt with its index counters.
-func (s *Server) persistQuotaNotice(q state.QuotaIntent) error {
+func (o *Owner) persistQuotaNotice(q state.QuotaIntent) error {
 	key := q.NoticeKey
 	data := runtime.NoticeData{
 		Severity: "info", Title: runtime.QuotaContinuationNoticeTitle,
 		Origin: "chuck", ContinuationAttempt: key,
 	}
-	ev, found, err := findQuotaNotice(s.configStore.Home(), q.AgentID, key)
+	ev, found, err := findQuotaNotice(o.home, q.AgentID, key)
 	if err != nil {
 		return err
 	}
 	indexed := false
 	if !found {
-		if s.registry != nil {
-			ev, err = s.registry.AppendQuotaNoticeAndSync(q.AgentID, q.ContinuedGeneration, q.ContinuedTurn, data)
+		if o.effects.Generation != nil {
+			ev, err = o.effects.AppendNotice(q.AgentID, q.ContinuedGeneration, q.ContinuedTurn, data)
 		} else {
 			err = runtime.ErrNoHandle
 		}
 		if err != nil {
-			if s.registry != nil && s.registry.Owns(q.AgentID) {
+			if o.effects.Generation != nil && o.effects.Owns(q.AgentID) {
 				return err // never race a failed active writer
 			}
-			ev, err = s.appendStoppedQuotaNotice(q, data)
+			ev, err = o.appendStoppedQuotaNotice(q, data)
 			if err != nil {
 				return err
 			}
 			indexed = true
 		}
-	} else if s.registry == nil || s.registry.Generation(q.AgentID) == "" {
+	} else if o.effects.Generation == nil || o.effects.Generation(q.AgentID) == "" {
 		// A stopped repair may find a notice indexed by an older live writer
 		// before its receipt was acknowledged. Reconcile from the transcript.
-		ev, err = s.appendStoppedQuotaNotice(q, data)
+		ev, err = o.appendStoppedQuotaNotice(q, data)
 		if err != nil {
 			return err
 		}
 		indexed = true
 	}
-	if !indexed && s.indexer == nil {
+	if !indexed && o.effects.IndexNotice == nil {
 		return fmt.Errorf("quota notice index is unavailable")
 	}
 	if !indexed {
-		return s.indexer.OnQuotaNotice(q, ev)
+		return o.effects.IndexNotice(q, ev)
 	}
 	return nil
 }
@@ -80,28 +80,28 @@ func findQuotaNotice(home, agentID, key string) (runtime.Event, bool, error) {
 
 var errQuotaNoticeFound = errors.New("quota notice found")
 
-func (s *Server) appendStoppedQuotaNotice(q state.QuotaIntent, data runtime.NoticeData) (runtime.Event, error) {
-	if s.registry != nil && s.registry.Generation(q.AgentID) != "" {
+func (o *Owner) appendStoppedQuotaNotice(q state.QuotaIntent, data runtime.NoticeData) (runtime.Event, error) {
+	if o.effects.Generation != nil && o.effects.Generation(q.AgentID) != "" {
 		return runtime.Event{}, fmt.Errorf("quota notice writer is still active")
 	}
-	if !s.claimLifecycle(q.AgentID) {
+	if !o.effects.ClaimLifecycle(q.AgentID) {
 		return runtime.Event{}, fmt.Errorf("quota notice lifecycle is busy")
 	}
-	defer s.releaseLifecycle(q.AgentID)
-	if s.registry != nil && s.registry.Generation(q.AgentID) != "" {
+	defer o.effects.ReleaseLifecycle(q.AgentID)
+	if o.effects.Generation != nil && o.effects.Generation(q.AgentID) != "" {
 		return runtime.Event{}, fmt.Errorf("quota notice writer became active")
 	}
-	if _, err := s.stateStore.ReadRunning(q.AgentID); err == nil {
+	if _, err := o.stateStore.ReadRunning(q.AgentID); err == nil {
 		return runtime.Event{}, fmt.Errorf("quota notice agent is marked running without an owned writer")
 	} else if !errors.Is(err, state.ErrNotFound) {
 		return runtime.Event{}, err
 	}
-	if s.indexer == nil {
+	if o.effects.IndexNotice == nil {
 		return runtime.Event{}, fmt.Errorf("quota notice index is unavailable")
 	}
 	// Recheck while holding the lifecycle claim in case the earlier check raced
 	// the tail of a provider append.
-	ev, found, err := findQuotaNotice(s.configStore.Home(), q.AgentID, data.ContinuationAttempt)
+	ev, found, err := findQuotaNotice(o.home, q.AgentID, data.ContinuationAttempt)
 	if err != nil {
 		return runtime.Event{}, err
 	}
@@ -110,11 +110,11 @@ func (s *Server) appendStoppedQuotaNotice(q state.QuotaIntent, data runtime.Noti
 		if err != nil {
 			return runtime.Event{}, err
 		}
-		if s.registry == nil {
+		if o.effects.Generation == nil {
 			return runtime.Event{}, fmt.Errorf("quota notice journal is unavailable")
 		}
 		// The receipt transaction below indexes it with the transcript counters.
-		obs, err := s.registry.CommitInactive(q.AgentID, runtime.CommitRequest{
+		obs, err := o.effects.CommitInactive(q.AgentID, runtime.CommitRequest{
 			Event:           runtime.Event{Generation: q.ContinuedGeneration, TurnID: q.ContinuedTurn, Type: runtime.EvNotice, Data: raw},
 			IndexedByCaller: true,
 		})
@@ -123,11 +123,11 @@ func (s *Server) appendStoppedQuotaNotice(q state.QuotaIntent, data runtime.Noti
 		}
 		ev = obs.Event
 	}
-	counters, err := quotaTranscriptCounters(s.configStore.Home(), q.AgentID)
+	counters, err := quotaTranscriptCounters(o.home, q.AgentID)
 	if err != nil {
 		return runtime.Event{}, err
 	}
-	if err := s.indexer.ReconcileQuotaNotice(q, ev, counters); err != nil {
+	if err := o.effects.ReconcileNotice(q, ev, counters); err != nil {
 		return runtime.Event{}, err
 	}
 	return ev, nil

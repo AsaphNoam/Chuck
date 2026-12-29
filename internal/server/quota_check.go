@@ -1,25 +1,14 @@
 package server
 
 import (
-	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
-	"sort"
-	"strconv"
-	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/quota"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
-
-// quotaCleanupRetry bounds how often an unresolved exact probe cleanup spawns
-// another short-lived adapter process.
-const quotaCleanupRetry = 10 * time.Minute
-
-var errQuotaCheckSelectionRead = errors.New("read quota check selection")
 
 // quotaCheckEnv is a process's provider environment without hook, resource or
 // coordination layers: the selection an isolated check may reuse.
@@ -36,7 +25,7 @@ func (s *Server) quotaCheckSpec(agentID string) (runtime.QuotaCheckSpec, error) 
 	a, err := s.stateStore.ReadAgent(agentID)
 	if err != nil {
 		if !errors.Is(err, state.ErrNotFound) {
-			err = fmt.Errorf("%w: %w", errQuotaCheckSelectionRead, err)
+			err = fmt.Errorf("%w: %w", quota.ErrCheckSelectionRead, err)
 		}
 		return runtime.QuotaCheckSpec{}, err
 	}
@@ -48,18 +37,18 @@ func (s *Server) quotaCheckSpec(agentID string) (runtime.QuotaCheckSpec, error) 
 		live.Effort, live.Fast = a.Effort, a.Fast
 		return live, nil
 	} else if !errors.Is(err, state.ErrNotFound) {
-		return runtime.QuotaCheckSpec{}, fmt.Errorf("%w: %w", errQuotaCheckSelectionRead, err)
+		return runtime.QuotaCheckSpec{}, fmt.Errorf("%w: %w", quota.ErrCheckSelectionRead, err)
 	}
 	snap, err := s.stateStore.ReadSession(agentID)
 	if err != nil {
 		if !errors.Is(err, state.ErrNotFound) {
-			err = fmt.Errorf("%w: %w", errQuotaCheckSelectionRead, err)
+			err = fmt.Errorf("%w: %w", quota.ErrCheckSelectionRead, err)
 		}
 		return runtime.QuotaCheckSpec{}, err
 	}
 	backends, err := s.resumeBackends()
 	if err != nil {
-		return runtime.QuotaCheckSpec{}, fmt.Errorf("%w: %w", errQuotaCheckSelectionRead, err)
+		return runtime.QuotaCheckSpec{}, fmt.Errorf("%w: %w", quota.ErrCheckSelectionRead, err)
 	}
 	be, ok := backends.Backends[a.Backend]
 	if !ok {
@@ -98,176 +87,4 @@ func (s *Server) quotaScope(agentID string) (backendID, backendType, routing str
 		return "", "", "", false
 	}
 	return a.Backend, spec.BackendType, spec.Routing, true
-}
-
-// quotaSelectionKey fingerprints a check selection so a later continuation
-// can prove it still targets the quota that was checked.
-func quotaSelectionKey(spec runtime.QuotaCheckSpec) string {
-	env := append([]string(nil), spec.Env...)
-	sort.Strings(env)
-	h := sha256.New()
-	for _, part := range append([]string{spec.BackendType, spec.ModelID, spec.Effort, strconv.FormatBool(spec.Fast), spec.SourceCwd, spec.Routing}, env...) {
-		h.Write([]byte(part))
-		h.Write([]byte{0})
-	}
-	return hex.EncodeToString(h.Sum(nil))
-}
-
-// quotaCheckStillMatches reports whether the continuation for a ready check
-// would run under the exact selection that check used. A restart forgets the
-// checked selection, so equivalence is then unprovable.
-func (s *Server) quotaCheckStillMatches(q state.QuotaIntent) bool {
-	spec, err := s.quotaCheckSpec(q.AgentID)
-	if err != nil {
-		return false
-	}
-	return s.quotaCheckSettlement.matches(q, spec)
-}
-
-// runQuotaCheck admits one claimed check before handing it to isolated execution.
-func (s *Server) runQuotaCheck(ctx context.Context, q state.QuotaIntent) {
-	defer func() { _, _ = s.stateMgr.Touch(q.AgentID) }()
-	if !s.quotaCheckSettlement.reserve(q.AgentID) {
-		s.deferQuotaBusy(q)
-		return
-	}
-	spec, specErr := s.quotaCheckSpec(q.AgentID)
-	if started, ok := s.admitQuotaCheck(q, spec, specErr); ok {
-		s.quotaCheckSettlement.run(ctx, started, spec)
-	} else {
-		s.quotaCheckSettlement.release(q.AgentID)
-	}
-}
-
-func (s *Server) deferQuotaBusy(q state.QuotaIntent) {
-	s.quotaDue.deferUnstarted(q, "busy", taskDispatchInterval)
-}
-
-func watchUnstartedQuotaClaim(ctx context.Context, store *state.Store, q state.QuotaIntent, cancel context.CancelFunc) {
-	tick := time.NewTicker(500 * time.Millisecond)
-	defer tick.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-tick.C:
-			fresh, err := store.GetQuota(q.AgentID)
-			if errors.Is(err, state.ErrNotFound) || err == nil &&
-				(fresh.State != state.QuotaClaimed || fresh.EpisodeID != q.EpisodeID || fresh.AttemptToken != q.AttemptToken) {
-				cancel()
-				return
-			}
-			if err == nil && fresh.ProviderStarted {
-				return
-			}
-		}
-	}
-}
-
-func (s *Server) admitQuotaCheck(q state.QuotaIntent, spec runtime.QuotaCheckSpec, specErr error) (state.QuotaIntent, bool) {
-	keys, err := s.quotaDue.quotaAdmissionKeys(q)
-	if err != nil {
-		if errors.Is(err, state.ErrNotFound) {
-			s.quotaDue.holdUnstarted(q, "owner_unavailable")
-		} else {
-			s.quotaDue.deferQuotaStoreFailure(q, "read quota check owner", err)
-		}
-		return state.QuotaIntent{}, false
-	}
-	release, ok := s.claimQuotaActions(keys)
-	if !ok {
-		// A busy deferral creates no provider check and spends no allowance.
-		s.deferQuotaBusy(q)
-		return state.QuotaIntent{}, false
-	}
-	defer release()
-	s.quotaControlMu.Lock()
-	defer s.quotaControlMu.Unlock()
-	s.configMu.Lock()
-	defer s.configMu.Unlock()
-	cfg, err := s.configStore.ReadConfig()
-	if err != nil {
-		s.deferQuotaPolicyFailure(q, err)
-		return state.QuotaIntent{}, false
-	}
-	if !cfg.AutoContinue {
-		s.returnDisabledQuotaClaim(q)
-		return state.QuotaIntent{}, false
-	}
-	normalizeTaskConcurrency(&cfg)
-	fresh, ok := s.quotaDue.readUnstartedClaim(q, "read claimed quota check")
-	if !ok || fresh.NextAction != state.QuotaActionCheck {
-		return state.QuotaIntent{}, false
-	}
-	hold := func(reason string) (state.QuotaIntent, bool) {
-		s.quotaDue.holdUnstarted(fresh, reason)
-		return state.QuotaIntent{}, false
-	}
-	a, err := s.stateStore.ReadAgent(q.AgentID)
-	deferStoreFailure := func(operation string, err error) (state.QuotaIntent, bool) {
-		s.quotaDue.deferQuotaStoreFailure(fresh, operation, err)
-		return state.QuotaIntent{}, false
-	}
-	if err != nil && !errors.Is(err, state.ErrNotFound) {
-		return deferStoreFailure("read quota check agent", err)
-	}
-	if err != nil || a.Archived || a.Interface != "chat" {
-		return hold("archived")
-	}
-	if ae := s.projectArchiveGate(a.Project, "project is archived"); ae != nil {
-		if ae.Code != runtime.CodeProjectArchived {
-			return deferStoreFailure("read quota check project policy", ae)
-		}
-		return hold("project_ineligible")
-	}
-	if fresh.AntigravitySelection != "" {
-		// The Claude/Codex probe has no Antigravity isolation or disposal proof.
-		return hold("check_unsupported")
-	}
-	if errors.Is(specErr, errQuotaCheckSelectionRead) {
-		return deferStoreFailure("resolve quota check selection", specErr)
-	}
-	if specErr != nil || spec.BackendType != "claude-acp" && spec.BackendType != "codex-acp" {
-		return hold("check_unsupported")
-	}
-	deferBusy := func() (state.QuotaIntent, bool) {
-		s.deferQuotaBusy(fresh)
-		return state.QuotaIntent{}, false
-	}
-	// Hold the lifecycle and archive gates only through eligibility/charging,
-	// never during the isolated provider request.
-	if !s.claimLifecycle(q.AgentID) {
-		return deferBusy()
-	}
-	defer s.releaseLifecycle(q.AgentID)
-	if ae := s.acquireAgentStart(a.Project, q.AgentID); ae != nil {
-		return deferBusy()
-	}
-	defer s.releaseAgentStart(a.Project, q.AgentID)
-	if eligible, err := s.quotaWorkEligible(fresh, cfg.TaskConcurrency); err != nil {
-		if errors.Is(err, state.ErrQuotaOwner) {
-			return hold("owner_unavailable")
-		}
-		return deferStoreFailure("read quota check eligibility", err)
-	} else if !eligible {
-		return deferBusy()
-	}
-	if fresh.CheckSession != "" {
-		// One exact cleanup reference at a time; the cleanup pass resolves it.
-		s.quotaDue.deferUnstarted(fresh, "busy", quotaCleanupRetry)
-		return state.QuotaIntent{}, false
-	}
-	started, eligible, err := s.stateStore.StartEligibleQuotaCheck(fresh, spec.BackendType, cfg.TaskConcurrency)
-	if err != nil {
-		if errors.Is(err, state.ErrQuotaOwner) {
-			return hold("owner_unavailable")
-		}
-		if !errors.Is(err, state.ErrQuotaConflict) {
-			return deferStoreFailure("admit quota check", err)
-		}
-		return state.QuotaIntent{}, false
-	} else if !eligible {
-		return deferBusy()
-	}
-	return started, true
 }

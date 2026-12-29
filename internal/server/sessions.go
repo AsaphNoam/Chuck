@@ -923,38 +923,10 @@ func (s *Server) handleCancel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Target == "quota_continuation" {
-		s.configMu.Lock()
-		defer s.configMu.Unlock()
-		if _, err := s.stateStore.ReadAgent(id); err != nil {
-			writeAPIError(w, apiError(runtime.CodeNotFound, "no such agent: "+id))
+		cancelled, ae := s.quota.CancelContinuation(id, body.EpisodeID, body.Revision)
+		if ae != nil {
+			writeAPIError(w, ae)
 			return
-		}
-		q, err := s.stateStore.GetQuota(id)
-		if body.EpisodeID == "" || body.Revision < 1 {
-			writeAPIError(w, apiError(runtime.CodeInvalidField, "quota cancellation requires episode_id and revision"))
-			return
-		}
-		if err == nil && q.EpisodeID == body.EpisodeID && q.State == state.QuotaCancelled && body.Revision == q.Revision-1 {
-			writeJSON(w, http.StatusAccepted, map[string]any{"cancelled": false})
-			return
-		}
-		if errors.Is(err, state.ErrNotFound) || err == nil && (q.EpisodeID != body.EpisodeID || q.Revision != body.Revision) {
-			writeAPIError(w, apiError(runtime.CodeConflict, "quota continuation changed; refresh and try again"))
-			return
-		}
-		if err != nil {
-			writeAPIError(w, apiError(runtime.CodeInternal, "quota continuation could not be read"))
-			return
-		}
-		cancelled := false
-		if q.State != state.QuotaCancelled && !q.ProviderStarted && (q.State == state.QuotaScheduled || q.State == state.QuotaDeferred || q.State == state.QuotaClaimed) {
-			if err := s.stateStore.CancelQuota(id, q.EpisodeID, q.Revision, q.AttemptToken); err != nil {
-				writeAPIError(w, apiError(runtime.CodeConflict, "quota continuation changed; refresh and try again"))
-				return
-			}
-			s.registry.ClearQuotaBlock(id, q.SourceGeneration, q.ExecutingTurn)
-			cancelled = true
-			_, _ = s.stateMgr.Touch(id)
 		}
 		writeJSON(w, http.StatusAccepted, map[string]any{"cancelled": cancelled})
 		return
@@ -1026,7 +998,7 @@ func (s *Server) stopAgentExecution(ctx context.Context, id, generation string) 
 			return ae
 		}
 	}
-	release, ok := s.claimQuotaActions(quotaAgentKeys([]string{id}))
+	release, ok := s.quota.ClaimAgentActions([]string{id})
 	if !ok {
 		return apiError(runtime.CodeConflict, "a lifecycle or quota action is already in progress")
 	}
@@ -1057,7 +1029,7 @@ func (s *Server) stopAgentExecution(ctx context.Context, id, generation string) 
 // held by the caller. Group release reserves all member claims before it stops
 // any member, preserving its all-or-nothing contention contract.
 func (s *Server) stopAgentClaimed(ctx context.Context, id string) *runtime.APIError {
-	snapshot, err := s.stateStore.SnapshotAgentQuota(id)
+	snapshots, err := s.quota.CaptureAgent(id)
 	if err != nil {
 		return apiError(runtime.CodeInternal, "quota owner could not be read")
 	}
@@ -1066,8 +1038,8 @@ func (s *Server) stopAgentClaimed(ctx context.Context, id string) *runtime.APIEr
 	if ae != nil {
 		return ae
 	}
-	if snapshot != nil {
-		if err := s.cancelQuotaSnapshots([]state.QuotaControlSnapshot{*snapshot}); err != nil {
+	if len(snapshots) > 0 {
+		if err := s.quota.CancelSnapshots(snapshots); err != nil {
 			return apiError(runtime.CodeInternal, "agent stopped but quota schedule could not be invalidated")
 		}
 	}

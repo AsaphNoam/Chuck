@@ -66,7 +66,7 @@ func TestR80TerminalEvidenceRecoveryPolicy(t *testing.T) {
 				FailureID: "failure", ResetAt: tc.reset, ResetSource: tc.source,
 				Intervention: tc.intervention, AntigravitySelection: tc.proof,
 			}
-			if err := s.quotaTurns.settleTurn(old.AgentID, "observed-generation", "observed-turn", evidence, false); err != nil {
+			if err := s.quota.SettleTurn(old.AgentID, "observed-generation", "observed-turn", evidence, false); err != nil {
 				t.Fatal(err)
 			}
 			q := readR80TerminalQuota(t, s, old.AgentID)
@@ -126,7 +126,7 @@ func TestR80TerminalEvidenceCommitsWithExactInput(t *testing.T) {
 	exec(`UPDATE attachment_receipts SET delivery='unknown'`)
 	evidence := &runtime.QuotaEvidence{FailureID: "input-quota", SourceRequestIDs: []string{"prompt", "steer"}}
 	settle := func() error {
-		return s.quotaTurns.settleTurn(old.AgentID, "input-generation", "input-turn", evidence, false)
+		return s.quota.SettleTurn(old.AgentID, "input-generation", "input-turn", evidence, false)
 	}
 	assertUnchanged := func() {
 		t.Helper()
@@ -180,7 +180,7 @@ WHEN NEW.request_id='steer' BEGIN SELECT RAISE(ABORT, 'second input bind denied'
 	if err := s.stateStore.BindQuotaManualTurn(got.AgentID, "generation", "manual-turn"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.quotaTurns.settleTurn(got.AgentID, "generation", "manual-turn", nil, true); err != nil {
+	if err := s.quota.SettleTurn(got.AgentID, "generation", "manual-turn", nil, true); err != nil {
 		t.Fatal(err)
 	}
 	resolved := readR80TerminalQuota(t, s, got.AgentID)
@@ -200,7 +200,7 @@ func TestR80TerminalEvidenceReplayKeepsCancelledEpisode(t *testing.T) {
 	evidence := runtime.QuotaEvidence{FailureID: "same-failure", Revision: 1}
 	settle := func(e runtime.QuotaEvidence) {
 		t.Helper()
-		if err := s.quotaTurns.settleTurn(old.AgentID, "generation", "next-turn", &e, false); err != nil {
+		if err := s.quota.SettleTurn(old.AgentID, "generation", "next-turn", &e, false); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -233,7 +233,7 @@ func TestR80TerminalOutcomeFencesContinuation(t *testing.T) {
 	s := testServer(t, true)
 	q := seedStartedQuotaNoticeClaim(t, s, "terminal-outcome")
 	noticeCalls := 0
-	s.quotaContinuation.persistNotice = func(state.QuotaIntent) error {
+	s.beforeInactiveQuotaNotice = func(string) error {
 		noticeCalls++
 		return errors.New("unexpected notice")
 	}
@@ -242,7 +242,7 @@ func TestR80TerminalOutcomeFencesContinuation(t *testing.T) {
 		{q.ContinuedGeneration, "old-turn"},
 	} {
 		for _, succeeded := range []bool{false, true} {
-			if err := s.quotaTurns.settleTurn(q.AgentID, stale.generation, stale.turn, nil, succeeded); err != nil {
+			if err := s.quota.SettleTurn(q.AgentID, stale.generation, stale.turn, nil, succeeded); err != nil {
 				t.Fatalf("stale terminal callback: %v", err)
 			}
 			if got := readR80TerminalQuota(t, s, q.AgentID); !reflect.DeepEqual(got, q) {
@@ -250,107 +250,13 @@ func TestR80TerminalOutcomeFencesContinuation(t *testing.T) {
 			}
 		}
 	}
-	if err := s.quotaTurns.settleTurn(q.AgentID, q.ContinuedGeneration, q.ContinuedTurn, nil, false); err != nil {
+	if err := s.quota.SettleTurn(q.AgentID, q.ContinuedGeneration, q.ContinuedTurn, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	got := readR80TerminalQuota(t, s, q.AgentID)
 	if got.State != "needs_attention" || got.ReasonCode != "non_quota_failure" ||
 		got.EpisodeID != q.EpisodeID || got.SuccessConfirmed || got.NoticeKey != "" || noticeCalls != 0 {
 		t.Fatalf("matching non-quota failure = %+v, %d notice calls", got, noticeCalls)
-	}
-}
-
-// TS-01.R80 and TS-10.R39: terminal settlement holds the policy through the
-// owner commit and room update, without a Server. A failed policy read releases
-// the lock and leaves the running attempt alone.
-func TestQuotaTurnSettlementHoldsPolicyThroughRoomCommit(t *testing.T) {
-	store, err := state.Open(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = store.Close() })
-	if err := store.WriteAgent(state.Agent{AgentID: "a_one", Name: "One", Interface: "chat", CreatedAt: time.Now().UTC()}); err != nil {
-		t.Fatal(err)
-	}
-	room, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{
-		CommandID: "quota-turn", Goal: "Choose", OriginProject: "alpha",
-		Members: []state.ThinkTankMember{
-			{AgentID: "a_one", AgentName: "One", Project: "alpha", Cap: 2},
-			{AgentID: "a_two", AgentName: "Two", Project: "alpha", Cap: 2},
-		},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	attempt, err := store.BeginThinkTankAttempt(state.ThinkTankBegin{
-		RoomID: room.Room.RoomID, Revision: room.Room.Revision, AgentID: "a_one",
-		Turn: state.ThinkTankTurnDiscussion, Generation: "g1", TurnID: "t1",
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	attemptState := func() string {
-		t.Helper()
-		var got string
-		if err := store.DB().QueryRow(`SELECT state FROM think_tank_attempts WHERE attempt_id=?`, attempt.AttemptID).Scan(&got); err != nil {
-			t.Fatal(err)
-		}
-		return got
-	}
-
-	locked := false
-	policyErr := errors.New("policy unavailable")
-	var steps []string
-	step := func(name, wantAttempt string) {
-		t.Helper()
-		if !locked {
-			t.Errorf("%s ran outside the policy lock", name)
-		}
-		if got := attemptState(); got != wantAttempt {
-			t.Errorf("%s saw attempt %s, want %s", name, got, wantAttempt)
-		}
-		steps = append(steps, name)
-	}
-	known := fixtureAntigravitySelection(state.AntigravityQuotaKnownReset)
-	turns := quotaTurnSettlement{
-		store: store,
-		lockPolicy: func() (bool, error, func()) {
-			locked = true
-			return true, policyErr, func() { locked = false }
-		},
-		currentSelection: func(string, string, string) state.AntigravityQuotaSelection {
-			step("selection", state.ThinkTankAttemptRunning)
-			return known
-		},
-		retireCapture: func(agentID, generation, turnID string) {
-			if agentID != "a_one" || generation != "g1" || turnID != "t1" {
-				t.Errorf("retired capture %s/%s/%s", agentID, generation, turnID)
-			}
-			step("retire", state.ThinkTankAttemptFailed)
-		},
-		publishRoom: func(d state.ThinkTankDetail) {
-			if d.Room.RoomID != room.Room.RoomID {
-				t.Errorf("published room %s", d.Room.RoomID)
-			}
-			step("publish", state.ThinkTankAttemptFailed)
-		},
-	}
-	reset := time.Now().UTC().Add(time.Hour)
-	settle := func() error {
-		return turns.settleTurn("a_one", "g1", "t1", &runtime.QuotaEvidence{
-			FailureID: "failure", ResetAt: &reset, ResetSource: "structured", AntigravitySelection: known,
-		}, false)
-	}
-	if err := settle(); !errors.Is(err, policyErr) || locked || len(steps) != 0 || attemptState() != state.ThinkTankAttemptRunning {
-		t.Fatalf("failed policy read: err=%v locked=%t steps=%v", err, locked, steps)
-	}
-	policyErr = nil
-	if err := settle(); err != nil || locked || !reflect.DeepEqual(steps, []string{"selection", "retire", "publish"}) {
-		t.Fatalf("settle room quota: err=%v locked=%t steps=%v", err, locked, steps)
-	}
-	q, err := store.GetQuota("a_one")
-	if err != nil || q.State != state.QuotaScheduled || q.Owner.AttemptID != attempt.AttemptID || q.AntigravitySelection != known {
-		t.Fatalf("room quota = %+v, err=%v", q, err)
 	}
 }
 

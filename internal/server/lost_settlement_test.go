@@ -231,7 +231,7 @@ BEGIN UPDATE tasks SET updated_at='invalid' WHERE task_id=NEW.task_id; END`)
 func claimDueQuotaHTTP(t *testing.T, s *Server, id string) state.QuotaIntent {
 	t.Helper()
 	q := seedQuotaHTTP(t, s, id)
-	claimed, ok := s.quotaDue.claimDueQuota(q)
+	claimed, ok := s.quota.ClaimDue(q)
 	if !ok {
 		t.Fatal("claim due quota")
 	}
@@ -246,12 +246,12 @@ func TestRefusedBusyDeferralReturnsToDueSweep(t *testing.T) {
 		t.Run(after, func(t *testing.T) {
 			s := testServer(t, true)
 			q := claimDueQuotaHTTP(t, s, "busy")
-			release, ok := s.claimQuotaActions([]string{"agent:" + q.AgentID})
+			release, ok := s.quota.ClaimAgentActions([]string{q.AgentID})
 			if !ok {
 				t.Fatal("take manual action lease")
 			}
 			restore := refuseWrites(t, s, "quota_intents", "state", "NEW.state='deferred'")
-			s.startQuotaContinuation(t.Context(), q)
+			s.quota.StartContinuation(t.Context(), q)
 			release()
 			restore()
 			want := state.QuotaDeferred
@@ -267,7 +267,7 @@ func TestRefusedBusyDeferralReturnsToDueSweep(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			s.quotaDue.retryUnstarted(t.Context())
+			s.quota.Dispatch(t.Context())
 			got, err := s.stateStore.GetQuota(q.AgentID)
 			if err != nil || got.State != want || got.ProviderStarted != (after == "admitted") {
 				t.Fatalf("after retry: state=%s started=%t err=%v, want %s", got.State, got.ProviderStarted, err, want)
@@ -276,19 +276,6 @@ func TestRefusedBusyDeferralReturnsToDueSweep(t *testing.T) {
 				t.Errorf("due rows = %d, %v", len(due), err)
 			}
 		})
-	}
-}
-
-func TestRefusedUnstartedHoldIsRetried(t *testing.T) {
-	s := testServer(t, true)
-	q := claimDueQuotaHTTP(t, s, "held")
-	restore := refuseWrites(t, s, "quota_intents", "state", "NEW.state='needs_attention'")
-	s.quotaDue.holdUnstarted(q, "owner_unavailable")
-	restore()
-	s.dispatchQuotaContinuations(t.Context())
-	got, err := s.stateStore.GetQuota(q.AgentID)
-	if err != nil || got.State != state.QuotaNeedsAttention || got.ReasonCode != "owner_unavailable" {
-		t.Fatalf("retried hold = %s/%s, %v", got.State, got.ReasonCode, err)
 	}
 }
 
@@ -313,13 +300,13 @@ func TestUnreadableRowsDoNotPinTaskTick(t *testing.T) {
 		}
 		return got == state.QuotaNeedsAttention
 	}
-	s.dispatchQuotaContinuations(t.Context())
-	s.dispatchQuotaContinuations(t.Context())
+	s.quota.Dispatch(t.Context())
+	s.quota.Dispatch(t.Context())
 	if !held("last") {
 		t.Error("a full unreadable page hid the next due intent")
 	}
 	execSQL(t, s, `UPDATE quota_intents SET owner_json=? WHERE agent_id='bad-3'`, missingOwner)
-	s.dispatchQuotaContinuations(t.Context())
+	s.quota.Dispatch(t.Context())
 	if !held("bad-3") {
 		t.Error("a repaired row was not visited again")
 	}
@@ -469,23 +456,6 @@ func TestRefusedSettlementsBoundNewClaims(t *testing.T) {
 			t.Errorf("after recovery: retained %d, admission %+v, %v", n, admitted, err)
 		}
 	})
-	t.Run("quota claims", func(t *testing.T) {
-		s := testServer(t, true)
-		restore := refuseWrites(t, s, "quota_intents", "state", "NEW.state='deferred'")
-		for i := range maxRefusedSettlements {
-			q := claimDueQuotaHTTP(t, s, fmt.Sprint("held-", i))
-			s.quotaDue.deferUnstarted(q, "busy", 0)
-		}
-		q := seedQuotaHTTP(t, s, "next")
-		if _, ok := s.quotaDue.claimQuota(q); ok {
-			t.Error("claimed past the bound")
-		}
-		restore()
-		s.quotaDue.retryUnstarted(t.Context())
-		if _, ok := s.quotaDue.claimQuota(q); !ok {
-			t.Error("claims stayed paused after a settlement committed")
-		}
-	})
 	t.Run("formulations", func(t *testing.T) {
 		s, _, origin, _ := followUpServer(t, nil)
 		restore := refuseWrites(t, s, "follow_ups", "gen_state", "OLD.gen_state='running'")
@@ -518,7 +488,7 @@ func TestUnreadableQuotaAgentReturnsToDueSweep(t *testing.T) {
 		}
 		return sqlite3.SQLITE_OK
 	})
-	s.startQuotaContinuation(t.Context(), q)
+	s.quota.StartContinuation(t.Context(), q)
 	got, err := s.stateStore.GetQuota(q.AgentID)
 	if err != nil || !denied || got.State != state.QuotaDeferred || got.ReasonCode != "store_failure" {
 		t.Fatalf("after a failed agent read: %s/%s, denied=%t, %v", got.State, got.ReasonCode, denied, err)

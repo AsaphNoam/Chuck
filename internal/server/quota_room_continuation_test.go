@@ -51,7 +51,7 @@ func TestQuotaRoomInterruptionReleasesExactCapture(t *testing.T) {
 					END`)
 			}
 			evidence := &runtime.QuotaEvidence{FailureID: "quota-fixture", Revision: 1}
-			settle := func() error { return s.quotaTurns.settleTurn(a.AgentID, a.Generation, a.TurnID, evidence, false) }
+			settle := func() error { return s.quota.SettleTurn(a.AgentID, a.Generation, a.TurnID, evidence, false) }
 			if err := settle(); (err != nil) != (mode != "commit") {
 				t.Fatalf("settle quota in %s: %v", mode, err)
 			}
@@ -128,7 +128,7 @@ func TestQuotaRoomContinuationKeepsRoomContract(t *testing.T) {
 	if err := s.stateStore.EndConversationTurn(id, state.TurnEnd{Generation: gen, TurnID: "quota-source", Outcome: "quota_blocked"}); err != nil {
 		t.Fatal(err)
 	}
-	s.startQuotaContinuation(context.Background(), q)
+	s.quota.StartContinuation(context.Background(), q)
 	waitPrompts(t, prompts, 1)
 	raw, err := os.ReadFile(prompts)
 	if err != nil {

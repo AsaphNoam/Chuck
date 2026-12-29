@@ -80,7 +80,7 @@ func TestGroupBrowserFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		s.startQuotaContinuation(context.Background(), q)
+		s.quota.StartContinuation(context.Background(), q)
 		deadline := time.Now().Add(15 * time.Second)
 		for {
 			q, err = s.stateStore.GetQuota(quotaAgent)

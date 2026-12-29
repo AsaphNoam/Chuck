@@ -79,7 +79,7 @@ func (s *Server) StopPeer(ctx context.Context, requester messaging.SessionIdenti
 }
 
 func (s *Server) executePeerStop(ctx context.Context, requestID string, from state.Agent, target state.HistoryAgent, exec agentlife.PeerExecution) messaging.PeerStopResult {
-	release, ok := s.claimQuotaActions(quotaAgentKeys([]string{target.AgentID}))
+	release, ok := s.quota.ClaimAgentActions([]string{target.AgentID})
 	if !ok {
 		return agentlife.PeerStopUnchanged(requestID, "Another lifecycle action on the target is in progress. Nothing was stopped.")
 	}

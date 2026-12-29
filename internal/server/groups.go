@@ -111,7 +111,7 @@ func (s *Server) handleProjectGroupAction(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) groupAction(ctx context.Context, project, group string, ids []string, archive bool) ([]groupActionResult, error) {
-	release, ok := s.claimQuotaActions(quotaAgentKeys(ids))
+	release, ok := s.quota.ClaimAgentActions(ids)
 	if !ok {
 		return nil, errGroupLifecycleBusy
 	}
@@ -204,7 +204,7 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 	var quotaSnapshots []state.QuotaControlSnapshot
 	if archive {
 		var err error
-		quotaSnapshots, err = s.captureQuotaSnapshots(ids)
+		quotaSnapshots, err = s.quota.CaptureAgents(ids)
 		if err != nil {
 			for _, leased := range startLeased {
 				s.releaseAgentStart(projects[leased], leased)
@@ -286,17 +286,7 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 				for _, id := range stopped {
 					stoppedSet[id] = true
 				}
-				var settled []state.QuotaControlSnapshot
-				for _, snapshot := range quotaSnapshots {
-					if stoppedSet[snapshot.AgentID] {
-						settled = append(settled, snapshot)
-					}
-				}
-				// Commit cancellation before publishing each archived member exactly
-				// once, including members without a quota episode.
-				_, cancelErr := s.stateStore.CancelQuotaSnapshots(settled)
-				publishErr := s.publishQuotaAgents(stopped)
-				if err := errors.Join(cancelErr, publishErr); err != nil {
+				if err := s.quota.SettleArchivedAgents(stopped, quotaSnapshots); err != nil {
 					for i := range ids {
 						if stoppedSet[ids[i]] {
 							results[i] = groupActionResult{AgentID: ids[i], Error: &groupActionError{Code: runtime.CodeInternal, Message: "archived but quota cancellation or live publication failed: " + err.Error()}}

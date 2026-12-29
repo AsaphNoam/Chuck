@@ -28,9 +28,9 @@ func TestQuotaDuePassAdvancesPastContendedBatch(t *testing.T) {
 	var keys []string
 	for i := 0; i < 8; i++ {
 		q := seed(fmt.Sprintf("blocked-%d", i))
-		keys = append(keys, "agent:"+q.AgentID)
+		keys = append(keys, q.AgentID)
 	}
-	release, ok := s.claimQuotaActions(keys)
+	release, ok := s.quota.ClaimAgentActions(keys)
 	if !ok {
 		t.Fatal("could not reserve manual actions")
 	}
@@ -44,11 +44,11 @@ func TestQuotaDuePassAdvancesPastContendedBatch(t *testing.T) {
 		}
 		return q
 	}
-	s.dispatchQuotaContinuations(t.Context())
+	s.quota.Dispatch(t.Context())
 	if q := read(last.AgentID); q.State != state.QuotaScheduled {
 		t.Fatalf("first pass exceeded the eight-row limit: %+v", q)
 	}
-	s.dispatchQuotaContinuations(t.Context())
+	s.quota.Dispatch(t.Context())
 	if q := read(last.AgentID); q.State != state.QuotaNeedsAttention || q.ReasonCode != "owner_unavailable" || q.AttemptToken != "" || q.ProviderStarted {
 		t.Fatalf("missing owner did not take its hold without claiming or starting: %+v", q)
 	}

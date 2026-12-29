@@ -55,7 +55,7 @@ func TestQuotaStoppedBorrowedTaskDefersUntilRuntimeCapacity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.startQuotaContinuation(context.Background(), q)
+	s.quota.StartContinuation(context.Background(), q)
 
 	deferred, err := s.stateStore.GetQuota(quotaAgent)
 	if err != nil || deferred.State != state.QuotaDeferred || deferred.ReasonCode != "busy" || deferred.DueAt == nil {
@@ -101,7 +101,7 @@ func TestQuotaStoppedBorrowedTaskDefersUntilRuntimeCapacity(t *testing.T) {
 			if wait := time.Until(*q.DueAt); wait > 0 {
 				time.Sleep(wait)
 			}
-			s.dispatchQuotaContinuations(context.Background())
+			s.quota.Dispatch(context.Background())
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("continuation never reached the provider: %+v", q)

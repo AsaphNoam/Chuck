@@ -235,8 +235,25 @@ Follow the selected skill. Archives are not live queues.
   `RetryStarts` left both inventories green. The bounded-pass inventory now
   detects that omission. The restored pin passed the focused inventories and
   start recovery checks with plain SQLite and with FTS5 under the race detector.
-  No production changes. R89 quota is next. R90 assesses Follow-ups
-  and submission separately.
+  No production changes.
+  R89 moves quota policy and episode handling into `internal/quota`. The owner
+  reserves control targets and captures exact episodes, cancels and publishes,
+  dispatches eligible checks and continuations, settles runtime outcomes and
+  repairs refused writes and notices. Server retains request parsing and response
+  buffering, provider selection, config writes and loop order. The owner acquires
+  the config lease after policy exclusion for automatic admission. Turn settlement
+  takes the config lease alone, and invalidated Resume releases both leases before
+  stopping its generation through execution. Room admission and archive and
+  lifecycle gates use their existing owners.
+  Separate quota tests cover changed manual targets, bounded cleanup, exact probe
+  disposal, refused settlement, restart, and policy exclusion through the room
+  commit. Server tests exercise HTTP, fake-provider and restart integration.
+  Baseline characterization and focused plain SQLite and FTS5 race checks passed.
+  Isolated controls detected a forbidden Server import in a tagged file, duplicate
+  runtime Stop through a typed alias, and a missing unstarted-claim retry.
+  Evidence is under `server-package-extraction/r89/` in project resources. The
+  combined Go and build pin includes R88 review tests `ee8a4931`.
+  R90 assesses Follow-ups and submission separately.
 
 - [Agent Think Tank operations](../ready-changes/agent-think-tank-operations.md) —
   TS-14.R34/R36/R37 checkpoint. Migration 111 keeps legacy human and pipeline
@@ -920,7 +937,10 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-No units awaiting review.
+- **Complete the server package extraction, R89 quota checkpoint** — review the
+  commit titled “Extract quota policy and episode handling” for TS-01.R85/R89/R91,
+  FS-01.A24–A27 and the local cleanup assertions in A34. The active change records
+  the package boundary, verification and next slice.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

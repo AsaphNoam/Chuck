@@ -25,6 +25,7 @@ import (
 	persistindex "github.com/AsaphNoam/Chuck/internal/index"
 	"github.com/AsaphNoam/Chuck/internal/messaging"
 	"github.com/AsaphNoam/Chuck/internal/pipeline"
+	"github.com/AsaphNoam/Chuck/internal/quota"
 	"github.com/AsaphNoam/Chuck/internal/remote"
 	"github.com/AsaphNoam/Chuck/internal/rooms"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -104,13 +105,7 @@ type Server struct {
 	// pipelineRecoveryAfter is the dispatcher's rotating visit cursor.
 	pipelineRecoveryAfter string
 	roomPhaseAfter        string // room dispatcher cursor
-	quotaDue              quotaDueDispatch
-	quotaControlMu        sync.Mutex
-	quotaActionMu         sync.Mutex
-	quotaActions          map[string]bool
-	quotaCheckSettlement  quotaCheckSettlement
-	quotaContinuation     quotaContinuationSettlement
-	quotaTurns            quotaTurnSettlement
+	quota                 *quota.Owner
 	// Fixture verifier for R131. A native verifier needs its own FS-09.A61
 	// qualification for each route. Empty generation denotes frozen Resume.
 	antigravityQuotaSelection func(agentID, generation, route string) state.AntigravityQuotaSelection
@@ -176,6 +171,8 @@ type Server struct {
 	// afterQuotaAdmission runs after a quota continuation's provider boundary
 	// commits; tests race a Stop there. Nil in production.
 	afterQuotaAdmission func(agentID string)
+	// beforeInactiveQuotaNotice injects an inactive journal failure in tests.
+	beforeInactiveQuotaNotice func(agentID string) error
 	// beforeTaskAdmission lets tests publish settings after a task is planned.
 	beforeTaskAdmission func()
 	// beforeFollowUpPublication lets tests change the origin or cancel the
@@ -364,64 +361,8 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		ResumeStartError:   resumeStartError,
 		TraceSourceRefusal: s.traceAntigravitySourceRefusal,
 	})
-	s.quotaDue = quotaDueDispatch{
-		store:        stateStore,
-		log:          log,
-		touch:        func(agentID string) { _, _ = stateMgr.Touch(agentID) },
-		claimActions: s.claimQuotaActions,
-		slots:        make(chan struct{}, state.MaxQuotaDueBatch),
-		lockAutomaticPolicy: func() (bool, error, func()) {
-			s.quotaControlMu.Lock()
-			s.configMu.Lock()
-			cfg, err := cfgStore.ReadConfig()
-			return cfg.AutoContinue, err, func() {
-				s.configMu.Unlock()
-				s.quotaControlMu.Unlock()
-			}
-		},
-	}
-	s.quotaCheckSettlement = quotaCheckSettlement{
-		store:          stateStore,
-		log:            log,
-		checkSpec:      s.quotaCheckSpec,
-		runCheck:       registry.RunQuotaCheck,
-		disposeSession: registry.CleanupQuotaCheckSession,
-		touch:          func(agentID string) { _, _ = stateMgr.Touch(agentID) },
-	}
-	s.quotaContinuation = quotaContinuationSettlement{
-		store:         stateStore,
-		log:           log,
-		persistNotice: s.persistQuotaNotice,
-		ownsGeneration: func(agentID, generation string) bool {
-			return registry.Owns(agentID) && registry.Generation(agentID) == generation
-		},
-		touch: func(agentID string) error {
-			_, err := stateMgr.Touch(agentID)
-			return err
-		},
-		publishRecoveryChange: s.publishInputRecoveryChanged,
-	}
-	s.quotaTurns = quotaTurnSettlement{
-		store:        stateStore,
-		continuation: &s.quotaContinuation,
-		lockPolicy: func() (bool, error, func()) {
-			s.configMu.Lock()
-			cfg, err := cfgStore.ReadConfig()
-			return cfg.AutoContinue, err, s.configMu.Unlock
-		},
-		currentSelection: func(agentID, generation, route string) state.AntigravityQuotaSelection {
-			if s.antigravityQuotaSelection == nil {
-				return ""
-			}
-			return s.antigravityQuotaSelection(agentID, generation, route)
-		},
-		retireCapture: func(agentID, generation, turnID string) {
-			s.rooms.EndCapture(agentID, generation, turnID)
-		},
-		publishRoom:   s.publishThinkTankUpdate,
-		publishAgents: s.publishQuotaAgents,
-	}
 	s.rooms = rooms.New(s.roomDependencies())
+	s.quota = s.newQuotaOwner(log)
 	s.newRemoteNode = func() (remote.Node, error) {
 		return remote.NewTSNetNode(filepath.Join(cfgStore.Home(), "remote", "tailscale"), remoteHostname, log)
 	}
@@ -490,7 +431,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 	msg.SetFollowUpControl(s)
 	if registry != nil {
 		msg.SetMailRecordSink(s.recordMail)
-		registry.SetQuotaSettlement(s.quotaTurns.settleTurn)
+		registry.SetQuotaSettlement(s.quota.SettleTurn)
 		registry.SetMessageOutcomeHandler(s.stateStore.SetAttachmentDelivery)
 		// Queue and recovery projections change with every committed
 		// transition, including Stop and exit releases (TS-03.R99).
@@ -532,7 +473,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 				}
 			}
 			if obs.QuotaContinuation {
-				if err := s.quotaContinuation.confirmProgress(ev); err != nil {
+				if err := s.quota.ConfirmProgress(ev); err != nil {
 					s.log.Error("confirm quota continuation progress", "agent", ev.AgentID, "err", err)
 				}
 			}
@@ -805,7 +746,7 @@ func (s *Server) recoverAndPublish(ctx context.Context) error {
 		s.recoverEdits()
 	}
 	s.startReconciliationSweep(ctx)
-	if err := s.quotaContinuation.recoverQuotaAtStartup(ctx); err != nil {
+	if err := s.quota.Recover(ctx); err != nil {
 		return err
 	}
 	if err := s.stateStore.RecoverMailActivations(); err != nil {

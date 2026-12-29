@@ -70,14 +70,14 @@ WHEN OLD.turn_id<>'quota-source' AND NEW.state='failed' BEGIN SELECT RAISE(FAIL,
 			if tc.failHold {
 				rejectQuotaRefusalHold(t, s)
 			}
-			s.startQuotaContinuation(context.Background(), q)
+			s.quota.StartContinuation(context.Background(), q)
 			got, err := s.stateStore.GetQuota(id)
 			if tc.failHold {
 				if err != nil || got.State != state.QuotaClaimed || !got.ProviderStarted {
 					t.Fatalf("hold failure did not leave an admitted claim: %+v, %v", got, err)
 				}
 				allowQuotaRefusalHold(t, s)
-				if err := s.quotaContinuation.repair(t.Context()); err != nil {
+				if err := s.quota.Repair(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 				got, err = s.stateStore.GetQuota(id)

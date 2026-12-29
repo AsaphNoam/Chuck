@@ -17,7 +17,7 @@ import (
 // a pass but carries no meaning of its own, so removing a pass from its loop, or
 // a cursor from its pass, is the regression this guards.
 func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
-	checkApplicationImports(t, "../pipeline", "../agentlife", "../rooms", "../tasks")
+	checkApplicationImports(t, "../pipeline", "../agentlife", "../rooms", "../tasks", "../quota")
 	funcs := compositionFuncFacts(t)
 	for _, tc := range []struct {
 		effect, loop, pass, reads string
@@ -31,15 +31,18 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 		{"project a room phase onto its run", "server.Server.startThinkTanks", "server.Server.syncPipelineRoomPhases", "pipeline.Manager.SyncRoomPhase", "roomPhaseAfter"},
 		{"accept a published synthesis after a missed kick", "server.Server.startThinkTanks", "pipeline.Manager.AcceptRoomOutputs", "state.Store.PendingThinkTankStageOutputs", ""},
 		{"release a runtime after a reported or yielded turn", "server.Server.runTaskDispatcher", "tasks.taskCleanup.ReconcileDueTaskCleanup", "state.Store.DueTaskCleanup", "dueAfter"},
-		{"visit due quota intents on the task tick", "server.Server.runTaskDispatcher", "server.Server.dispatchQuotaContinuations", "", ""},
-		{"advance the quota admission cursor", "server.Server.dispatchQuotaContinuations", "server.quotaDueDispatch.dispatchDueQuota", "state.Store.DueQuotaIntentsAfter", "quotaDueAfter"},
-		{"repair quota continuation receipts", "server.Server.runTaskDispatcher", "server.quotaContinuationSettlement.repair", "state.Store.PendingQuotaNotices", "repairAfter"},
+		{"visit due quota intents on the task tick", "server.Server.runTaskDispatcher", "quota.Owner.Dispatch", "", ""},
+		{"advance the quota admission cursor", "quota.Owner.Dispatch", "quota.quotaDueDispatch.dispatchDueQuota", "state.Store.DueQuotaIntentsAfter", "quotaDueAfter"},
+		{"repair quota continuation receipts on the task tick", "server.Server.runTaskDispatcher", "quota.Owner.Repair", "", ""},
+		{"repair quota continuation receipts", "quota.Owner.Repair", "quota.quotaContinuationSettlement.repair", "state.Store.PendingQuotaNotices", "repairAfter"},
 		{"visit ready tasks on the task tick", "server.Server.runTaskDispatcher", "server.Server.dispatchReadyTasks", "", ""},
 		{"start a ready task", "server.Server.dispatchReadyTasks", "tasks.taskAdmission.DispatchReady", "state.Store.ReadyTasksAfter", "after"},
 		{"visit pending formulations on the follow-up tick", "server.Server.startFollowUpWorker", "server.Server.dispatchFollowUpGenerations", "", ""},
 		{"formulate a pending follow-up", "server.Server.dispatchFollowUpGenerations", "server.followUpGeneration.dispatch", "state.Store.PendingFollowUpGenerations", "pendingAfter"},
 		{"make an abandoned formulation retryable", "server.followUpGeneration.dispatch", "server.followUpGeneration.retryAbandoned", "server.followUpGeneration.abandon", ""},
-		{"settle a refused unstarted quota claim", "server.Server.dispatchQuotaContinuations", "server.quotaDueDispatch.retryUnstarted", "server.quotaDueDispatch.resettleUnstarted", ""},
+		{"start exact-session cleanup on the quota tick", "quota.Owner.Dispatch", "quota.quotaCheckSettlement.startCleanup", "", ""},
+		{"visit exact-session cleanup references", "quota.quotaCheckSettlement.startCleanup", "quota.quotaCheckSettlement.cleanup", "state.Store.PendingQuotaCheckCleanupsAfter", "cleanupCursor"},
+		{"settle a refused unstarted quota claim", "quota.Owner.Dispatch", "quota.quotaDueDispatch.retryUnstarted", "quota.quotaDueDispatch.resettleUnstarted", ""},
 		{"retry interrupted and refused task starts", "server.Server.recoverStartingTasks", "tasks.Owner.RetryStarts", "", ""},
 		{"settle a refused live task start", "tasks.Owner.RetryStarts", "tasks.taskProgression.retryTaskStarts", "tasks.taskProgression.retryTaskStart", ""},
 		{"recover a missed stage stall", "server.Server.runTaskDispatcher", "server.Server.recoverMissedStageStalls", "", "pipelineRecoveryAfter"},
@@ -71,20 +74,21 @@ func TestCompositionInvocationOrder(t *testing.T) {
 		function string
 		order    []string
 	}{
-		{"server.New", []string{"rooms.New", "tasks.New", "messaging.Server.SetTaskWaitRegistration", "server.Server.recoverAttachmentStorage", "runtime.Registry.SetTaskTurnPreparer", "runtime.Registry.SetHistoryPublisher", "runtime.Registry.SetEventSink", "server.quotaContinuationSettlement.confirmProgress", "runtime.Registry.SetExitHook"}},
-		{"server.quotaTurnSettlement.settleOutcome", []string{"server.quotaContinuationSettlement.confirmSuccess", "state.Store.ResolveQuota", "state.Store.HoldQuota", "state.Store.HoldQuotaManualTurn"}},
-		{"server.quotaTurnSettlement.observeInterruption", []string{"server.quotaTurnSettlement.lockPolicy", "state.Store.ObserveOwnedQuota", "server.quotaTurnSettlement.retireCapture", "state.Store.ReadThinkTank", "server.quotaTurnSettlement.publishRoom"}},
-		{"server.quotaContinuationSettlement.repair", []string{"server.quotaContinuationSettlement.retryRefusedStarts", "state.Store.PendingQuotaNotices"}},
-		{"server.quotaContinuationSettlement.recoverQuotaAtStartup", []string{"state.Store.RecoverQuotaClaims", "server.quotaContinuationSettlement.repair"}},
+		{"server.New", []string{"rooms.New", "server.Server.newQuotaOwner", "tasks.New", "messaging.Server.SetTaskWaitRegistration", "server.Server.recoverAttachmentStorage", "runtime.Registry.SetTaskTurnPreparer", "runtime.Registry.SetHistoryPublisher", "runtime.Registry.SetEventSink", "quota.Owner.ConfirmProgress", "runtime.Registry.SetExitHook"}},
+		{"quota.quotaTurnSettlement.settleOutcome", []string{"quota.quotaContinuationSettlement.confirmSuccess", "state.Store.ResolveQuota", "state.Store.HoldQuota", "state.Store.HoldQuotaManualTurn"}},
+		{"quota.quotaTurnSettlement.observeInterruption", []string{"quota.quotaTurnSettlement.lockPolicy", "state.Store.ObserveOwnedQuota", "quota.quotaTurnSettlement.retireCapture", "state.Store.ReadThinkTank", "quota.quotaTurnSettlement.publishRoom"}},
+		{"quota.quotaContinuationSettlement.repair", []string{"quota.quotaContinuationSettlement.retryRefusedStarts", "state.Store.PendingQuotaNotices"}},
+		{"quota.Owner.Recover", []string{"quota.quotaContinuationSettlement.recoverQuotaAtStartup"}},
+		{"quota.quotaContinuationSettlement.recoverQuotaAtStartup", []string{"state.Store.RecoverQuotaClaims", "quota.quotaContinuationSettlement.repair"}},
 		{"server.Server.recoverAndPublish", []string{
 			"agentlife.Owner.RecoverIncompleteLaunches", "server.Server.recoverEdits", "server.Server.startReconciliationSweep",
-			"server.quotaContinuationSettlement.recoverQuotaAtStartup", "state.Store.RecoverMailActivations",
+			"quota.Owner.Recover", "state.Store.RecoverMailActivations",
 			"server.workspaceOperations.reconcileRemovingWorkspaces", "tasks.Owner.RecoverTasks", "server.Server.recoverThinkTanks", "pipeline.Manager.Startup", "server.Server.OnReady",
 		}},
 		{"agentlife.Owner.RecoverIncompleteLaunches", []string{"agentlife.Owner.RecoverTerminalStarts", "agentlife.Owner.recoverTerminalSwitches"}},
 		{"server.Server.recoverThinkTanks", []string{"state.Store.RecoverThinkTanks", "state.Store.ListActivePipelineRuns", "pipeline.Manager.SyncRoomPhase"}},
 		{"server.Server.runTaskDispatcher", []string{
-			"server.quotaContinuationSettlement.repair", "server.Server.dispatchQuotaContinuations", "tasks.taskCleanup.ReconcileDueTaskCleanup",
+			"quota.Owner.Repair", "quota.Owner.Dispatch", "tasks.taskCleanup.ReconcileDueTaskCleanup",
 			"pipeline.Manager.ReconcilePending", "server.Server.recoverMissedStageStalls", "tasks.taskProgression.ReconcileTaskWaits",
 			"tasks.taskProgression.ReconcileParkedTaskSources", "server.Server.resolveDueTimeArms", "server.Server.processDueSchedules",
 			"server.Server.recoverStartingTasks", "server.Server.continueQueuedInput", "server.Server.dispatchReadyTasks",

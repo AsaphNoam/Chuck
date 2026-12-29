@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"github.com/AsaphNoam/Chuck/internal/quota"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -188,7 +189,7 @@ func assertCompletedRoomTurnReaders(t *testing.T, events <-chan runtime.Event, t
 			if ev.Type != runtime.EvTurnEnd || ev.TurnID != turnID {
 				continue
 			}
-			if !qualifyingQuotaProgress(ev) {
+			if !quota.QualifyingProgress(ev) {
 				t.Error("completed room turn did not qualify as quota progress")
 			}
 			projection, err := transcript.ProjectEvent(ev)

@@ -101,7 +101,7 @@ func TestCancelledTurnLateQuotaCreatesNoContinuation(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitStatus(t, srv, id, "idle")
-	srv.dispatchQuotaContinuations(context.Background())
+	srv.quota.Dispatch(context.Background())
 	if q, err := srv.stateStore.GetQuota(id); !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("quota after cancelled turn = %+v, %v; want no episode", q, err)
 	}

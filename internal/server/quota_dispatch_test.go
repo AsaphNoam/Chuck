@@ -36,7 +36,7 @@ func TestQuotaDispatcherContinuesSameConversationOnce(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s.startQuotaContinuation(context.Background(), q)
+			s.quota.StartContinuation(context.Background(), q)
 			waitPrompts(t, log, 1)
 			raw, err := os.ReadFile(log)
 			if err != nil {
@@ -63,7 +63,7 @@ func TestQuotaDispatcherContinuesSameConversationOnce(t *testing.T) {
 			if q.ContinuedTurn == "" || q.ContinuedTurn == q.ExecutingTurn {
 				t.Fatalf("not a fresh executing turn: %+v", q)
 			}
-			s.startQuotaContinuation(context.Background(), q)
+			s.quota.StartContinuation(context.Background(), q)
 			if got := promptCount(t, log); got != 1 {
 				t.Fatalf("duplicate provider prompts: %d", got)
 			}
@@ -236,7 +236,7 @@ func TestQuotaContinuationRefusedAfterAdmissionLeavesClaim(t *testing.T) {
 			if tc.failHold {
 				rejectQuotaRefusalHold(t, s)
 			}
-			s.startQuotaContinuation(context.Background(), q)
+			s.quota.StartContinuation(context.Background(), q)
 			_ = syscall.Kill(-running.PID, syscall.SIGKILL)
 			if err := <-stopped; err != nil {
 				t.Fatalf("stop: %v", err)
@@ -250,7 +250,7 @@ func TestQuotaContinuationRefusedAfterAdmissionLeavesClaim(t *testing.T) {
 					t.Fatalf("hold failure did not leave an admitted claim: %+v", got)
 				}
 				// A second write failure must still leave the refusal eligible for repair.
-				if err := s.quotaContinuation.repair(t.Context()); err != nil {
+				if err := s.quota.Repair(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 				allowQuotaRefusalHold(t, s)
@@ -268,7 +268,7 @@ func TestQuotaContinuationRefusedAfterAdmissionLeavesClaim(t *testing.T) {
 						replacementAttempt, "replacement-generation", "replacement-turn"); err != nil {
 						t.Fatal(err)
 					}
-					if err := s.quotaContinuation.repair(t.Context()); err != nil {
+					if err := s.quota.Repair(t.Context()); err != nil {
 						t.Fatal(err)
 					}
 					got, err := s.stateStore.GetQuota(id)
@@ -281,7 +281,7 @@ func TestQuotaContinuationRefusedAfterAdmissionLeavesClaim(t *testing.T) {
 					}
 					return
 				}
-				if err := s.quotaContinuation.repair(t.Context()); err != nil {
+				if err := s.quota.Repair(t.Context()); err != nil {
 					t.Fatal(err)
 				}
 				got, err = s.stateStore.GetQuota(id)
@@ -331,7 +331,7 @@ func TestQuotaContinuationTerminalProviderFailureHoldsEpisode(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s.startQuotaContinuation(context.Background(), q)
+	s.quota.StartContinuation(context.Background(), q)
 	waitPrompts(t, log, 1)
 	waitStatus(t, s, id, "error")
 	if q, err = s.stateStore.GetQuota(id); err != nil || q.State != state.QuotaNeedsAttention || q.ReasonCode != "non_quota_failure" {
@@ -409,7 +409,7 @@ func TestQuotaTaskAssignmentSurvivesProviderInterruptionAndRestart(t *testing.T)
 	// The interrupted turn must have released the runtime, or the continuation
 	// defers as busy until a dispatcher tick this fixture does not run.
 	waitTurnReleased(t, s, q.AgentID)
-	s.startQuotaContinuation(context.Background(), q)
+	s.quota.StartContinuation(context.Background(), q)
 	waitPrompts(t, log, 2)
 	// The provider records the request before the runtime settles its receipt.
 	waitTurnReleased(t, s, q.AgentID)
@@ -463,7 +463,7 @@ func TestQuotaPolicyReadFailureDefersClaim(t *testing.T) {
 				t.Fatal(err)
 			}
 			q, _ = s.stateStore.GetQuota(q.AgentID)
-			claimed, ok := s.quotaDue.claimDueQuota(q)
+			claimed, ok := s.quota.ClaimDue(q)
 			if !ok {
 				t.Fatal("claim refused")
 			}
@@ -476,11 +476,11 @@ func TestQuotaPolicyReadFailureDefersClaim(t *testing.T) {
 				t.Fatal(err)
 			}
 			if action == state.QuotaActionCheck {
-				if _, ok := s.admitQuotaCheck(claimed, runtime.QuotaCheckSpec{}, nil); ok {
+				if _, ok := s.quota.AdmitCheck(claimed, runtime.QuotaCheckSpec{}, nil); ok {
 					t.Fatal("check admitted with an unreadable policy")
 				}
 			} else {
-				s.startQuotaContinuation(context.Background(), claimed)
+				s.quota.StartContinuation(context.Background(), claimed)
 			}
 			if err := os.WriteFile(path, cfg, 0o600); err != nil {
 				t.Fatal(err)
@@ -515,7 +515,7 @@ func TestQuotaOwnerReadFailureDefersClaim(t *testing.T) {
 	if err != nil || q.Owner.Kind != "task" {
 		t.Fatalf("seed owner: %+v %v", q, err)
 	}
-	claimed, ok := s.quotaDue.claimDueQuota(q)
+	claimed, ok := s.quota.ClaimDue(q)
 	if !ok {
 		t.Fatal("claim refused")
 	}
@@ -526,7 +526,7 @@ func TestQuotaOwnerReadFailureDefersClaim(t *testing.T) {
 	if _, err := s.stateStore.DB().Exec(`ALTER TABLE task_lineage RENAME TO task_lineage_broken`); err != nil {
 		t.Fatal(err)
 	}
-	s.startQuotaContinuation(context.Background(), claimed)
+	s.quota.StartContinuation(context.Background(), claimed)
 	if _, err := s.stateStore.DB().Exec(`ALTER TABLE task_lineage_broken RENAME TO task_lineage`); err != nil {
 		t.Fatal(err)
 	}
@@ -546,7 +546,7 @@ func TestQuotaOwnerReadFailureDefersClaim(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh, _ = s.stateStore.GetQuota(q.AgentID)
-	if again, ok := s.quotaDue.claimDueQuota(fresh); !ok || again.State != state.QuotaClaimed {
+	if again, ok := s.quota.ClaimDue(fresh); !ok || again.State != state.QuotaClaimed {
 		t.Fatalf("re-admission = %+v ok=%v; want claimed", again, ok)
 	}
 }

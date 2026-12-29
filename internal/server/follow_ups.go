@@ -1026,11 +1026,11 @@ func (s *Server) runFollowUpGeneration(ctx context.Context, f state.FollowUp) {
 		(origin.generation == "" || statusErr == nil && status.State == "idle") {
 		spec.Origin = &runtime.SidecarOrigin{SessionID: origin.session, Cwd: origin.cwd}
 	}
-	selectionKey := quotaSelectionKey(sel)
+	selectionKey := runtime.QuotaSelectionKey(sel)
 	antigravity := sel.BackendType == antigravityHistoryBackend
 	matchesOrigin := func() bool {
 		current, err := s.quotaCheckSpec(f.OriginAgentID)
-		if err != nil || quotaSelectionKey(current) != selectionKey {
+		if err != nil || runtime.QuotaSelectionKey(current) != selectionKey {
 			return false
 		}
 		if antigravity && (current.ProviderExecutable != sel.ProviderExecutable || current.ProviderSource != sel.ProviderSource ||

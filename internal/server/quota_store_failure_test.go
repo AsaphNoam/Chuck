@@ -22,7 +22,7 @@ func TestQuotaDueReportsAdmissionErrors(t *testing.T) {
 			s := testServer(t, true)
 			q := seedQuotaHTTP(t, s, "failed-admission")
 			var logs bytes.Buffer
-			s.quotaDue.log = slog.New(slog.NewTextHandler(&logs, nil))
+			s.quota = s.newQuotaOwner(slog.New(slog.NewTextHandler(&logs, nil)))
 			if boundary == "read due quota policy" {
 				if err := os.WriteFile(filepath.Join(s.configStore.Home(), "config.json"), []byte("{"), 0o600); err != nil {
 					t.Fatal(err)
@@ -35,7 +35,7 @@ func TestQuotaDueReportsAdmissionErrors(t *testing.T) {
 					return sqlite3.SQLITE_OK
 				})
 			}
-			if _, ok := s.quotaDue.claimDueQuota(q); ok || !strings.Contains(logs.String(), boundary) || !strings.Contains(logs.String(), "err=") {
+			if _, ok := s.quota.ClaimDue(q); ok || !strings.Contains(logs.String(), boundary) || !strings.Contains(logs.String(), "err=") {
 				t.Fatalf("admitted=%t logs=%q; want surfaced %s failure", ok, logs.String(), boundary)
 			}
 			got, err := s.stateStore.GetQuota(q.AgentID)
@@ -99,7 +99,7 @@ func TestQuotaUnstartedStoreFailureReturnsToDueSweep(t *testing.T) {
 			q = read()
 			if boundary != "due refresh" {
 				var ok bool
-				q, ok = s.quotaDue.claimDueQuota(q)
+				q, ok = s.quota.ClaimDue(q)
 				if !ok {
 					t.Fatal("initial claim refused")
 				}
@@ -120,10 +120,10 @@ func TestQuotaUnstartedStoreFailureReturnsToDueSweep(t *testing.T) {
 			})
 			spec := runtime.QuotaCheckSpec{BackendType: "codex-acp"}
 			if boundary == "due refresh" {
-				if _, ok := s.quotaDue.claimDueQuota(q); ok {
+				if _, ok := s.quota.ClaimDue(q); ok {
 					t.Fatal("due dispatch admitted an unreadable claim")
 				}
-			} else if _, ok := s.admitQuotaCheck(q, spec, nil); ok {
+			} else if _, ok := s.quota.AdmitCheck(q, spec, nil); ok {
 				t.Fatal("check admitted with an unreadable claim or owner")
 			}
 			if !injected {
@@ -142,11 +142,11 @@ func TestQuotaUnstartedStoreFailureReturnsToDueSweep(t *testing.T) {
 				time.Now().UTC().Add(-time.Minute).Format(time.RFC3339), q.AgentID); err != nil {
 				t.Fatal(err)
 			}
-			retry, ok := s.quotaDue.claimDueQuota(read())
+			retry, ok := s.quota.ClaimDue(read())
 			if !ok || retry.EpisodeID != got.EpisodeID || retry.AttemptToken == got.AttemptToken {
 				t.Fatalf("retry did not reclaim the same episode with a new token: %+v", retry)
 			}
-			if started, ok := s.admitQuotaCheck(retry, spec, nil); !ok || !started.CheckStarted || started.ChecksStarted != 1 {
+			if started, ok := s.quota.AdmitCheck(retry, spec, nil); !ok || !started.CheckStarted || started.ChecksStarted != 1 {
 				t.Fatalf("retry did not charge exactly one check: %+v", started)
 			}
 		})
@@ -165,7 +165,7 @@ func TestQuotaDueRejectsReplacementAfterClaim(t *testing.T) {
 		END`); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := s.quotaDue.claimDueQuota(q); ok {
+	if _, ok := s.quota.ClaimDue(q); ok {
 		t.Error("dispatcher admitted a replacement claim")
 	}
 	replacement, err := s.stateStore.GetQuota(q.AgentID)
@@ -174,7 +174,7 @@ func TestQuotaDueRejectsReplacementAfterClaim(t *testing.T) {
 	}
 	stale := replacement
 	stale.Revision--
-	if _, ok := s.admitQuotaCheck(stale, runtime.QuotaCheckSpec{BackendType: "codex-acp"}, nil); ok {
+	if _, ok := s.quota.AdmitCheck(stale, runtime.QuotaCheckSpec{BackendType: "codex-acp"}, nil); ok {
 		t.Error("check admitted a stale revision")
 	}
 	got, err := s.stateStore.GetQuota(q.AgentID)
@@ -199,7 +199,7 @@ func testQuotaCleanupInvalidation(t *testing.T, action string) {
 		check_session='old-probe', check_backend='codex-acp' WHERE agent_id=?`, action, q.AgentID); err != nil {
 		t.Fatal(err)
 	}
-	claimed, ok := s.quotaDue.claimDueQuota(q)
+	claimed, ok := s.quota.ClaimDue(q)
 	if !ok {
 		t.Fatal("initial claim refused")
 	}
@@ -208,8 +208,8 @@ func testQuotaCleanupInvalidation(t *testing.T, action string) {
 	}
 	spec := runtime.QuotaCheckSpec{BackendType: "codex-acp"}
 	if action == state.QuotaActionContinue {
-		s.startQuotaContinuation(t.Context(), claimed)
-	} else if _, ok := s.admitQuotaCheck(claimed, spec, nil); ok {
+		s.quota.StartContinuation(t.Context(), claimed)
+	} else if _, ok := s.quota.AdmitCheck(claimed, spec, nil); ok {
 		t.Fatal("invalidated worker admitted a check")
 	}
 	due, err := s.stateStore.DueQuotaIntents(time.Now().UTC(), 8)
@@ -218,12 +218,12 @@ func testQuotaCleanupInvalidation(t *testing.T, action string) {
 		due[0].CheckSession != "" || due[0].ChecksStarted != 0 || due[0].ProviderStarted {
 		t.Fatalf("cleanup did not leave the unstarted %s claim due: %+v, %v", action, due, err)
 	}
-	retry, ok := s.quotaDue.claimDueQuota(due[0])
+	retry, ok := s.quota.ClaimDue(due[0])
 	if !ok || retry.EpisodeID != claimed.EpisodeID || retry.AttemptToken == claimed.AttemptToken {
 		t.Fatalf("retry did not reclaim the episode: %+v", retry)
 	}
 	if action == state.QuotaActionCheck {
-		if started, ok := s.admitQuotaCheck(retry, spec, nil); !ok || started.ChecksStarted != 1 {
+		if started, ok := s.quota.AdmitCheck(retry, spec, nil); !ok || started.ChecksStarted != 1 {
 			t.Fatalf("retry did not charge exactly one check: %+v", started)
 		}
 	}
@@ -236,7 +236,7 @@ func TestQuotaCleanupPreservesStartedContinuation(t *testing.T) {
 		check_backend='codex-acp' WHERE agent_id=?`, q.AgentID); err != nil {
 		t.Fatal(err)
 	}
-	claimed, ok := s.quotaDue.claimDueQuota(q)
+	claimed, ok := s.quota.ClaimDue(q)
 	if !ok {
 		t.Fatal("initial claim refused")
 	}

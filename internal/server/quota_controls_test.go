@@ -30,7 +30,7 @@ func TestQuotaOwnerActionScopesContentionAndDefersAdmission(t *testing.T) {
 	var once sync.Once
 	unblock := func() { once.Do(func() { close(release) }); <-done }
 	handler := s.quotaControlHandler(func(*http.Request) ([]state.QuotaControlSnapshot, error) {
-		return s.captureQuotaSnapshots([]string{q.AgentID})
+		return s.quota.CaptureAgents([]string{q.AgentID})
 	}, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		close(entered)
 		<-release
@@ -48,13 +48,14 @@ func TestQuotaOwnerActionScopesContentionAndDefersAdmission(t *testing.T) {
 		t.Fatalf("target Stop during owner action: %d %s", w.Code, w.Body.String())
 	}
 	// Even while the policy lock is held, unrelated Stop does not join it.
-	s.quotaControlMu.Lock()
-	w := quotaHTTP(t, s, http.MethodPost, "/api/sessions/"+other.AgentID+"/stop", "")
-	s.quotaControlMu.Unlock()
+	var w *httptest.ResponseRecorder
+	s.quota.WithPolicyChange(func() {
+		w = quotaHTTP(t, s, http.MethodPost, "/api/sessions/"+other.AgentID+"/stop", "")
+	})
 	if w.Code != http.StatusOK {
 		t.Fatalf("unrelated Stop: %d %s", w.Code, w.Body.String())
 	}
-	s.startQuotaContinuation(context.Background(), q)
+	s.quota.StartContinuation(context.Background(), q)
 	fresh, err := s.stateStore.GetQuota(q.AgentID)
 	if err != nil || fresh.State != state.QuotaDeferred || fresh.ProviderStarted {
 		t.Fatalf("contended admission left stuck claim: %+v err=%v", fresh, err)

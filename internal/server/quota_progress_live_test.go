@@ -28,7 +28,7 @@ func TestQuotaProgressCommitsNoticeBeforeTurnEnds(t *testing.T) {
 	defer func() { _ = os.WriteFile(release, nil, 0o600) }()
 	events, unsubscribe := s.eventBus.Subscribe()
 	defer unsubscribe()
-	s.startQuotaContinuation(context.Background(), q)
+	s.quota.StartContinuation(context.Background(), q)
 	waitPrompts(t, log, 1)
 	q = waitQuota(t, s, id, func(q state.QuotaIntent) bool { return q.NoticeConfirmed })
 	if q.State != state.QuotaClaimed || q.SuccessConfirmed {

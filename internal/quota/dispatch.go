@@ -1,151 +1,146 @@
-package server
+package quota
 
 import (
 	"context"
 	"errors"
 
-	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 var errQuotaSelectionChanged = errors.New("quota continuation selection changed or unqualified")
 
-func (s *Server) dispatchQuotaContinuations(ctx context.Context) {
-	if s.registry == nil {
+func (o *Owner) Dispatch(ctx context.Context) {
+	if o.effects.Generation == nil {
 		return
 	}
-	s.quotaCheckSettlement.startCleanup(ctx)
-	s.quotaDue.retryUnstarted(ctx)
-	s.quotaDue.dispatchDueQuota(ctx, func(ctx context.Context, q state.QuotaIntent, precheck bool) {
-		if precheck && s.postponeToSnapshotReset(q) {
+	o.checks.startCleanup(ctx)
+	o.due.retryUnstarted(ctx)
+	o.due.dispatchDueQuota(ctx, func(ctx context.Context, q state.QuotaIntent, precheck bool) {
+		if precheck && o.postponeToSnapshotReset(q) {
 			return
 		}
 		if q.NextAction == state.QuotaActionCheck {
-			s.runQuotaCheck(ctx, q)
+			o.runQuotaCheck(ctx, q)
 			return
 		}
-		s.startQuotaContinuation(ctx, q)
+		o.StartContinuation(ctx, q)
 	})
 }
 
 // deferQuotaPolicyFailure returns an unstarted claim to the due sweep with a
 // visible reason when the live policy cannot be reread, rather than stranding
 // it until restart (FS-01.R44, TS-10.R40/R43). Callers hold configMu.
-func (s *Server) deferQuotaPolicyFailure(q state.QuotaIntent, err error) {
-	s.quotaDue.deferQuotaStoreFailure(q, "read automatic quota policy", err)
+func (o *Owner) deferQuotaPolicyFailure(q state.QuotaIntent, err error) {
+	o.due.deferQuotaStoreFailure(q, "read automatic quota policy", err)
 }
 
 // returnDisabledQuotaClaim settles a claim the disabled policy stopped. Disabling
 // cancels it in the same critical section, so this matters only when that
 // cancellation failed: the row returns to the due sweep, where saving the
 // setting again can cancel it or enabling can use it. Callers hold configMu.
-func (s *Server) returnDisabledQuotaClaim(q state.QuotaIntent) {
+func (o *Owner) returnDisabledQuotaClaim(q state.QuotaIntent) {
 	if q.State == state.QuotaClaimed {
-		s.deferQuotaBusy(q)
+		o.deferQuotaBusy(q)
 	}
 }
 
-func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent) {
+func (o *Owner) StartContinuation(ctx context.Context, q state.QuotaIntent) {
 	if q.NextAction == state.QuotaActionCheck {
 		return // a check never wakes the interrupted conversation
 	}
-	keys, err := s.quotaDue.quotaAdmissionKeys(q)
+	keys, err := o.due.quotaAdmissionKeys(q)
 	if err != nil {
 		if q.State == state.QuotaClaimed && errors.Is(err, state.ErrNotFound) {
-			s.log.Error("read quota admission owner", "err", err)
-			s.quotaDue.holdUnstarted(q, "owner_unavailable")
+			o.log.Error("read quota admission owner", "err", err)
+			o.due.holdUnstarted(q, "owner_unavailable")
 		} else {
-			s.quotaDue.deferQuotaStoreFailure(q, "read quota admission owner", err)
+			o.due.deferQuotaStoreFailure(q, "read quota admission owner", err)
 		}
 		return
 	}
-	release, ok := s.claimQuotaActions(keys)
+	release, ok := o.claimActions(keys)
 	if !ok {
 		if q.State == state.QuotaClaimed {
-			s.deferQuotaBusy(q)
+			o.deferQuotaBusy(q)
 		}
 		return
 	}
 	defer release()
-	policyLocked := false
+	var releasePolicy func()
 	lockPolicy := func() {
-		s.quotaControlMu.Lock()
-		s.configMu.Lock()
-		policyLocked = true
+		releasePolicy = o.lockAutomaticPolicy()
 	}
 	unlockPolicy := func() {
-		if policyLocked {
-			policyLocked = false
-			s.configMu.Unlock()
-			s.quotaControlMu.Unlock()
+		if releasePolicy != nil {
+			releasePolicy()
+			releasePolicy = nil
 		}
 	}
 	// The live policy lock spans eligibility, claim, and the turn's durable
 	// provider boundary. Disable/cancel and automatic admission have one winner.
 	lockPolicy()
 	defer unlockPolicy()
-	cfg, err := s.configStore.ReadConfig()
+	cfg, err := o.effects.ReadPolicy()
 	if err != nil {
-		s.deferQuotaPolicyFailure(q, err)
+		o.deferQuotaPolicyFailure(q, err)
 		return
 	}
-	if !cfg.AutoContinue {
-		s.returnDisabledQuotaClaim(q)
+	if !cfg.Enabled {
+		o.returnDisabledQuotaClaim(q)
 		return
 	}
-	normalizeTaskConcurrency(&cfg)
 	if q.State != state.QuotaClaimed {
-		q, ok = s.quotaDue.claimQuota(q)
+		q, ok = o.due.claimQuota(q)
 	} else {
-		q, ok = s.quotaDue.readUnstartedClaim(q, "reread claimed quota continuation")
+		q, ok = o.due.readUnstartedClaim(q, "reread claimed quota continuation")
 	}
 	if !ok || q.NextAction != state.QuotaActionContinue {
 		return
 	}
-	defer func() { _, _ = s.stateMgr.Touch(q.AgentID) }()
+	defer func() { _ = o.effects.Touch(q.AgentID) }()
 	var reservationGeneration, admittedTurn string
 	hold := func(reason string) {
 		if admittedTurn != "" {
-			s.quotaContinuation.recordRefusedStart(q, reservationGeneration, admittedTurn, reason)
+			o.continuation.recordRefusedStart(q, reservationGeneration, admittedTurn, reason)
 			return
 		}
-		s.quotaDue.holdUnstarted(q, reason)
+		o.due.holdUnstarted(q, reason)
 	}
-	deferBusy := func() { s.deferQuotaBusy(q) }
-	a, err := s.stateStore.ReadAgent(q.AgentID)
+	deferBusy := func() { o.deferQuotaBusy(q) }
+	a, err := o.stateStore.ReadAgent(q.AgentID)
 	if err != nil && !errors.Is(err, state.ErrNotFound) {
-		s.quotaDue.deferQuotaStoreFailure(q, "read quota continuation agent", err)
+		o.due.deferQuotaStoreFailure(q, "read quota continuation agent", err)
 		return
 	}
 	if err != nil || a.Archived || a.Interface != "chat" {
 		hold("archived")
 		return
 	}
-	if ae := s.projectArchiveGate(a.Project, "project is archived"); ae != nil {
+	if ae := o.effects.ProjectArchiveGate(a.Project, "project is archived"); ae != nil {
 		hold("project_ineligible")
 		return
 	}
-	if reason := s.quotaContinuationSelection(q, s.registry.Generation(q.AgentID)); reason != "" {
+	if reason := o.quotaContinuationSelection(q, o.effects.Generation(q.AgentID)); reason != "" {
 		hold(reason)
 		return
 	}
-	if s.quotaCheckSettlement.owns(q.AgentID) || q.CheckSession != "" {
-		s.deferQuotaBusy(q)
+	if o.checks.owns(q.AgentID) || q.CheckSession != "" {
+		o.deferQuotaBusy(q)
 		return
 	}
 	started, passSettled := false, false
 	defer func() {
 		if !started && reservationGeneration != "" {
 			unlockPolicy()
-			s.registry.ReconsiderQuotaChatQueue(q.AgentID, reservationGeneration)
+			o.effects.ReconsiderChatQueue(q.AgentID, reservationGeneration)
 		}
 	}()
-	if eligible, err := s.quotaWorkEligible(q, cfg.TaskConcurrency); err != nil {
+	if eligible, err := o.quotaWorkEligible(q, cfg.TaskBudget); err != nil {
 		if errors.Is(err, state.ErrQuotaOwner) {
 			hold("owner_unavailable")
 		} else {
-			s.log.Error("read quota continuation eligibility", "agent", q.AgentID, "err", err)
+			o.log.Error("read quota continuation eligibility", "agent", q.AgentID, "err", err)
 			hold("store_failure")
 		}
 		return
@@ -154,10 +149,10 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 		return
 	}
 	start := func() error {
-		reservationGeneration = s.registry.Generation(q.AgentID)
+		reservationGeneration = o.effects.Generation(q.AgentID)
 		kind := state.ActivationKindQuotaContinue
 		selectionRefusal := func() error {
-			if reason := s.quotaContinuationSelection(q, reservationGeneration); reason != "" {
+			if reason := o.quotaContinuationSelection(q, reservationGeneration); reason != "" {
 				hold(reason)
 				passSettled = true
 				return errQuotaSelectionChanged
@@ -168,12 +163,12 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			if err := selectionRefusal(); err != nil {
 				return err
 			}
-			if err := s.stateStore.AdmitQuotaTurn(q, reservationGeneration, turn); err != nil {
+			if err := o.stateStore.AdmitQuotaTurn(q, reservationGeneration, turn); err != nil {
 				return err
 			}
 			admittedTurn = turn
-			if s.afterQuotaAdmission != nil {
-				s.afterQuotaAdmission(q.AgentID)
+			if o.effects.AfterAdmission != nil {
+				o.effects.AfterAdmission(q.AgentID)
 			}
 			return nil
 		}
@@ -186,45 +181,45 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 				if err := selectionRefusal(); err != nil {
 					return err
 				}
-				a, err := s.beginQuotaRoomTurn(q, reservationGeneration, turn)
+				a, err := o.beginQuotaRoomTurn(q, reservationGeneration, turn)
 				if err != nil {
 					return err
 				}
 				begun, admittedTurn = &a, turn
-				if s.afterQuotaAdmission != nil {
-					s.afterQuotaAdmission(q.AgentID)
+				if o.effects.AfterAdmission != nil {
+					o.effects.AfterAdmission(q.AgentID)
 				}
 				return nil
 			}
 		}
 		var err error
-		started, err = s.registry.StartActivation(ctx, q.AgentID, kind, before)
+		started, err = o.effects.StartActivation(ctx, q.AgentID, kind, before)
 		if !started {
-			s.rooms.AbandonStart(q.AgentID, begun, err)
+			o.effects.AbandonRoomStart(q.AgentID, begun, err)
 		}
 		if errors.Is(err, errQuotaSelectionChanged) {
 			return nil
 		}
 		return err
 	}
-	if _, err := s.stateStore.ReadRunning(q.AgentID); err == nil {
-		if !s.claimLifecycle(q.AgentID) {
+	if _, err := o.stateStore.ReadRunning(q.AgentID); err == nil {
+		if !o.effects.ClaimLifecycle(q.AgentID) {
 			deferBusy()
 			return
 		}
-		defer s.releaseLifecycle(q.AgentID)
-		if ae := s.acquireAgentStart(a.Project, q.AgentID); ae != nil {
+		defer o.effects.ReleaseLifecycle(q.AgentID)
+		if ae := o.effects.AcquireAgentStart(a.Project, q.AgentID); ae != nil {
 			deferBusy()
 			return
 		}
-		defer s.releaseAgentStart(a.Project, q.AgentID)
+		defer o.effects.ReleaseAgentStart(a.Project, q.AgentID)
 		if err := start(); err != nil {
 			hold("owner_unavailable")
 			return
 		}
 	} else if errors.Is(err, state.ErrNotFound) {
 		if q.Owner.Kind == "task" {
-			admitted, err := s.stateStore.AdmitQuotaTaskResume(q, cfg.TaskConcurrency)
+			admitted, err := o.stateStore.AdmitQuotaTaskResume(q, cfg.TaskBudget)
 			if err != nil {
 				if errors.Is(err, state.ErrQuotaOwner) {
 					hold("owner_unavailable")
@@ -240,7 +235,7 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			// The committed claim can take the last runtime slot before Resume
 			// knows whether a process starts, so open Tasks views refetch now
 			// (FS-16.R42, TS-10.R11).
-			s.eventBus.Publish("task_capacity_update", nil, nil)
+			o.effects.PublishTaskCapacity()
 		}
 		unlockPolicy()
 		resumeCtx := ctx
@@ -248,13 +243,13 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			var cancel context.CancelFunc
 			resumeCtx, cancel = context.WithCancel(ctx)
 			defer cancel()
-			go watchUnstartedQuotaClaim(resumeCtx, s.stateStore, q, cancel)
+			go watchUnstartedQuotaClaim(resumeCtx, o.stateStore, q, cancel)
 		}
-		beforeResume := func(backend config.Backend) error {
+		beforeResume := func(backendType string) error {
 			if q.AntigravitySelection == "" {
 				// Use the backend captured by Resume even if the catalog
 				// changed after the dispatcher's earlier check.
-				if backend.Type == "antigravity-acp" {
+				if backendType == "antigravity-acp" {
 					lockPolicy()
 					defer unlockPolicy()
 					hold("selection_unavailable")
@@ -265,59 +260,59 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 			}
 			lockPolicy()
 			defer unlockPolicy()
-			current, err := s.stateStore.GetQuota(q.AgentID)
+			current, err := o.stateStore.GetQuota(q.AgentID)
 			if err != nil && !errors.Is(err, state.ErrNotFound) {
-				s.quotaDue.deferQuotaStoreFailure(q, "reread quota claim before resume", err)
+				o.due.deferQuotaStoreFailure(q, "reread quota claim before resume", err)
 			}
 			if err != nil || current.Revision != q.Revision || current.AttemptToken != q.AttemptToken ||
 				current.EpisodeID != q.EpisodeID || current.State != state.QuotaClaimed {
 				passSettled = true
 				return errQuotaSelectionChanged
 			}
-			if backend.Type != "antigravity-acp" {
+			if backendType != "antigravity-acp" {
 				hold("selection_unavailable")
 				passSettled = true
 				return errQuotaSelectionChanged
 			}
-			if reason := s.quotaContinuationSelection(q, ""); reason != "" {
+			if reason := o.quotaContinuationSelection(q, ""); reason != "" {
 				hold(reason)
 				passSettled = true
 				return errQuotaSelectionChanged
 			}
 			return nil
 		}
-		if ae := s.resumeSessionWithSelection(resumeCtx, q.AgentID, resumeOverride{}, beforeResume, func(generation string) error {
+		if ae := o.effects.Resume(resumeCtx, q.AgentID, beforeResume, func(generation string) error {
 			lockPolicy()
-			cfg, err := s.configStore.ReadConfig()
+			cfg, err := o.effects.ReadPolicy()
 			if err != nil {
-				s.deferQuotaPolicyFailure(q, err)
+				o.deferQuotaPolicyFailure(q, err)
 				passSettled = true
 				return nil
 			}
-			if !cfg.AutoContinue {
+			if !cfg.Enabled {
 				passSettled = true
-				s.returnDisabledQuotaClaim(q)
+				o.returnDisabledQuotaClaim(q)
 				if q.AntigravitySelection != "" {
 					unlockPolicy()
-					s.stopInvalidatedQuotaResume(q.AgentID, generation)
+					o.stopInvalidatedQuotaResume(q.AgentID, generation)
 				}
 				return nil
 			}
-			current, err := s.stateStore.GetQuota(q.AgentID)
+			current, err := o.stateStore.GetQuota(q.AgentID)
 			if err != nil && !errors.Is(err, state.ErrNotFound) {
-				s.quotaDue.deferQuotaStoreFailure(q, "reread quota claim after resume", err)
+				o.due.deferQuotaStoreFailure(q, "reread quota claim after resume", err)
 			}
 			if err != nil || current.Revision != q.Revision || current.EpisodeID != q.EpisodeID ||
 				current.AttemptToken != q.AttemptToken || current.State != state.QuotaClaimed {
 				passSettled = true // another action changed the episode
 				if q.AntigravitySelection != "" {
 					unlockPolicy()
-					s.stopInvalidatedQuotaResume(q.AgentID, generation)
+					o.stopInvalidatedQuotaResume(q.AgentID, generation)
 				}
 				return nil
 			}
 			return start()
-		}, nil); ae != nil {
+		}); ae != nil {
 			if passSettled {
 				return
 			}
@@ -344,15 +339,15 @@ func (s *Server) startQuotaContinuation(ctx context.Context, q state.QuotaIntent
 	}
 }
 
-func (s *Server) stopInvalidatedQuotaResume(agentID, generation string) {
+func (o *Owner) stopInvalidatedQuotaResume(agentID, generation string) {
 	if generation != "" {
-		_ = s.execution.StopFailedStartGeneration(agentID, generation)
+		_ = o.effects.StopFailedResume(agentID, generation)
 	}
 }
 
 // quotaContinuationSelection is used before wake and at the original-turn
 // admission boundary. Each Antigravity route needs independent evidence.
-func (s *Server) quotaContinuationSelection(q state.QuotaIntent, generation string) string {
+func (o *Owner) quotaContinuationSelection(q state.QuotaIntent, generation string) string {
 	if proof := q.AntigravitySelection; proof != "" {
 		want := state.AntigravityQuotaKnownReset
 		if q.CheckReady {
@@ -364,29 +359,29 @@ func (s *Server) quotaContinuationSelection(q state.QuotaIntent, generation stri
 				return "selection_unavailable"
 			}
 		}
-		if proof.Route() != want || s.antigravityQuotaSelection == nil ||
-			s.antigravityQuotaSelection(q.AgentID, generation, want) != proof {
+		if proof.Route() != want || o.effects.CurrentSelection == nil ||
+			o.effects.CurrentSelection(q.AgentID, generation, want) != proof {
 			return "selection_unavailable"
 		}
 		return ""
 	}
 	// Legacy episodes have no Antigravity proof. For stopped work, the
 	// current catalog determines the provider even with a frozen contract.
-	if snap, err := s.stateStore.ReadSession(q.AgentID); err == nil &&
+	if snap, err := o.stateStore.ReadSession(q.AgentID); err == nil &&
 		snap.ExecutionContract != nil && snap.ExecutionContract.BackendType == "antigravity-acp" {
 		return "selection_unavailable"
 	}
 	if generation == "" {
-		agent, err := s.stateStore.ReadAgent(q.AgentID)
-		backends, catalogErr := s.resumeBackends()
-		if err == nil && catalogErr == nil && backends.Backends[agent.Backend].Type == "antigravity-acp" {
+		agent, err := o.stateStore.ReadAgent(q.AgentID)
+		backendType, catalogErr := o.effects.ResumeBackendType(agent.Backend)
+		if err == nil && catalogErr == nil && backendType == "antigravity-acp" {
 			return "selection_unavailable"
 		}
-	} else if live, ok := s.registry.QuotaCheckSelection(q.AgentID); ok && live.BackendType == "antigravity-acp" {
+	} else if live, ok := o.effects.LiveCheckSelection(q.AgentID); ok && live.BackendType == "antigravity-acp" {
 		return "selection_unavailable"
 	}
 	// Existing Claude and Codex readiness remains bound to their check receipt.
-	if q.CheckReady && !s.quotaCheckStillMatches(q) {
+	if q.CheckReady && !o.CheckStillMatches(q) {
 		return "check_unsupported"
 	}
 	return ""
@@ -394,9 +389,9 @@ func (s *Server) quotaContinuationSelection(q state.QuotaIntent, generation stri
 
 // quotaWorkEligible has no owner/runtime side effects. Both check admission
 // and continuation use the same current owner, capacity and busy predicates.
-func (s *Server) quotaWorkEligible(q state.QuotaIntent, budget int) (bool, error) {
-	if _, err := s.stateStore.ReadRunning(q.AgentID); err == nil {
-		status, err := s.stateStore.ReadStatus(q.AgentID)
+func (o *Owner) quotaWorkEligible(q state.QuotaIntent, budget int) (bool, error) {
+	if _, err := o.stateStore.ReadRunning(q.AgentID); err == nil {
+		status, err := o.stateStore.ReadStatus(q.AgentID)
 		if err != nil {
 			return false, err
 		}
@@ -406,15 +401,15 @@ func (s *Server) quotaWorkEligible(q state.QuotaIntent, budget int) (bool, error
 	} else if !errors.Is(err, state.ErrNotFound) {
 		return false, err
 	}
-	return s.stateStore.QuotaWorkEligible(q, budget)
+	return o.stateStore.QuotaWorkEligible(q, budget)
 }
 
-func (s *Server) beginQuotaRoomTurn(q state.QuotaIntent, generation, turn string) (state.ThinkTankAttempt, error) {
-	d, err := s.stateStore.ReadThinkTank(q.Owner.RoomID)
+func (o *Owner) beginQuotaRoomTurn(q state.QuotaIntent, generation, turn string) (state.ThinkTankAttempt, error) {
+	d, err := o.stateStore.ReadThinkTank(q.Owner.RoomID)
 	if err != nil {
 		return state.ThinkTankAttempt{}, err
 	}
-	return s.rooms.BeginTurn(d, state.ThinkTankBegin{
+	return o.effects.BeginRoomTurn(d, state.ThinkTankBegin{
 		RoomID: q.Owner.RoomID, Revision: d.Room.Revision, AgentID: q.AgentID, Turn: q.Owner.Turn,
 		Generation: generation, TurnID: turn,
 		QuotaContinuation: &state.ThinkTankQuotaContinuation{EpisodeID: q.EpisodeID, Revision: q.Revision,
@@ -426,29 +421,29 @@ func (s *Server) beginQuotaRoomTurn(q state.QuotaIntent, generation, turn string
 // claimed continuation or check starts, a fresh snapshot that still reports an
 // applicable window exhausted with a strictly later reset moves the wait there,
 // charging no check and waking nothing. Any other outcome changes nothing.
-func (s *Server) postponeToSnapshotReset(q state.QuotaIntent) bool {
+func (o *Owner) postponeToSnapshotReset(q state.QuotaIntent) bool {
 	if q.AntigravitySelection != "" {
 		// No independently qualified Antigravity snapshot reset source.
 		return false
 	}
-	spec, err := s.quotaCheckSpec(q.AgentID)
+	spec, err := o.effects.CheckSpec(q.AgentID)
 	if err != nil {
 		return false
 	}
-	reset := s.registry.QuotaSnapshotReset(q.AgentID, spec.ModelID, q.ObservedAt)
+	reset := o.effects.SnapshotReset(q.AgentID, spec.ModelID, q.ObservedAt)
 	if reset == nil || (q.ResetAt != nil && !reset.After(*q.ResetAt)) {
 		return false
 	}
-	if err := s.stateStore.PostponeQuotaToSnapshotReset(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, *reset); err != nil {
+	if err := o.stateStore.PostponeQuotaToSnapshotReset(q.AgentID, q.EpisodeID, q.Revision, q.AttemptToken, *reset); err != nil {
 		if !errors.Is(err, state.ErrQuotaConflict) {
-			s.log.Error("postpone quota continuation to snapshot reset", "err", err)
+			o.log.Error("postpone quota continuation to snapshot reset", "err", err)
 		}
 		return false
 	}
-	_, _ = s.stateMgr.Touch(q.AgentID)
+	_ = o.effects.Touch(q.AgentID)
 	if q.Owner.Kind == "room" {
-		if detail, err := s.stateStore.ReadThinkTank(q.Owner.RoomID); err == nil {
-			s.publishThinkTankUpdate(detail)
+		if detail, err := o.stateStore.ReadThinkTank(q.Owner.RoomID); err == nil {
+			o.effects.PublishRoom(detail)
 		}
 	}
 	return true

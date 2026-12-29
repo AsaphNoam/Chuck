@@ -46,12 +46,12 @@ func TestQuotaCheckDefersAtTaskCapacity(t *testing.T) {
 	}
 	admit := func(q state.QuotaIntent) bool {
 		t.Helper()
-		claimed, ok := s.quotaDue.claimDueQuota(q)
+		claimed, ok := s.quota.ClaimDue(q)
 		if !ok {
 			t.Fatal("claim due check")
 		}
 		spec, err := s.quotaCheckSpec(id)
-		_, admitted := s.admitQuotaCheck(claimed, spec, err)
+		_, admitted := s.quota.AdmitCheck(claimed, spec, err)
 		return admitted
 	}
 	if admit(q) {
@@ -90,7 +90,7 @@ func TestQuotaCheckDefersDuringLifecycleAction(t *testing.T) {
 	s, ts, log := activationTestServer(t)
 	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	q := observeUnknownQuota(t, s, id)
-	q, ok := s.quotaDue.claimDueQuota(q)
+	q, ok := s.quota.ClaimDue(q)
 	if !ok {
 		t.Fatal("claim due check")
 	}
@@ -99,7 +99,7 @@ func TestQuotaCheckDefersDuringLifecycleAction(t *testing.T) {
 		t.Fatal("claim lifecycle")
 	}
 	defer s.releaseLifecycle(id)
-	if _, admitted := s.admitQuotaCheck(q, spec, err); admitted {
+	if _, admitted := s.quota.AdmitCheck(q, spec, err); admitted {
 		t.Fatal("check admitted during lifecycle action")
 	}
 	q, err = s.stateStore.GetQuota(id)
@@ -160,7 +160,7 @@ execution_handle='existing-execution', started_at=created_at WHERE task_id=?`,
 	}
 
 	// Resume refuses: the stopped assignee has no usable session snapshot.
-	s.startQuotaContinuation(context.Background(), q)
+	s.quota.StartContinuation(context.Background(), q)
 	quota, err := s.stateStore.GetQuota(q.AgentID)
 	if err != nil || quota.State != state.QuotaNeedsAttention || quota.ReasonCode != "provider_start_failed" {
 		t.Fatalf("wanted pre-runtime quota hold: %+v, %v", quota, err)

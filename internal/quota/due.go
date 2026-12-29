@@ -1,7 +1,9 @@
-package server
+package quota
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"slices"
@@ -13,8 +15,11 @@ import (
 
 // quotaDueDispatch owns the task tick's due cursor and the worker slots shared
 // across ticks. The server supplies the existing policy lease and execution.
+const maxRefusedSettlements = 32
+
 type quotaDueDispatch struct {
 	store               *state.Store
+	busyRetry           time.Duration
 	log                 *slog.Logger
 	touch               func(string)
 	claimActions        func([]string) (func(), bool)
@@ -114,7 +119,9 @@ func (d *quotaDueDispatch) claimQuota(q state.QuotaIntent) (state.QuotaIntent, b
 		d.log.Error("quota claims paused; the store is refusing claim settlements", "agent", q.AgentID)
 		return state.QuotaIntent{}, false
 	}
-	token := mintHookToken()
+	var random [16]byte
+	_, _ = rand.Read(random[:])
+	token := hex.EncodeToString(random[:])
 	if err := d.store.ClaimQuota(q.AgentID, q.EpisodeID, q.Revision, token); err != nil {
 		if !errors.Is(err, state.ErrQuotaConflict) {
 			d.log.Error("claim quota intent", "agent", q.AgentID, "err", err)
@@ -145,7 +152,7 @@ func (d *quotaDueDispatch) readUnstartedClaim(q state.QuotaIntent, operation str
 func (d *quotaDueDispatch) deferQuotaStoreFailure(q state.QuotaIntent, operation string, err error) {
 	d.log.Error(operation, "agent", q.AgentID, "err", err)
 	if q.State == state.QuotaClaimed {
-		d.deferUnstarted(q, "store_failure", taskDispatchInterval)
+		d.deferUnstarted(q, "store_failure", d.busyRetry)
 	}
 }
 
@@ -231,7 +238,7 @@ func (d *quotaDueDispatch) retryUnstarted(ctx context.Context) {
 }
 
 func (d *quotaDueDispatch) quotaAdmissionKeys(q state.QuotaIntent) ([]string, error) {
-	keys := append(quotaAgentKeys([]string{q.AgentID}), quotaOwnerKeys(q.Owner)...)
+	keys := append(agentKeys([]string{q.AgentID}), quotaOwnerKeys(q.Owner)...)
 	// A pipeline Stop also owns its borrowed tasks and room-backed stage.
 	// Include that durable parent even before it has a cancellable snapshot.
 	if q.Owner.Kind == "task" {

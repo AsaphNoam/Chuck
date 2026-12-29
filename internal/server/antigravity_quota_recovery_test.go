@@ -97,7 +97,7 @@ func TestAntigravityLegacyQuotaHoldsBeforeResume(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			s.startQuotaContinuation(context.Background(), q)
+			s.quota.StartContinuation(context.Background(), q)
 			got, err := s.stateStore.GetQuota(id)
 			_, loadErr := os.Stat(load)
 			if err != nil || got.State != state.QuotaNeedsAttention || got.ReasonCode != "selection_unavailable" ||
@@ -137,7 +137,7 @@ func TestAntigravityQuotaCancelFencesPendingResume(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		s.startQuotaContinuation(ctx, q)
+		s.quota.StartContinuation(ctx, q)
 	}()
 	defer func() { cancel(); <-done }()
 	for {
@@ -284,7 +284,7 @@ func TestAntigravityQuotaContinuationQualificationAndResume(t *testing.T) {
 					return proof
 				}
 			}
-			s.startQuotaContinuation(ctx, q)
+			s.quota.StartContinuation(ctx, q)
 			if !scenario.allow {
 				got := read()
 				wantReason := "selection_unavailable"
@@ -307,7 +307,7 @@ func TestAntigravityQuotaContinuationQualificationAndResume(t *testing.T) {
 				got.SourceGeneration != gen || got.ContinuedGeneration == gen || got.AntigravitySelection != proof {
 				t.Fatalf("current owner did not settle once: %+v (%v, %v)", got, preflight, afterResume)
 			}
-			s.startQuotaContinuation(ctx, got)
+			s.quota.StartContinuation(ctx, got)
 			if n := promptCount(t, prompts); n != 1 {
 				t.Fatalf("replayed delivery: %d prompts", n)
 			}

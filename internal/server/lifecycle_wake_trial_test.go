@@ -132,15 +132,18 @@ func TestSupersededQuotaResumeDiscardsOnlyItsGeneration(t *testing.T) {
 	stopped := make(chan stopObservation, 1)
 	srv.registry.SetExitHook(func(agentID, generation, cause string, ending runtime.TurnOutcome) {
 		if agentID == id && cause == "requested_stop" {
-			quotaFree := srv.quotaControlMu.TryLock()
-			if quotaFree {
-				srv.quotaControlMu.Unlock()
-			}
-			configFree := srv.configMu.TryLock()
-			if configFree {
+			policyFree := make(chan struct{})
+			go srv.quota.WithPolicyChange(func() {
+				srv.configMu.Lock()
 				srv.configMu.Unlock()
+				close(policyFree)
+			})
+			select {
+			case <-policyFree:
+				stopped <- stopObservation{generation, true}
+			case <-time.After(time.Second):
+				stopped <- stopObservation{generation, false}
 			}
-			stopped <- stopObservation{generation, quotaFree && configFree}
 		}
 		srv.handleAgentExit(agentID, generation, cause, ending)
 	})
@@ -149,7 +152,7 @@ func TestSupersededQuotaResumeDiscardsOnlyItsGeneration(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		srv.startQuotaContinuation(ctx, original)
+		srv.quota.StartContinuation(ctx, original)
 	}()
 	defer func() { cancel(); <-done }()
 	waitUntil := func(phase string, ready func() bool) {
@@ -169,9 +172,7 @@ func TestSupersededQuotaResumeDiscardsOnlyItsGeneration(t *testing.T) {
 
 	var generation string
 	var replacement state.QuotaIntent
-	func() {
-		srv.quotaControlMu.Lock()
-		defer srv.quotaControlMu.Unlock()
+	srv.quota.WithPolicyChange(func() {
 		if err := os.WriteFile(proceed, nil, 0o600); err != nil {
 			t.Fatal(err)
 		}
@@ -189,7 +190,7 @@ func TestSupersededQuotaResumeDiscardsOnlyItsGeneration(t *testing.T) {
 			t.Fatal(err)
 		}
 		cancel()
-	}()
+	})
 	<-done
 
 	select {
@@ -219,7 +220,9 @@ func TestSupersededQuotaResumeDiscardsOnlyItsGeneration(t *testing.T) {
 	if !srv.claimLifecycle(id) {
 		t.Fatal("discard failed to release its lifecycle claim")
 	}
-	srv.stopInvalidatedQuotaResume(id, generation)
+	if err := srv.execution.StopFailedStartGeneration(id, generation); err != nil {
+		t.Fatal(err)
+	}
 	srv.releaseLifecycle(id)
 	if got := srv.registry.Generation(id); got != successor || got == generation || !srv.registry.Owns(id) {
 		t.Fatalf("obsolete discard changed the successor generation: %q", got)

@@ -1,4 +1,4 @@
-package server
+package quota
 
 import (
 	"context"
@@ -58,7 +58,7 @@ func (r *quotaProbeResult) canRetainCleanup(q state.QuotaIntent) bool {
 func (c *quotaCheckSettlement) matches(q state.QuotaIntent, spec runtime.QuotaCheckSpec) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return c.checked[q.AgentID] == q.EpisodeID+"\x00"+quotaSelectionKey(spec)
+	return c.checked[q.AgentID] == q.EpisodeID+"\x00"+runtime.QuotaSelectionKey(spec)
 }
 
 // Reserve before charging the check. Completed checks awaiting SQLite still
@@ -198,7 +198,7 @@ func (c *quotaCheckSettlement) settle(ctx context.Context, result *quotaProbeRes
 		if c.checked == nil {
 			c.checked = map[string]string{}
 		}
-		c.checked[started.AgentID] = started.EpisodeID + "\x00" + quotaSelectionKey(result.spec)
+		c.checked[started.AgentID] = started.EpisodeID + "\x00" + runtime.QuotaSelectionKey(result.spec)
 		c.mu.Unlock()
 	}
 	if err := c.store.FinishQuotaCheck(started.AgentID, started.EpisodeID, fresh.Revision, started.AttemptToken, state.QuotaCheckResult{

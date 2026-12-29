@@ -57,7 +57,7 @@ func TestFailedManualTurnDoesNotRearmCancelledQuota(t *testing.T) {
 	if err := s.stateStore.BindQuotaManualTurn(q.AgentID, "generation", "new-turn"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.quotaTurns.settleTurn(q.AgentID, "generation", "new-turn", nil, false); err != nil {
+	if err := s.quota.SettleTurn(q.AgentID, "generation", "new-turn", nil, false); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.stateStore.GetQuota(q.AgentID)
@@ -87,7 +87,7 @@ BEGIN
 END;`); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.quotaTurns.settleTurn(q.AgentID, "generation", "manual-turn", nil, false); err != nil {
+	if err := s.quota.SettleTurn(q.AgentID, "generation", "manual-turn", nil, false); err != nil {
 		t.Fatalf("settle after a lost compare-and-swap: %v", err)
 	}
 	got, err := s.stateStore.GetQuota(q.AgentID)
@@ -122,8 +122,8 @@ func TestQuotaDispatchAdvancesPastMissingRoomOwners(t *testing.T) {
 		}
 	}
 	observe(victim, "victim", now.Add(-time.Second))
-	s.dispatchQuotaContinuations(context.Background())
-	s.dispatchQuotaContinuations(context.Background())
+	s.quota.Dispatch(context.Background())
+	s.quota.Dispatch(context.Background())
 	for _, id := range orphans {
 		q, err := s.stateStore.GetQuota(id)
 		if err != nil || q.State != state.QuotaNeedsAttention || q.ReasonCode != "owner_unavailable" {
@@ -143,7 +143,7 @@ func TestQuotaDispatchRotatesPastClaimContention(t *testing.T) {
 		if _, err := s.stateStore.DB().Exec(`UPDATE quota_intents SET due_at=? WHERE agent_id=?`, now.Add(-time.Minute).Format(time.RFC3339), id); err != nil {
 			t.Fatal(err)
 		}
-		release, ok := s.claimQuotaActions(quotaAgentKeys([]string{id}))
+		release, ok := s.quota.ClaimAgentActions([]string{id})
 		if !ok {
 			t.Fatalf("claim %s", id)
 		}
@@ -158,8 +158,8 @@ func TestQuotaDispatchRotatesPastClaimContention(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	s.dispatchQuotaContinuations(context.Background())
-	s.dispatchQuotaContinuations(context.Background())
+	s.quota.Dispatch(context.Background())
+	s.quota.Dispatch(context.Background())
 	waitPrompts(t, log, 1)
 }
 

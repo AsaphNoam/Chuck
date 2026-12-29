@@ -34,7 +34,7 @@ var loadInventoryPackages = sync.OnceValues(func() (map[string]inventoryPackage,
 		ImportPath, Dir, Export string
 		GoFiles                 []string
 	}
-	cmd := exec.Command("go", "list", "-buildvcs=false", "-deps", "-export", "-json", ".", "../agentlife", "../pipeline", "../rooms", "../tasks")
+	cmd := exec.Command("go", "list", "-buildvcs=false", "-deps", "-export", "-json", ".", "../agentlife", "../pipeline", "../rooms", "../tasks", "../quota")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()
@@ -63,7 +63,7 @@ var loadInventoryPackages = sync.OnceValues(func() (map[string]inventoryPackage,
 		Sizes: types.SizesFor("gc", runtime.GOARCH),
 	}
 	packages := make(map[string]inventoryPackage)
-	for _, name := range []string{"server", "agentlife", "pipeline", "rooms", "tasks"} {
+	for _, name := range []string{"server", "agentlife", "pipeline", "rooms", "tasks", "quota"} {
 		path := inventoryModule + name
 		pkg, ok := listed[path]
 		if !ok || len(pkg.GoFiles) == 0 {

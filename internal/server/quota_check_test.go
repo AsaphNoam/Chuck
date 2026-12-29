@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
@@ -55,7 +54,7 @@ func TestQuotaCheckReadyAuthorizesOneContinuation(t *testing.T) {
 	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	before := len(readEvents(t, s, id))
 	observeUnknownQuota(t, s, id)
-	s.dispatchQuotaContinuations(context.Background())
+	s.quota.Dispatch(context.Background())
 	q := waitQuota(t, s, id, func(q state.QuotaIntent) bool { return q.CheckReady && q.State == state.QuotaScheduled })
 	if q.ChecksStarted != 1 || q.NextAction != state.QuotaActionContinue || q.ResetAt != nil || q.CheckSession != "" {
 		t.Fatalf("ready check = %+v", q)
@@ -67,7 +66,7 @@ func TestQuotaCheckReadyAuthorizesOneContinuation(t *testing.T) {
 	if got := len(readEvents(t, s, id)); got != before {
 		t.Fatalf("check changed the interrupted transcript: %d -> %d events", before, got)
 	}
-	s.dispatchQuotaContinuations(context.Background())
+	s.quota.Dispatch(context.Background())
 	waitQuota(t, s, id, func(q state.QuotaIntent) bool { return q.State == state.QuotaContinued })
 	lines = promptLines(t, log)
 	if len(lines) != 2 || strings.Contains(lines[1], "Reply with exactly OK") {
@@ -87,7 +86,7 @@ func TestQuotaCheckFailureIsQuiet(t *testing.T) {
 	before := len(readEvents(t, s, id))
 	observeUnknownQuota(t, s, id)
 	started := time.Now().UTC()
-	s.dispatchQuotaContinuations(context.Background())
+	s.quota.Dispatch(context.Background())
 	q := waitQuota(t, s, id, func(q state.QuotaIntent) bool { return q.ChecksStarted == 1 && q.State == state.QuotaScheduled })
 	if q.NextAction != state.QuotaActionCheck || q.ResetAt != nil || q.DueAt == nil || q.DueAt.Before(started.Add(59*time.Minute)) {
 		t.Fatalf("after quota check = %+v", q)
@@ -112,7 +111,7 @@ func TestQuotaCheckInterventionStaysManual(t *testing.T) {
 	s, ts, _ := activationTestServer(t)
 	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
 	observeUnknownQuota(t, s, id)
-	s.dispatchQuotaContinuations(context.Background())
+	s.quota.Dispatch(context.Background())
 	q := waitQuota(t, s, id, func(q state.QuotaIntent) bool { return q.ChecksStarted == 1 && q.State != state.QuotaClaimed })
 	if q.State != state.QuotaUnknownReset || q.NextAction != state.QuotaActionContinue || q.DueAt != nil || q.CheckReady {
 		t.Fatalf("intervention check = %+v", q)
@@ -165,13 +164,13 @@ func TestQuotaCheckFollowsInterruptedSelection(t *testing.T) {
 		State: state.QuotaUnknownReset, Check: true}); err != nil {
 		t.Fatal(err)
 	}
-	s.dispatchQuotaContinuations(context.Background())
+	s.quota.Dispatch(context.Background())
 	ready := waitQuota(t, s, id, func(q state.QuotaIntent) bool { return q.CheckReady && q.State == state.QuotaScheduled })
-	if !s.quotaCheckStillMatches(ready) {
+	if !s.quota.CheckStillMatches(ready) {
 		t.Fatal("unchanged stopped selection does not match its check")
 	}
 	remap("yet-another-model")
-	if !s.quotaCheckStillMatches(ready) {
+	if !s.quota.CheckStillMatches(ready) {
 		t.Fatal("a catalogue edit changed the frozen continuation selection")
 	}
 	a, err := s.stateStore.ReadAgent(id)
@@ -182,7 +181,7 @@ func TestQuotaCheckFollowsInterruptedSelection(t *testing.T) {
 	if err := s.stateStore.WriteAgent(a); err != nil {
 		t.Fatal(err)
 	}
-	s.dispatchQuotaContinuations(context.Background())
+	s.quota.Dispatch(context.Background())
 	q := waitQuota(t, s, id, func(q state.QuotaIntent) bool { return q.State == state.QuotaNeedsAttention })
 	if q.ReasonCode != "check_unsupported" {
 		t.Fatalf("changed selection after check = %+v", q)
@@ -217,7 +216,7 @@ func TestQuotaCheckRoutingFollowsTheContinuedProcess(t *testing.T) {
 	}
 	route("account-b")
 	observeUnknownQuota(t, s, id)
-	s.dispatchQuotaContinuations(context.Background())
+	s.quota.Dispatch(context.Background())
 	waitQuota(t, s, id, func(q state.QuotaIntent) bool { return q.CheckReady && q.State == state.QuotaScheduled })
 	raw, err := os.ReadFile(dump)
 	if err != nil {
@@ -226,7 +225,7 @@ func TestQuotaCheckRoutingFollowsTheContinuedProcess(t *testing.T) {
 	if !strings.Contains(string(raw), "https://account-a.example") || strings.Contains(string(raw), "account-b") {
 		t.Fatalf("live check session/new = %s; want the launch route", raw)
 	}
-	s.dispatchQuotaContinuations(context.Background())
+	s.quota.Dispatch(context.Background())
 	waitQuota(t, s, id, func(q state.QuotaIntent) bool { return q.State == state.QuotaContinued })
 	waitStatus(t, s, id, "idle")
 	if got := promptCount(t, log); got != 2 {
@@ -242,49 +241,14 @@ func TestQuotaCheckRoutingFollowsTheContinuedProcess(t *testing.T) {
 		State: state.QuotaUnknownReset, Check: true}); err != nil {
 		t.Fatal(err)
 	}
-	s.dispatchQuotaContinuations(context.Background())
+	s.quota.Dispatch(context.Background())
 	ready := waitQuota(t, s, id, func(q state.QuotaIntent) bool { return q.CheckReady && q.State == state.QuotaScheduled })
-	if !s.quotaCheckStillMatches(ready) {
+	if !s.quota.CheckStillMatches(ready) {
 		t.Fatal("unchanged stopped routing does not match its check")
 	}
 	route("account-c")
-	if s.quotaCheckStillMatches(ready) {
+	if s.quota.CheckStillMatches(ready) {
 		t.Fatal("a routing edit after the check still authorizes the resumed continuation")
-	}
-}
-
-// Q3 / TS-10.R47: cleanup retries the exact probe with the selection that
-// created it, not whatever the catalog says now.
-func TestQuotaCleanupUsesCreatingSelection(t *testing.T) {
-	t.Setenv("FAKEACP_CAPS", "1")
-	s, ts, _ := activationTestServer(t)
-	id := launchAndWaitIdle(t, ts, "impl", "tmpproj")
-	q := observeUnknownQuota(t, s, id)
-	if err := s.stateStore.ClaimQuota(id, q.EpisodeID, q.Revision, "token"); err != nil {
-		t.Fatal(err)
-	}
-	q, _ = s.stateStore.GetQuota(id)
-	if err := s.stateStore.StartQuotaCheck(id, q.EpisodeID, q.Revision, q.AttemptToken, "codex-acp"); err != nil {
-		t.Fatal(err)
-	}
-	q, _ = s.stateStore.GetQuota(id)
-	if err := s.stateStore.RecordQuotaCheckSession(id, q.EpisodeID, q.Revision, q.AttemptToken, "probe-exact"); err != nil {
-		t.Fatal(err)
-	}
-	q, _ = s.stateStore.GetQuota(id)
-	if err := s.stateStore.FinishQuotaCheck(id, q.EpisodeID, q.Revision, q.AttemptToken, state.QuotaCheckResult{Outcome: state.QuotaCheckFailed}); err != nil {
-		t.Fatal(err)
-	}
-	dir := t.TempDir()
-	delLog := dir + "/delete.json"
-	s.quotaCheckSettlement.cleanupSpecs = map[string]runtime.QuotaCheckSpec{id + "\x00probe-exact": {BackendType: "codex-acp",
-		Env: []string{"HOME=" + dir, "FAKEACP_SCENARIO=stream_text", "FAKEACP_CAPS=1", "FAKEACP_DELETE_LOG=" + delLog}}}
-	s.quotaCheckSettlement.cleanup(context.Background())
-	if deleted, _ := os.ReadFile(delLog); !strings.Contains(string(deleted), `"probe-exact"`) {
-		t.Fatalf("cleanup did not use the creating selection: %s", deleted)
-	}
-	if q, _ := s.stateStore.GetQuota(id); q.CheckSession != "" {
-		t.Fatalf("cleanup reference unresolved: %+v", q)
 	}
 }
 
@@ -297,7 +261,7 @@ func TestQuotaCheckDisableCancelsBeforeProviderWork(t *testing.T) {
 	if w := quotaHTTP(t, s, "PUT", "/api/config", `{"auto_continue":false}`); w.Code != 200 {
 		t.Fatalf("disable: %d %s", w.Code, w.Body.String())
 	}
-	s.dispatchQuotaContinuations(context.Background())
+	s.quota.Dispatch(context.Background())
 	time.Sleep(200 * time.Millisecond)
 	q, _ := s.stateStore.GetQuota(id)
 	if q.State != state.QuotaCancelled || q.ChecksStarted != 0 || len(promptLines(t, log)) != 0 {

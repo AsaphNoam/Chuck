@@ -1,4 +1,4 @@
-package server
+package quota
 
 import (
 	"context"
@@ -105,7 +105,7 @@ func (c *quotaContinuationSettlement) retryRefusedStarts(ctx context.Context) {
 }
 
 func (c *quotaContinuationSettlement) confirmProgress(ev runtime.Event) error {
-	if !qualifyingQuotaProgress(ev) || c.store == nil {
+	if !QualifyingProgress(ev) || c.store == nil {
 		return nil
 	}
 	q, err := c.store.GetQuota(ev.AgentID)
@@ -127,7 +127,7 @@ func (c *quotaContinuationSettlement) confirmProgress(ev runtime.Event) error {
 	return c.touch(q.AgentID)
 }
 
-func qualifyingQuotaProgress(ev runtime.Event) bool {
+func QualifyingProgress(ev runtime.Event) bool {
 	if ev.AgentID == "" || ev.Generation == "" || ev.TurnID == "" || ev.ActivityID != "" {
 		return false
 	}

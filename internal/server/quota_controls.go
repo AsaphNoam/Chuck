@@ -3,7 +3,6 @@ package server
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -66,108 +65,30 @@ func (w *quotaControlResponse) flush(dst http.ResponseWriter) {
 
 type quotaControlCapture func(*http.Request) ([]state.QuotaControlSnapshot, error)
 
-// Manual controls reserve only their target agents/owner. The policy mutex is
-// reserved for global disable versus automatic admission, never manual startup.
-// Keys live only while an action is in flight, and a set is claimed atomically.
-func (s *Server) claimQuotaActions(keys []string) (func(), bool) {
-	s.quotaActionMu.Lock()
-	defer s.quotaActionMu.Unlock()
-	for _, key := range keys {
-		if s.quotaActions[key] {
-			return nil, false
-		}
-	}
-	if s.quotaActions == nil {
-		s.quotaActions = make(map[string]bool)
-	}
-	for _, key := range keys {
-		s.quotaActions[key] = true
-	}
-	return func() {
-		s.quotaActionMu.Lock()
-		defer s.quotaActionMu.Unlock()
-		for _, key := range keys {
-			delete(s.quotaActions, key)
-		}
-	}, true
-}
-
-func quotaAgentKeys(ids []string) []string {
-	keys := make([]string, 0, len(ids))
-	for _, id := range ids {
-		keys = append(keys, "agent:"+id)
-	}
-	return keys
-}
-
-func quotaOwnerKeys(owner state.QuotaOwner) []string {
-	var keys []string
-	if owner.TaskID != "" {
-		keys = append(keys, "task:"+owner.TaskID)
-	}
-	if owner.RunID != "" {
-		keys = append(keys, "pipeline:"+owner.RunID)
-	}
-	if owner.RoomID != "" {
-		keys = append(keys, "room:"+owner.RoomID)
-	}
-	return keys
-}
-
 func (s *Server) quotaControlHandler(capture quotaControlCapture, next http.Handler, ownerScope ...string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		key := "agent:" + r.PathValue("id")
+		scope, id := "agent", r.PathValue("id")
 		if len(ownerScope) > 0 {
-			key = ownerScope[0] + ":" + r.PathValue("id")
-			if ownerScope[0] == "project" {
-				key = "project:" + r.PathValue("project")
+			scope = ownerScope[0]
+			if scope == "project" {
+				id = r.PathValue("project")
 			}
 		}
-		release, ok := s.claimQuotaActions([]string{key})
-		if !ok {
-			writeAPIError(w, apiError(runtime.CodeConflict, "an action on this agent or owner is already in progress"))
+		snapshots, release, ae := s.quota.BeginManualControl(scope, id, func() ([]state.QuotaControlSnapshot, error) {
+			return capture(r)
+		})
+		if ae != nil {
+			writeAPIError(w, ae)
 			return
 		}
 		defer release()
-		snapshots, err := capture(r)
-		if err != nil {
-			writeAPIError(w, apiError(runtime.CodeInternal, "quota owner could not be read"))
-			return
-		}
-		var keys []string
-		reserved := map[string]bool{key: true}
-		for _, snapshot := range snapshots {
-			if agentKey := "agent:" + snapshot.AgentID; agentKey != key {
-				keys = append(keys, agentKey)
-				reserved[agentKey] = true
-			}
-		}
-		releaseAgents, ok := s.claimQuotaActions(keys)
-		if !ok {
-			writeAPIError(w, apiError(runtime.CodeConflict, "an action on this agent or owner is already in progress"))
-			return
-		}
-		defer releaseAgents()
-		// An agent action may have completed while an owner captured its set.
-		// Re-read the episodes after all target reservations are held.
-		snapshots, err = capture(r)
-		if err != nil {
-			writeAPIError(w, apiError(runtime.CodeInternal, "quota owner could not be read"))
-			return
-		}
-		for _, snapshot := range snapshots {
-			if !reserved["agent:"+snapshot.AgentID] {
-				writeAPIError(w, apiError(runtime.CodeConflict, "quota owner changed; refresh and try again"))
-				return
-			}
-		}
 		buffer := newQuotaControlResponse()
 		next.ServeHTTP(buffer, r)
 		if buffer.status >= 200 && buffer.status < 300 {
 			if buffer.replay {
 				snapshots = nil
 			}
-			if err := s.cancelQuotaSnapshots(snapshots); err != nil {
+			if err := s.quota.CancelSnapshots(snapshots); err != nil {
 				writeAPIError(w, apiError(runtime.CodeInternal, fmt.Sprintf("action applied but quota schedule could not be invalidated: %v", err)))
 				return
 			}
@@ -181,90 +102,17 @@ func (s *Server) quotaControlHandler(capture quotaControlCapture, next http.Hand
 }
 
 func (s *Server) quotaAgentCapture(r *http.Request) ([]state.QuotaControlSnapshot, error) {
-	snapshot, err := s.stateStore.SnapshotAgentQuota(r.PathValue("id"))
-	if err != nil || snapshot == nil {
-		return nil, err
-	}
-	return []state.QuotaControlSnapshot{*snapshot}, nil
+	return s.quota.CaptureAgent(r.PathValue("id"))
 }
 
 func (s *Server) quotaProjectCapture(r *http.Request) ([]state.QuotaControlSnapshot, error) {
-	agents, err := s.stateStore.ListAgents()
-	if err != nil {
-		return nil, err
-	}
-	var ids []string
-	for _, agent := range agents {
-		if agent.Project == r.PathValue("project") {
-			ids = append(ids, agent.AgentID)
-		}
-	}
-	return s.captureQuotaSnapshots(ids)
+	return s.quota.CaptureProject(r.PathValue("project"))
 }
 
 func (s *Server) quotaOwnerCapture(owner func(*http.Request) state.QuotaOwner) quotaControlCapture {
 	return func(r *http.Request) ([]state.QuotaControlSnapshot, error) {
-		return s.stateStore.SnapshotOwnerQuotas(owner(r))
+		return s.quota.CaptureOwner(owner(r))
 	}
-}
-
-func (s *Server) captureQuotaSnapshots(agentIDs []string) ([]state.QuotaControlSnapshot, error) {
-	var snapshots []state.QuotaControlSnapshot
-	for _, agentID := range agentIDs {
-		snapshot, err := s.stateStore.SnapshotAgentQuota(agentID)
-		if err != nil {
-			return nil, err
-		}
-		if snapshot != nil {
-			snapshots = append(snapshots, *snapshot)
-		}
-	}
-	return snapshots, nil
-}
-
-func (s *Server) cancelQuotaSnapshots(snapshots []state.QuotaControlSnapshot) error {
-	changed, err := s.stateStore.CancelQuotaSnapshots(snapshots)
-	if err != nil {
-		return err
-	}
-	for _, snapshot := range snapshots {
-		for _, id := range changed {
-			if snapshot.AgentID == id {
-				s.registry.ClearQuotaBlock(id, snapshot.SourceGeneration, snapshot.ExecutingTurn)
-			}
-		}
-	}
-	return s.publishQuotaAgents(changed)
-}
-
-func (s *Server) publishQuotaAgents(ids []string) error {
-	var failures []error
-	rooms := make(map[string]bool)
-	for _, id := range ids {
-		if _, err := s.stateMgr.Touch(id); err != nil {
-			failures = append(failures, fmt.Errorf("publish %s: %w", id, err))
-		}
-		q, err := s.stateStore.GetQuota(id)
-		if errors.Is(err, state.ErrNotFound) {
-			continue
-		}
-		if err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		if q.Owner.Kind == "room" && !rooms[q.Owner.RoomID] {
-			rooms[q.Owner.RoomID] = true
-			if d, err := s.stateStore.ReadThinkTank(q.Owner.RoomID); err == nil {
-				s.publishThinkTankUpdate(d)
-			} else if !errors.Is(err, state.ErrNotFound) {
-				failures = append(failures, err)
-			}
-		}
-	}
-	if len(rooms) > 0 {
-		s.kickThinkTanks()
-	}
-	return errors.Join(failures...)
 }
 
 func (s *Server) wrapQuotaControl(pattern string, next http.Handler) http.Handler {

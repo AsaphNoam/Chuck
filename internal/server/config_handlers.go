@@ -1070,8 +1070,12 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	s.quotaControlMu.Lock()
-	defer s.quotaControlMu.Unlock()
+	s.quota.WithPolicyChange(func() {
+		s.saveConfigPatch(w, r, body, autoContinue)
+	})
+}
+
+func (s *Server) saveConfigPatch(w http.ResponseWriter, r *http.Request, body configPutBody, autoContinue *bool) {
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
 	cfg, err := s.configStore.ReadConfig()
@@ -1188,14 +1192,14 @@ func (s *Server) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		s.eventBus.Publish("task_capacity_update", nil, nil)
 	}
 	if autoContinue != nil && !cfg.AutoContinue {
-		ids, err := s.stateStore.CancelPendingQuotas()
-		if err != nil {
-			s.log.Error("cancel disabled quota continuations", "err", err)
+		cancelErr, publishErr := s.quota.CancelDisabled()
+		if cancelErr != nil {
+			s.log.Error("cancel disabled quota continuations", "err", cancelErr)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"auto_continue": false, "error": map[string]string{"code": "internal", "message": "Auto continue is off, but pending continuations could not be cancelled. Restore local storage and save again."}})
 			return
 		}
-		if err := s.publishQuotaAgents(ids); err != nil {
-			s.log.Error("publish disabled quota continuations", "err", err)
+		if publishErr != nil {
+			s.log.Error("publish disabled quota continuations", "err", publishErr)
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"auto_continue": false, "error": map[string]string{"code": "internal", "message": "Auto continue is off and pending continuations are cancelled, but live state could not be refreshed. Restore local storage and save again."}})
 			return
 		}
