@@ -227,7 +227,13 @@ Follow the selected skill. Archives are not live queues.
   forbidden Server import, duplicate runtime control and omitted task-start retry.
   Evidence is under `server-package-extraction/r88/` in project resources. Both full Go variants
   and the build passed on the pin under [Current position](#current-position).
-  R89 quota follows R88 review. R90 assesses Follow-ups and submission separately.
+  R88 review of `633010dd` closed with TASK-RETRY-1 (TS-01.R88/R91,
+  TS-06.R35, INV §§10/17). Removing the call from `recoverStartingTasks` to
+  `RetryStarts` left both inventories green. The bounded-pass inventory now
+  detects that omission. The restored pin passed the focused inventories and
+  start recovery checks with plain SQLite and with FTS5 under the race detector.
+  No production changes. R89 quota is next. R90 assesses Follow-ups
+  and submission separately.
 
 - [Agent Think Tank operations](../ready-changes/agent-think-tank-operations.md) —
   TS-14.R34/R36/R37 checkpoint. Migration 111 keeps legacy human and pipeline
@@ -910,10 +916,6 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   switch shows it above the composer.
 
 ## Review queue
-
-- **Complete the server package extraction, R88 task checkpoint** — review the commit
-  titled “Extract dependent task decisions and controls” for TS-01.R85/R88/R91.
-  The active change records the package boundary, verification and next slices.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

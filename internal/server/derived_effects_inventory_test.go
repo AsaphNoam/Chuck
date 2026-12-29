@@ -40,6 +40,7 @@ func TestDerivedEffectsAndBoundedPasses(t *testing.T) {
 		{"formulate a pending follow-up", "server.Server.dispatchFollowUpGenerations", "server.followUpGeneration.dispatch", "state.Store.PendingFollowUpGenerations", "pendingAfter"},
 		{"make an abandoned formulation retryable", "server.followUpGeneration.dispatch", "server.followUpGeneration.retryAbandoned", "server.followUpGeneration.abandon", ""},
 		{"settle a refused unstarted quota claim", "server.Server.dispatchQuotaContinuations", "server.quotaDueDispatch.retryUnstarted", "server.quotaDueDispatch.resettleUnstarted", ""},
+		{"retry interrupted and refused task starts", "server.Server.recoverStartingTasks", "tasks.Owner.RetryStarts", "", ""},
 		{"settle a refused live task start", "tasks.Owner.RetryStarts", "tasks.taskProgression.retryTaskStarts", "tasks.taskProgression.retryTaskStart", ""},
 		{"recover a missed stage stall", "server.Server.runTaskDispatcher", "server.Server.recoverMissedStageStalls", "", "pipelineRecoveryAfter"},
 	} {
