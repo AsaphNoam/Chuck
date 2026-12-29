@@ -23,9 +23,10 @@ import (
 var sourceConnectClaims = []string{"launch_defaults", "model_catalog", "setup"}
 
 type createBackendRequest struct {
-	BackendID string `json:"backend_id"`
-	Name      string `json:"name"`
-	Type      string `json:"type"`
+	BackendID    string `json:"backend_id"`
+	Name         string `json:"name"`
+	Type         string `json:"type"`
+	ProviderMode string `json:"provider_mode"`
 	// ConnectNativeConfiguration performs FS-08.R34's project-free Linked
 	// connection as part of the same visible action.
 	ConnectNativeConfiguration bool `json:"connect_native_configuration"`
@@ -67,6 +68,10 @@ func (s *Server) handleCreateBackend(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if fe := config.BackendNameError("name", req.Name); fe != nil {
+		writeValidationError(w, fieldErrors(*fe))
+		return
+	}
+	if fe := config.BackendProviderModeError("provider_mode", req.ProviderMode); fe != nil {
 		writeValidationError(w, fieldErrors(*fe))
 		return
 	}

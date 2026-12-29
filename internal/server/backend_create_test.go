@@ -109,6 +109,7 @@ func TestCreateBackendRejectsInvalidInputWithoutWriting(t *testing.T) {
 		{"bad id", `{"backend_id":"Not A Slug","name":"X","type":"codex-acp"}`},
 		{"blank name", `{"backend_id":"new-one","name":"   ","type":"codex-acp"}`},
 		{"unknown type", `{"backend_id":"new-one","name":"X","type":"llama-acp"}`},
+		{"bundled provider", `{"backend_id":"new-one","name":"X","type":"codex-acp","provider_mode":"bundled"}`},
 		{"connect unsupported", `{"backend_id":"new-one","name":"X","type":"opencode-acp","connect_native_configuration":true}`},
 	} {
 		rec := doJSON(t, h, http.MethodPost, "/api/backends", tc.body)

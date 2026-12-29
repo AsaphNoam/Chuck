@@ -201,6 +201,18 @@ func BackendNameError(field, name string) *FieldError {
 	return &FieldError{Field: field, Code: "required", Message: "display name is required"}
 }
 
+// BackendProviderModeError validates the former source field at catalog admission.
+func BackendProviderModeError(field, mode string) *FieldError {
+	switch mode {
+	case "", ProviderModeInstalled:
+		return nil
+	case ProviderModeBundled:
+		return &FieldError{Field: field, Code: "unsupported", Message: "Chuck uses installed provider executables"}
+	default:
+		return &FieldError{Field: field, Code: "invalid", Message: `omit provider_mode or specify "installed"`}
+	}
+}
+
 // ValidateBackendsConfig validates the structural invariants for a BackendsConfig
 // document. It does NOT run credential checks (those are handled by the handler).
 // Returns nil on success, or a ValidationErrors listing every violation.
@@ -247,23 +259,12 @@ func ValidateBackendsConfig(b *BackendsConfig) *ValidationErrors {
 				Message: fmt.Sprintf("unknown backend type %q; must be one of claude-acp, codex-acp, opencode-acp, antigravity-acp", bk.Type),
 			})
 		}
-		switch bk.ProviderMode {
-		case "", ProviderModeInstalled:
+		if field := BackendProviderModeError("backends."+id+".provider_mode", bk.ProviderMode); field != nil {
+			errs = append(errs, *field)
+		} else {
 			bk.ProviderMode = ""
 			bk = cleanBackendEnv(bk)
 			b.Backends[id] = bk
-		case ProviderModeBundled:
-			errs = append(errs, FieldError{
-				Field:   fmt.Sprintf("backends.%s.provider_mode", id),
-				Code:    "unsupported",
-				Message: "Chuck uses installed provider executables",
-			})
-		default:
-			errs = append(errs, FieldError{
-				Field:   fmt.Sprintf("backends.%s.provider_mode", id),
-				Code:    "invalid",
-				Message: `omit provider_mode or specify "installed"`,
-			})
 		}
 		// Invariant 4: at least one model.
 		if len(bk.Models) == 0 {

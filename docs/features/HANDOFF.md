@@ -76,7 +76,9 @@ Follow the selected skill. Archives are not live queues.
   all adapter environment layers. Focused plain and FTS5 runtime checks passed.
   R86 leaves selection in Server while agentlife owns claimed execution.
   Settings and first chat now offer installed-provider repair and recheck.
-  Catalog writes reject bundle requests and omit the former source selector.
+  Catalog saves and backend creation reject bundle requests before mutation.
+  Existing installed selections load with their custom settings and the former
+  source selector is omitted from responses and subsequent writes.
   Focused Go catalog, auth and provider checks and 107 UI tests passed.
   Shared `make embed` passed on source pin `cc61d10b`, including CHAT-SLIDERS
   `cf99d232` and FILE-LIMITS `8cf264ba`.
@@ -89,14 +91,18 @@ Follow the selected skill. Archives are not live queues.
   native session. Focused FTS5 tests passed. The pinned Codex adapter now
   forwards a definitive downstream method refusal without turning it into an
   idle retry. Its steering, ephemeral fork, async question and startup
-  contracts passed on the patched artifact. The external Codex fixture
+  contracts passed on the patched artifact, including with pinned Node 22.22.0.
+  The external Codex fixture
   reproduced the ambiguous response before the patch and verified the typed
   refusal afterwards. An explicit missing app-server subcommand is reported
   as provider incompatibility without inferring a minimum version. The Ubuntu journey now covers
   missing CLI, external installation, refresh, and replacement on the next
   launch. Shell and JavaScript syntax checked, target execution owed.
-  Next, qualify downstream adapter operations under TS-04.R149. Rendered setup
-  and Settings recovery evidence and packaged upgrade checks are owed.
+  Focused launch composition, missing-provider and phone redaction checks
+  passed with loopback. All ten UPDATE-QUOTA-1 command regressions passed.
+  Next, qualify the remaining downstream adapter operations under TS-04.R149.
+  Rendered setup and Settings recovery evidence and packaged upgrade checks
+  are owed.
 
 - [Complete the server package extraction](../ready-changes/complete-server-package-extraction.md)
   — R86 review of `8a4e2a21` found an R91 inventory gap. See EXEC-PACKAGE-1
