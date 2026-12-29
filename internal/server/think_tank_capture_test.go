@@ -37,7 +37,7 @@ func TestRoomTurnServiceSettlesOnlyCommittedSource(t *testing.T) {
 			turns := newRoomTurnService(store, slog.New(slog.DiscardHandler), nil,
 				func(state.ThinkTankActivity) { t.Error("private prose was published") },
 				func(state.ThinkTankDetail) { t.Error("settlement installed an unexpected recovery hold") })
-			room, err := store.CreateThinkTank(state.ThinkTankCreate{
+			room, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{
 				CommandID: "room-turn-service", Goal: "Choose", OriginProject: "alpha",
 				Members: []state.ThinkTankMember{
 					{AgentID: "a_one", AgentName: "One", Project: "alpha", Cap: 2},

@@ -20,7 +20,7 @@ func TestThinkTankAgentCreateReceipt(t *testing.T) {
 		}}
 	unresolved := req
 	unresolved.Members = nil
-	if _, err := st.CreateThinkTank(unresolved); !errors.Is(err, ErrThinkTankInvalid) {
+	if _, _, err := st.CommitThinkTankCreate(unresolved); !errors.Is(err, ErrThinkTankInvalid) {
 		t.Fatalf("refused setup: %v", err)
 	}
 	if _, err := st.ReplayAgentThinkTankCreate(actor, req.CommandID, req.CallerIntent); !errors.Is(err, ErrNotFound) {
@@ -28,8 +28,9 @@ func TestThinkTankAgentCreateReceipt(t *testing.T) {
 	}
 
 	type result struct {
-		room ThinkTankDetail
-		err  error
+		room     ThinkTankDetail
+		inserted bool
+		err      error
 	}
 	results := make(chan result, 2)
 	var ready sync.WaitGroup
@@ -39,8 +40,8 @@ func TestThinkTankAgentCreateReceipt(t *testing.T) {
 		go func() {
 			ready.Done()
 			<-start
-			room, err := st.CreateThinkTank(req)
-			results <- result{room, err}
+			room, inserted, err := st.CommitThinkTankCreate(req)
+			results <- result{room, inserted, err}
 		}()
 	}
 	ready.Wait()
@@ -50,19 +51,22 @@ func TestThinkTankAgentCreateReceipt(t *testing.T) {
 	if first.err != nil || second.err != nil || roomID == "" || roomID != second.room.Room.RoomID {
 		t.Fatalf("concurrent creates = %q %v, %q %v", roomID, first.err, second.room.Room.RoomID, second.err)
 	}
+	if first.inserted == second.inserted {
+		t.Fatal("exactly one concurrent caller must own post-commit effects")
+	}
 	if first.room.Members[0].AgentID == "" || first.room.Members[0].AgentID != second.room.Members[0].AgentID {
 		t.Fatal("retry replaced the reserved participant")
 	}
 
 	human := req
 	human.Actor, human.CallerIntent = ThinkTankActor{}, nil
-	h, err := st.CreateThinkTank(human)
+	h, _, err := st.CommitThinkTankCreate(human)
 	if err != nil || h.Room.RoomID == roomID || h.Room.Actor.Kind != "human" {
 		t.Fatalf("same human key = %+v, %v", h.Room, err)
 	}
 	other := req
 	other.Actor.ID = "a_other"
-	b, err := st.CreateThinkTank(other)
+	b, _, err := st.CommitThinkTankCreate(other)
 	if err != nil || b.Room.RoomID == roomID || b.Room.RoomID == h.Room.RoomID {
 		t.Fatalf("same key from another agent = %+v, %v", b.Room, err)
 	}
@@ -72,12 +76,12 @@ func TestThinkTankAgentCreateReceipt(t *testing.T) {
 	if err != nil || early.Room.RoomID != roomID || early.Room.Actor != actor {
 		t.Fatalf("early replay = %+v, %v", early.Room, err)
 	}
-	late, err := st.CreateThinkTank(unresolved)
+	late, _, err := st.CommitThinkTankCreate(unresolved)
 	if err != nil || late.Room.RoomID != roomID || late.Room.Actor != actor {
 		t.Fatalf("atomic replay = %+v, %v", late.Room, err)
 	}
 	unresolved.CallerIntent = []byte("caller selects a different roster")
-	if _, err := st.CreateThinkTank(unresolved); !errors.Is(err, ErrThinkTankConflict) {
+	if _, _, err := st.CommitThinkTankCreate(unresolved); !errors.Is(err, ErrThinkTankConflict) {
 		t.Fatalf("changed caller intent = %v", err)
 	}
 	if _, err := st.EndThinkTank(roomID); err != nil {
@@ -115,7 +119,7 @@ INSERT INTO room_delete_probe VALUES (?)`, roomID); err != nil {
 	if _, err := reopened.ReplayAgentThinkTankCreate(actor, req.CommandID, req.CallerIntent); !errors.Is(err, ErrThinkTankGone) {
 		t.Fatalf("deleted room early replay = %v", err)
 	}
-	if _, err := reopened.CreateThinkTank(req); !errors.Is(err, ErrThinkTankGone) {
+	if _, _, err := reopened.CommitThinkTankCreate(req); !errors.Is(err, ErrThinkTankGone) {
 		t.Fatalf("deleted room was recreated: %v", err)
 	}
 }
@@ -124,7 +128,7 @@ func TestThinkTankAgentTemplateReplayAfterSourceDeletion(t *testing.T) {
 	st, _ := newTestStore(t)
 	creator := ThinkTankActor{Kind: "agent", ID: "a_creator", Name: "Creator"}
 	saver := ThinkTankActor{Kind: "agent", ID: "a_saver", Name: "Saver"}
-	room, err := st.CreateThinkTank(ThinkTankCreate{CommandID: "same", Actor: creator, CallerIntent: []byte("room setup"),
+	room, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: "same", Actor: creator, CallerIntent: []byte("room setup"),
 		Goal: "Decide", OriginProject: "p", Members: []ThinkTankMember{
 			{Cap: 1, SetupConfig: `{"backend":"claude"}`}, {Cap: 2, SetupConfig: `{"backend":"codex"}`},
 		}})
@@ -222,7 +226,7 @@ VALUES ('ttt_old', 'old-save', 'Original setup', 'old fingerprint', '{"participa
 		t.Fatal(err)
 	}
 	defer st.Close()
-	human, err := st.CreateThinkTank(ThinkTankCreate{CommandID: "old", Goal: "Decide", OriginProject: "p",
+	human, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: "old", Goal: "Decide", OriginProject: "p",
 		Members: []ThinkTankMember{{AgentID: "a", Cap: 1}, {AgentID: "b", Cap: 1}}})
 	if err != nil || human.Room.RoomID != "tt_old" || human.Room.Actor != (ThinkTankActor{Kind: "human", Name: "You"}) {
 		t.Fatalf("legacy replay = %+v, %v", human.Room, err)

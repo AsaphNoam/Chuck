@@ -15,7 +15,7 @@ func ttMember(id string, limit int) ThinkTankMember {
 
 func ttCreate(t *testing.T, st *Store, openings bool, members ...ThinkTankMember) ThinkTankDetail {
 	t.Helper()
-	d, err := st.CreateThinkTank(ThinkTankCreate{CommandID: "c-" + t.Name(), Goal: "Pick a cache design",
+	d, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: "c-" + t.Name(), Goal: "Pick a cache design",
 		OriginProject: "origin", Openings: openings, Members: members})
 	if err != nil {
 		t.Fatalf("CreateThinkTank: %v", err)
@@ -188,21 +188,21 @@ func TestThinkTankCreateValidatesAndReplays(t *testing.T) {
 		{CommandID: "x", Goal: strings.Repeat("é", ThinkTankMaxGoalRunes+1), OriginProject: "p", Members: []ThinkTankMember{ttMember("a", 1), ttMember("b", 1)}},
 	}
 	for i, c := range bad {
-		if _, err := st.CreateThinkTank(c); !errors.Is(err, ErrThinkTankInvalid) {
+		if _, _, err := st.CommitThinkTankCreate(c); !errors.Is(err, ErrThinkTankInvalid) {
 			t.Fatalf("case %d: err = %v, want invalid", i, err)
 		}
 	}
 	c := ThinkTankCreate{CommandID: "same", Goal: "g", OriginProject: "p", Members: []ThinkTankMember{ttMember("a", 2), ttMember("b", 3)}}
-	first, err := st.CreateThinkTank(c)
+	first, _, err := st.CommitThinkTankCreate(c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := st.CreateThinkTank(c)
+	again, _, err := st.CommitThinkTankCreate(c)
 	if err != nil || again.Room.RoomID != first.Room.RoomID {
 		t.Fatalf("replay = %v %v, want original room", again.Room.RoomID, err)
 	}
 	c.Goal = "different"
-	if _, err := st.CreateThinkTank(c); !errors.Is(err, ErrThinkTankConflict) {
+	if _, _, err := st.CommitThinkTankCreate(c); !errors.Is(err, ErrThinkTankConflict) {
 		t.Fatalf("conflicting replay err = %v", err)
 	}
 	if first.Room.Phase != ThinkTankPhaseDiscussion || first.Room.JudgeStatus != ThinkTankJudgeNone {
@@ -216,7 +216,7 @@ func TestThinkTankParticipantInstructionsPersistAndReplay(t *testing.T) {
 	st, _ := newTestStore(t)
 	long := ttMember("a", 1)
 	long.Instructions = strings.Repeat("é", ThinkTankMaxInstructRunes+1)
-	if _, err := st.CreateThinkTank(ThinkTankCreate{CommandID: "x", Goal: "g", OriginProject: "p",
+	if _, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: "x", Goal: "g", OriginProject: "p",
 		Members: []ThinkTankMember{long, ttMember("b", 1)}}); !errors.Is(err, ErrThinkTankInvalid) {
 		t.Fatalf("oversized instructions err = %v", err)
 	}
@@ -228,7 +228,7 @@ func TestThinkTankParticipantInstructionsPersistAndReplay(t *testing.T) {
 	a.Instructions = "Argue for SQLite."
 	c := ThinkTankCreate{CommandID: "inst", Goal: "g", OriginProject: "p",
 		Members: []ThinkTankMember{a, {Cap: 2, MayLeave: true, SetupConfig: "fresh", Instructions: "Argue for files."}}}
-	first, err := st.CreateThinkTank(c)
+	first, _, err := st.CommitThinkTankCreate(c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,11 +236,11 @@ func TestThinkTankParticipantInstructionsPersistAndReplay(t *testing.T) {
 	if err != nil || read.Members[0].Instructions != "Argue for SQLite." || read.Members[1].Instructions != "Argue for files." {
 		t.Fatalf("stored members = %+v %v", read.Members, err)
 	}
-	if again, err := st.CreateThinkTank(c); err != nil || again.Room.RoomID != first.Room.RoomID {
+	if again, _, err := st.CommitThinkTankCreate(c); err != nil || again.Room.RoomID != first.Room.RoomID {
 		t.Fatalf("replay = %v", err)
 	}
 	c.Members[0].Instructions = "Argue for Postgres."
-	if _, err := st.CreateThinkTank(c); !errors.Is(err, ErrThinkTankConflict) {
+	if _, _, err := st.CommitThinkTankCreate(c); !errors.Is(err, ErrThinkTankConflict) {
 		t.Fatalf("changed instructions accepted: %v", err)
 	}
 }
@@ -249,19 +249,19 @@ func TestThinkTankCreateReplayUsesImmutableIntent(t *testing.T) {
 	st, _ := newTestStore(t)
 	c := ThinkTankCreate{CommandID: "immutable", Goal: "g", OriginProject: "p", JudgeConfig: "original judge",
 		Members: []ThinkTankMember{ttMember("a", 2), {Cap: 3, MayLeave: true, SetupConfig: "new participant"}}}
-	first, err := st.CreateThinkTank(c)
+	first, _, err := st.CommitThinkTankCreate(c)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := st.db.Exec(`UPDATE think_tanks SET judge_config = 'repaired judge' WHERE room_id = ?`, first.Room.RoomID); err != nil {
 		t.Fatal(err)
 	}
-	again, err := st.CreateThinkTank(c)
+	again, _, err := st.CommitThinkTankCreate(c)
 	if err != nil || again.Room.RoomID != first.Room.RoomID || again.Members[1].AgentID != first.Members[1].AgentID {
 		t.Fatalf("replay after judge repair: %+v %v", again, err)
 	}
 	c.Members[1].SetupConfig = "different participant"
-	if _, err := st.CreateThinkTank(c); !errors.Is(err, ErrThinkTankConflict) {
+	if _, _, err := st.CommitThinkTankCreate(c); !errors.Is(err, ErrThinkTankConflict) {
 		t.Fatalf("changed new participant intent accepted: %v", err)
 	}
 }
@@ -273,23 +273,23 @@ func TestThinkTankTitleFallbackAndReplay(t *testing.T) {
 	st, _ := newTestStore(t)
 	members := []ThinkTankMember{ttMember("a", 1), ttMember("b", 1)}
 	titled := ThinkTankCreate{CommandID: "titled", Title: "  Cache \n plan ", Goal: "g", OriginProject: "p", Members: members}
-	d, err := st.CreateThinkTank(titled)
+	d, _, err := st.CommitThinkTankCreate(titled)
 	if err != nil || d.Room.Title != "Cache plan" {
 		t.Fatalf("titled = %q %v", d.Room.Title, err)
 	}
-	if again, err := st.CreateThinkTank(titled); err != nil || again.Room.RoomID != d.Room.RoomID {
+	if again, _, err := st.CommitThinkTankCreate(titled); err != nil || again.Room.RoomID != d.Room.RoomID {
 		t.Fatalf("replay = %v", err)
 	}
 	titled.Title = "Other"
-	if _, err := st.CreateThinkTank(titled); !errors.Is(err, ErrThinkTankConflict) {
+	if _, _, err := st.CommitThinkTankCreate(titled); !errors.Is(err, ErrThinkTankConflict) {
 		t.Fatalf("retitled replay err = %v", err)
 	}
 	long := strings.Repeat("é", ThinkTankMaxTitleRunes+1)
-	if _, err := st.CreateThinkTank(ThinkTankCreate{CommandID: "long", Title: long, Goal: "g", OriginProject: "p", Members: members}); !errors.Is(err, ErrThinkTankInvalid) {
+	if _, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: "long", Title: long, Goal: "g", OriginProject: "p", Members: members}); !errors.Is(err, ErrThinkTankInvalid) {
 		t.Fatalf("long title err = %v", err)
 	}
 	goal := "Pick\n\n  a   cache " + long
-	fb, err := st.CreateThinkTank(ThinkTankCreate{CommandID: "fallback", Title: " ", Goal: goal, OriginProject: "p", Members: members})
+	fb, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: "fallback", Title: " ", Goal: goal, OriginProject: "p", Members: members})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestThinkTankLegacyCreateReplayComparesTitle(t *testing.T) {
 	st, _ := newTestStore(t)
 	c := ThinkTankCreate{CommandID: "legacy", Title: "Cache plan", Goal: "g", OriginProject: "p",
 		Members: []ThinkTankMember{ttMember("a", 1), ttMember("b", 1)}}
-	d, err := st.CreateThinkTank(c)
+	d, _, err := st.CommitThinkTankCreate(c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -331,12 +331,12 @@ func TestThinkTankLegacyCreateReplayComparesTitle(t *testing.T) {
 	}
 	for _, title := range []string{"Cache plan", " Cache  plan ", ""} {
 		c.Title = title
-		if again, err := st.CreateThinkTank(c); err != nil || again.Room.RoomID != d.Room.RoomID {
+		if again, _, err := st.CommitThinkTankCreate(c); err != nil || again.Room.RoomID != d.Room.RoomID {
 			t.Fatalf("legacy replay with title %q = %v", title, err)
 		}
 	}
 	c.Title = "Other"
-	if _, err := st.CreateThinkTank(c); !errors.Is(err, ErrThinkTankConflict) {
+	if _, _, err := st.CommitThinkTankCreate(c); !errors.Is(err, ErrThinkTankConflict) {
 		t.Fatalf("legacy retitled replay err = %v", err)
 	}
 }
@@ -697,7 +697,7 @@ func TestThinkTankDepartureAndAuthority(t *testing.T) {
 // one synthesis, and a failed judge retries without reopening discussion.
 func TestThinkTankJudgeLifecycle(t *testing.T) {
 	st, _ := newTestStore(t)
-	d, err := st.CreateThinkTank(ThinkTankCreate{CommandID: "j", Goal: "g", OriginProject: "p",
+	d, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: "j", Goal: "g", OriginProject: "p",
 		JudgeConfig: `{"backend":"fake"}`, Members: []ThinkTankMember{ttMember("a", 1), ttMember("b", 1)}})
 	if err != nil {
 		t.Fatal(err)

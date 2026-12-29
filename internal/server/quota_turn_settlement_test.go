@@ -272,7 +272,7 @@ func TestQuotaTurnSettlementHoldsPolicyThroughRoomCommit(t *testing.T) {
 	if err := store.WriteAgent(state.Agent{AgentID: "a_one", Name: "One", Interface: "chat", CreatedAt: time.Now().UTC()}); err != nil {
 		t.Fatal(err)
 	}
-	room, err := store.CreateThinkTank(state.ThinkTankCreate{
+	room, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{
 		CommandID: "quota-turn", Goal: "Choose", OriginProject: "alpha",
 		Members: []state.ThinkTankMember{
 			{AgentID: "a_one", AgentName: "One", Project: "alpha", Cap: 2},

@@ -184,7 +184,7 @@ func TestThinkTankInstalledGuidanceMatchesAgentAuthoredRoomInspection(t *testing
 	cs := connectContextMCP(t, ts, "spectator")
 	creator := state.ThinkTankActor{Kind: "agent", ID: "creator", Name: "Creator"}
 	setup := `{"project":"other","role":"impl","backend":"claude","model":"planned","env":{"private":"must not leak"}}`
-	room, err := srv.stateStore.CreateThinkTank(state.ThinkTankCreate{CommandID: "inspect", Actor: creator, CallerIntent: []byte("setup"),
+	room, _, err := srv.stateStore.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "inspect", Actor: creator, CallerIntent: []byte("setup"),
 		Goal: "Decide", OriginProject: "tmpproj", JudgeConfig: setup, JudgeInstructions: "Private judge brief",
 		Members: []state.ThinkTankMember{{Cap: 1, SetupConfig: setup, Instructions: "Participant brief"}, {Cap: 1, SetupConfig: setup}}})
 	if err != nil {

@@ -100,7 +100,7 @@ func TestThinkTankSlowSetupEndDeletion(t *testing.T) {
 	t.Setenv("FAKEACP_NEW_DUMP", newDump)
 	t.Setenv("FAKEACP_NEW_HOLD_FILE", release)
 	config := `{"role":"impl","project":"tmpproj","interface":"chat"}`
-	d, err := srv.stateStore.CreateThinkTank(state.ThinkTankCreate{CommandID: "setup", Goal: "Decide", OriginProject: "tmpproj", Members: []state.ThinkTankMember{
+	d, _, err := srv.stateStore.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "setup", Goal: "Decide", OriginProject: "tmpproj", Members: []state.ThinkTankMember{
 		{AgentID: existing, AgentName: "Existing", Project: "tmpproj", Cap: 1},
 		{AgentID: "a_setup1", AgentName: "First", Project: "tmpproj", Cap: 1, SetupConfig: config},
 		{AgentID: "a_setup2", AgentName: "Later", Project: "tmpproj", Cap: 1, SetupConfig: config},
@@ -156,7 +156,7 @@ func TestThinkTankNewParticipantsJoinTitleGroup(t *testing.T) {
 		t.Fatal(err)
 	}
 	config := `{"role":"impl","project":"tmpproj","interface":"chat","group":"ignored"}`
-	d, err := srv.stateStore.CreateThinkTank(state.ThinkTankCreate{CommandID: "group", Title: "Cache plan", Goal: "Decide", OriginProject: "tmpproj", Members: []state.ThinkTankMember{
+	d, _, err := srv.stateStore.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "group", Title: "Cache plan", Goal: "Decide", OriginProject: "tmpproj", Members: []state.ThinkTankMember{
 		{AgentID: existing, AgentName: "Existing", Project: "tmpproj", Cap: 1},
 		{AgentID: "a_group1", AgentName: "New", Project: "tmpproj", Cap: 1, SetupConfig: config},
 	}})

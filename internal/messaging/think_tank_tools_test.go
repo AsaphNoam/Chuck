@@ -41,7 +41,7 @@ func TestThinkTankToolsOverMCP(t *testing.T) {
 	srv.Register("tok-z", "z")
 	a, b, z := connect(t, srv, "tok-a"), connect(t, srv, "tok-b"), connect(t, srv, "tok-z")
 	noLeave := state.ThinkTankMember{AgentID: "b", AgentName: "Bea", Project: "p2", Cap: 3}
-	d, err := store.CreateThinkTank(state.ThinkTankCreate{CommandID: "c", Goal: "Pick storage", OriginProject: "p",
+	d, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "c", Goal: "Pick storage", OriginProject: "p",
 		Members: []state.ThinkTankMember{{AgentID: "a", AgentName: "Ari", Project: "p", Cap: 3, MayLeave: true}, noLeave}})
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func TestThinkTankJudgeReadOmitsTurnCeiling(t *testing.T) {
 	srv := New(store, nil)
 	srv.Register("tok-j", "j")
 	j := connect(t, srv, "tok-j")
-	d, err := store.CreateThinkTank(state.ThinkTankCreate{CommandID: "c", Goal: "Pick storage", OriginProject: "p",
+	d, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "c", Goal: "Pick storage", OriginProject: "p",
 		JudgeConfig: `{"role":"impl","project":"p"}`, Members: []state.ThinkTankMember{
 			{AgentID: "a", AgentName: "Ari", Project: "p", Cap: 1}, {AgentID: "b", AgentName: "Bea", Project: "p", Cap: 1}}})
 	if err != nil {
@@ -190,7 +190,7 @@ func TestThinkTankReadCarriesGoalFilesAndJudgeInstructions(t *testing.T) {
 	srv := New(store, nil)
 	srv.Register("tok-a", "a")
 	srv.Register("tok-j", "j")
-	d, err := store.CreateThinkTank(state.ThinkTankCreate{CommandID: "c", Goal: "Pick storage", OriginProject: "p",
+	d, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "c", Goal: "Pick storage", OriginProject: "p",
 		JudgeConfig: `{"role":"impl","project":"p"}`, JudgeInstructions: "Answer as a ranked list.",
 		Attachments: []attachment.Descriptor{file}, Members: []state.ThinkTankMember{
 			{AgentID: "a", AgentName: "Ari", Project: "p", Cap: 1}, {AgentID: "b", AgentName: "Bea", Project: "p", Cap: 1}}})
@@ -249,7 +249,7 @@ func TestThinkTankParticipantInstructionsReachOnlyTheirOwnTurn(t *testing.T) {
 	srv.Register("tok-a", "a")
 	srv.Register("tok-b", "b")
 	a, b := connect(t, srv, "tok-a"), connect(t, srv, "tok-b")
-	d, err := store.CreateThinkTank(state.ThinkTankCreate{CommandID: "c", Goal: "Pick storage", OriginProject: "p",
+	d, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "c", Goal: "Pick storage", OriginProject: "p",
 		Openings: true, Members: []state.ThinkTankMember{
 			{AgentID: "a", AgentName: "Ari", Project: "p", Cap: 2, Instructions: "Argue for SQLite."},
 			{AgentID: "b", AgentName: "Bea", Project: "p", Cap: 2, Instructions: "Argue for files."}}})
@@ -295,7 +295,7 @@ func TestThinkTankMentionAddressesParticipant(t *testing.T) {
 	srv.Register("tok-a", "a")
 	srv.Register("tok-b", "b")
 	a, b := connect(t, srv, "tok-a"), connect(t, srv, "tok-b")
-	d, err := store.CreateThinkTank(state.ThinkTankCreate{CommandID: "c", Goal: "Pick storage", OriginProject: "p",
+	d, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "c", Goal: "Pick storage", OriginProject: "p",
 		Members: []state.ThinkTankMember{{AgentID: "a", AgentName: "Ari", Project: "p", Cap: 3}, {AgentID: "b", AgentName: "Bea", Project: "p", Cap: 3}}})
 	if err != nil {
 		t.Fatal(err)
@@ -350,7 +350,7 @@ func TestThinkTankNonLeaverCanPassDiscussionTurn(t *testing.T) {
 	srv := New(store, nil)
 	srv.Register("tok-b", "b")
 	b := connect(t, srv, "tok-b")
-	d, err := store.CreateThinkTank(state.ThinkTankCreate{CommandID: "c", Goal: "Pick storage", OriginProject: "p",
+	d, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "c", Goal: "Pick storage", OriginProject: "p",
 		Members: []state.ThinkTankMember{
 			{AgentID: "b", AgentName: "Bea", Project: "p", Cap: 3},
 			{AgentID: "a", AgentName: "Ari", Project: "p", Cap: 3}}})

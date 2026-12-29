@@ -18,7 +18,7 @@ func TestAttachmentRecoveryKeepsCommittedThinkTankBlobs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := srv.stateStore.CreateThinkTank(state.ThinkTankCreate{
+	if _, _, err := srv.stateStore.CommitThinkTankCreate(state.ThinkTankCreate{
 		CommandID: "room-command", Goal: "Decide", OriginProject: "alpha", Attachments: []attachment.Descriptor{descriptor},
 		Members: []state.ThinkTankMember{{AgentID: "one", Cap: 1}, {AgentID: "two", Cap: 1}},
 	}); err != nil {

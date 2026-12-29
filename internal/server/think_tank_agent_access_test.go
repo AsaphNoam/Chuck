@@ -108,7 +108,7 @@ func TestThinkTankInspectionHonorsOpeningBarrierAndPagesExactSynthesis(t *testin
 	srv.messaging.Register("spectator", "a_reader")
 	srv.messaging.Register("other-reader", "a_other")
 	cs, another := connectContextMCP(t, ts, "spectator"), connectContextMCP(t, ts, "other-reader")
-	room, err := srv.stateStore.CreateThinkTank(state.ThinkTankCreate{CommandID: "blind", Goal: "Decide",
+	room, _, err := srv.stateStore.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "blind", Goal: "Decide",
 		OriginProject: "tmpproj", Openings: true, JudgeConfig: `{"backend":"claude","env":{"private":"must not leak"}}`,
 		Members: []state.ThinkTankMember{{AgentID: "a", Cap: 1}, {AgentID: "b", Cap: 1}}})
 	if err != nil {

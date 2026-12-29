@@ -20,7 +20,7 @@ func TestThinkTankRequestedExitSettlesActiveWork(t *testing.T) {
 				agents := strings.Split(ids, ",")
 				room := ""
 				if phase == "judge" {
-					d, err := srv.stateStore.CreateThinkTank(state.ThinkTankCreate{
+					d, _, err := srv.stateStore.CommitThinkTankCreate(state.ThinkTankCreate{
 						CommandID: "judge-exit", Goal: "Decide", OriginProject: "tmpproj",
 						JudgeConfig: `{"role":"impl","project":"tmpproj","interface":"chat"}`,
 						Members: []state.ThinkTankMember{

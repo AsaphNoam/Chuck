@@ -19,7 +19,7 @@ func TestRoomSetupRecordsReservationAndRefusalInOrder(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	const config = `{"project":"alpha"}`
-	room, err := store.CreateThinkTank(state.ThinkTankCreate{
+	room, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{
 		CommandID: "room-setup", Title: "Proposal", Goal: "Choose", OriginProject: "alpha",
 		Members: []state.ThinkTankMember{
 			{AgentID: "a_first", Project: "alpha", Cap: 1, SetupConfig: config},
@@ -79,7 +79,7 @@ func TestRoomJudgePublishesReservationAndRefusalInOrder(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = store.Close() })
 	const settings = `{"name":"Judge","project":"alpha"}`
-	room, err := store.CreateThinkTank(state.ThinkTankCreate{
+	room, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{
 		CommandID: "room-judge", Title: "Proposal", Goal: "Choose", OriginProject: "alpha",
 		JudgeConfig: settings,
 		Members: []state.ThinkTankMember{
@@ -153,7 +153,7 @@ func TestRoomProgressionCompensatesRefusedActivationUnderClaim(t *testing.T) {
 	if err := store.WriteRunning(state.RunningEntry{AgentID: agentID, PID: 42, Interface: "chat", StartedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	room, err := store.CreateThinkTank(state.ThinkTankCreate{
+	room, _, err := store.CommitThinkTankCreate(state.ThinkTankCreate{
 		CommandID: "room-turn", Goal: "Choose", OriginProject: "alpha",
 		Members: []state.ThinkTankMember{
 			{AgentID: agentID, AgentName: "First", Project: "alpha", Cap: 1},

@@ -34,7 +34,7 @@ func createTestRoom(t *testing.T, srv *Server, agents []string, limit int) strin
 	for _, id := range agents {
 		members = append(members, state.ThinkTankMember{AgentID: id, AgentName: id, Project: "tmpproj", Cap: limit, MayLeave: true})
 	}
-	d, err := srv.stateStore.CreateThinkTank(state.ThinkTankCreate{CommandID: "c1", Goal: "Choose a queue",
+	d, _, err := srv.stateStore.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "c1", Goal: "Choose a queue",
 		OriginProject: "tmpproj", Members: members})
 	if err != nil {
 		t.Fatalf("CreateThinkTank: %v", err)
@@ -236,7 +236,7 @@ func TestThinkTankEngineLaunchesNewParticipantAndJudge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := srv.stateStore.CreateThinkTank(state.ThinkTankCreate{CommandID: "j", Goal: "Decide", OriginProject: "tmpproj",
+	d, _, err := srv.stateStore.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "j", Goal: "Decide", OriginProject: "tmpproj",
 		JudgeConfig: config, Members: []state.ThinkTankMember{
 			{AgentID: existing, AgentName: "Existing", Project: "tmpproj", Cap: 1},
 			{AgentID: fresh, AgentName: "New agent", Project: "tmpproj", Cap: 1, SetupConfig: config},
@@ -419,7 +419,7 @@ func TestThinkTankResumeCompensatesCommittedRefusal(t *testing.T) {
 func TestThinkTankEndDuringFailedResumeAdmitsJudge(t *testing.T) {
 	srv, promptLog, ids, _ := thinkTankTestServer(t)
 	agents := strings.Split(ids, ",")
-	d, err := srv.stateStore.CreateThinkTank(state.ThinkTankCreate{
+	d, _, err := srv.stateStore.CommitThinkTankCreate(state.ThinkTankCreate{
 		CommandID: "end-during-resume", Goal: "Choose", OriginProject: "tmpproj",
 		JudgeConfig: `{"role":"impl","project":"tmpproj","interface":"chat"}`,
 		Members: []state.ThinkTankMember{
@@ -506,7 +506,7 @@ func TestThinkTankOpeningsRunConcurrently(t *testing.T) {
 	for _, id := range agents {
 		members = append(members, state.ThinkTankMember{AgentID: id, AgentName: id, Project: "tmpproj", Cap: 2, MayLeave: true})
 	}
-	d, err := srv.stateStore.CreateThinkTank(state.ThinkTankCreate{CommandID: "open", Goal: "Choose", OriginProject: "tmpproj", Openings: true, Members: members})
+	d, _, err := srv.stateStore.CommitThinkTankCreate(state.ThinkTankCreate{CommandID: "open", Goal: "Choose", OriginProject: "tmpproj", Openings: true, Members: members})
 	if err != nil {
 		t.Fatal(err)
 	}

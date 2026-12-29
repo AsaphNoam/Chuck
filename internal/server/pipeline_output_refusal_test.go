@@ -19,7 +19,7 @@ import (
 func TestRoomLoopAcceptsOutputWhileJudgeLaunchIsBlocked(t *testing.T) {
 	srv, _ := wakeTestServer(t)
 	gate := gateAdapter(t, srv)
-	blocked, err := srv.stateStore.CreateThinkTank(state.ThinkTankCreate{
+	blocked, _, err := srv.stateStore.CommitThinkTankCreate(state.ThinkTankCreate{
 		CommandID: "blocked-judge", Goal: "Choose", OriginProject: "tmpproj",
 		JudgeConfig: `{"role":"impl","project":"tmpproj","interface":"chat"}`,
 		Members: []state.ThinkTankMember{

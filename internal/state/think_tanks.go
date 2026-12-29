@@ -615,20 +615,13 @@ func thinkTankCreateIntent(c ThinkTankCreate) string {
 	return string(raw)
 }
 
-// CreateThinkTank persists setup intent and reserved identities before any
-// launch effect (TS-14.R2). An exact replay of CommandID returns the original
-// room; a different request under the same id is a conflict.
-func (s *Store) CreateThinkTank(c ThinkTankCreate) (ThinkTankDetail, error) {
-	d, _, err := s.CommitThinkTankCreate(c)
-	return d, err
-}
-
 func NewThinkTankStorageCommandID() (string, error) {
 	return newThinkTankID("ttcmd_", 16)
 }
 
-// CommitThinkTankCreate reports whether this call inserted the room so a
-// replay never repeats retention, publication or scheduling.
+// CommitThinkTankCreate persists setup intent and reserved identities before
+// any launch effect (TS-14.R2). The insertion flag lets callers distinguish a
+// new room from a replay and publish or schedule once.
 func (s *Store) CommitThinkTankCreate(c ThinkTankCreate) (ThinkTankDetail, bool, error) {
 	// Standalone creation cannot claim a pipeline origin (TS-14.R19).
 	c.PipelineRunID, c.PipelineStageID, c.PipelineTaskID, c.StageContext = "", "", "", ""

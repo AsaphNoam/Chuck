@@ -13,7 +13,7 @@ func TestThinkTankRoomListHeadStaysFixedAcrossReplacement(t *testing.T) {
 	st, _ := newTestStore(t)
 	makeRoom := func(key string) string {
 		t.Helper()
-		d, err := st.CreateThinkTank(ThinkTankCreate{CommandID: key, Goal: "Decide", OriginProject: "p",
+		d, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: key, Goal: "Decide", OriginProject: "p",
 			Members: []ThinkTankMember{ttMember("a", 1), ttMember("b", 1)}})
 		if err != nil {
 			t.Fatal(err)
@@ -56,7 +56,7 @@ func TestThinkTankBriefProvenanceSurvivesReorderAndRoomCapture(t *testing.T) {
 		t.Fatal(err)
 	}
 	zero, one := 0, 1
-	room, err := st.CreateThinkTank(ThinkTankCreate{CommandID: "room", Actor: editor, CallerIntent: []byte("edited setup"),
+	room, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: "room", Actor: editor, CallerIntent: []byte("edited setup"),
 		Goal: "Decide", OriginProject: "p", JudgeConfig: `{"backend":"claude"}`, JudgeInstructions: "Edited judge",
 		JudgeBriefSource: &ThinkTankBriefRef{TemplateID: first.ID, Judge: true},
 		Members: []ThinkTankMember{
@@ -95,7 +95,7 @@ func TestThinkTankGoalCleanupRunsAfterCommitAndRetriesExactCopy(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d, err := st.CreateThinkTank(ThinkTankCreate{CommandID: "cleanup", Goal: "Decide", OriginProject: "p",
+	d, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: "cleanup", Goal: "Decide", OriginProject: "p",
 		Members: []ThinkTankMember{ttMember("a", 1), ttMember("b", 1)}, Attachments: []attachment.Descriptor{retained}})
 	if err != nil {
 		t.Fatal(err)

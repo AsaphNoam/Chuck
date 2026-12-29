@@ -56,7 +56,7 @@ func TestThinkTankTemplateSaveFromDraftAndRoom(t *testing.T) {
 		t.Fatalf("unrecoverable existing chat err = %v", err)
 	}
 
-	room, err := st.CreateThinkTank(ThinkTankCreate{CommandID: "room", Goal: "Pick storage", OriginProject: "alpha",
+	room, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: "room", Goal: "Pick storage", OriginProject: "alpha",
 		JudgeConfig: `{"role":"judge","project":"alpha","backend":"claude","interface":"chat"}`,
 		Members: []ThinkTankMember{
 			{AgentName: "Cy", Project: "alpha", Cap: 1, MayLeave: true, Instructions: "Be brief.",
@@ -176,7 +176,7 @@ func TestThinkTankTemplateRoomSaveAfterMemberSwitch(t *testing.T) {
 	if err := st.WriteAgent(ari); err != nil {
 		t.Fatal(err)
 	}
-	room, err := st.CreateThinkTank(ThinkTankCreate{CommandID: "room", Goal: "Pick storage", OriginProject: "alpha",
+	room, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: "room", Goal: "Pick storage", OriginProject: "alpha",
 		Members: []ThinkTankMember{{AgentID: "a", AgentName: "Ari", Project: "alpha", Cap: 2},
 			{AgentName: "Bea", Project: "alpha", Cap: 1, SetupConfig: `{"backend":"codex"}`}}})
 	if err != nil {
