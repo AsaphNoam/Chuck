@@ -65,6 +65,12 @@ Follow the selected skill. Archives are not live queues.
   The shared receipt and logs are under `server-package-extraction/exec-package-1/`
   in project resources.
 
+- **Combined R87 room review and R88 task verification.** Isolated
+  `633010dd` passed both SQLite variants in `make test` and `make build`
+  with the committed embed. The pin includes R87 review tests `41839b3d`.
+  The pin and logs are under `server-package-extraction/r88/` in
+  project resources. The full Go and build slot is released.
+
 ## Active change
 
 - [Antigravity model import](../ready-changes/antigravity-model-import.md) —
@@ -200,8 +206,8 @@ Follow the selected skill. Archives are not live queues.
   committed source and launch or activation outcomes. The typed inventories cover room
   dispatch, exit, settlement and teardown order. Isolated controls detected a forbidden
   Server import, duplicate runtime control and omitted failure retry. Evidence is under
-  `server-package-extraction/r87/` in project resources. Combined Go suites and build
-  remain for the integration pin.
+  `server-package-extraction/r87/` in project resources. Both full Go variants
+  and the build passed on the pin under [Current position](#current-position).
   R87 review of `c55039b2` closed with ROOM-DISPATCH-1 (TS-01.R87/R91,
   TS-06.R35, INV §§5/16/17). The slow setup test now checks the dispatch claim
   during and after launch. Busy-room and full-pool retries are checked separately.
@@ -219,8 +225,8 @@ Follow the selected skill. Archives are not live queues.
   cleanup. The R91 inventories cover task startup recovery, guarded execution, the
   dispatch tick and the application import boundary. Isolated controls detected a
   forbidden Server import, duplicate runtime control and omitted task-start retry.
-  Evidence is under `server-package-extraction/r88/` in project resources. The combined
-  Go and build pin includes the R87 review tests at `41839b3d`.
+  Evidence is under `server-package-extraction/r88/` in project resources. Both full Go variants
+  and the build passed on the pin under [Current position](#current-position).
   R89 quota follows R88 review. R90 assesses Follow-ups and submission separately.
 
 - [Agent Think Tank operations](../ready-changes/agent-think-tank-operations.md) —
