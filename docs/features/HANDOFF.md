@@ -71,8 +71,10 @@ Follow the selected skill. Archives are not live queues.
   checks passed with local Node 22.23.1. Packaged checks on pinned Node 22.22.0,
   predecessor installs and archive size comparisons are owed. The installed
   resolver now rejects absolute overrides into the managed runtime, including
-  symlink launchers. Provider resolver tests passed. R86 leaves selection and
-  environment composition in Server while agentlife owns claimed execution.
+  symlink launchers. Provider resolver tests passed. The chat and isolated ACP
+  child builder requires the resolved absolute launcher and reapplies it after
+  all adapter environment layers. Focused plain and FTS5 runtime checks passed.
+  R86 leaves selection in Server while agentlife owns claimed execution.
   Next, remove bundled runtime selection across launch, auth and probes, update
   setup and repair surfaces, and qualify the adapter operations under TS-04.R149.
 

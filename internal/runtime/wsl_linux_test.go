@@ -25,13 +25,14 @@ func TestWSLAdapterStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := &ChatRuntime{}
-	if _, err := c.spawnCmd(ad, LaunchSpec{}); err == nil {
+	spec := LaunchSpec{ProviderExecutable: filepath.Join(linux, "codex")}
+	if _, err := c.spawnCmd(ad, spec); err == nil {
 		t.Fatal("accepted a Windows-only adapter")
 	}
 	if err := os.WriteFile(filepath.Join(linux, "codex-acp"), []byte("#!/bin/sh\necho linux\n"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	cmd, err := c.spawnCmd(ad, LaunchSpec{})
+	cmd, err := c.spawnCmd(ad, spec)
 	if err != nil {
 		t.Fatal(err)
 	}

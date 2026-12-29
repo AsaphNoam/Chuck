@@ -377,9 +377,10 @@ func TestCodexDeveloperInstructionsEnv(t *testing.T) {
 	}
 
 	base := LaunchSpec{
-		Cwd:          t.TempDir(),
-		BackendType:  "codex-acp",
-		SystemPrompt: "Project context\n\nAct as reviewer.",
+		Cwd:                t.TempDir(),
+		BackendType:        "codex-acp",
+		ProviderExecutable: filepath.Join(t.TempDir(), "codex"),
+		SystemPrompt:       "Project context\n\nAct as reviewer.",
 		Env: []string{
 			"HOME=/x",
 			`CODEX_CONFIG={"model":"gpt-5.5","developer_instructions":"Keep commits small."}`,
@@ -429,6 +430,31 @@ func TestCodexDeveloperInstructionsEnv(t *testing.T) {
 // FS-09.R43/R44, TS-04.R20/R21: a codex-acp start refreshes its dedicated
 // CODEX_HOME profile from the personal Codex setup immediately before its
 // process starts.
+func TestSpawnPinsTheSelectedProviderAfterEnvironmentComposition(t *testing.T) {
+	for _, tc := range []struct{ backend, key string }{
+		{"claude-acp", "CLAUDE_CODE_EXECUTABLE"},
+		{"codex-acp", "CODEX_PATH"},
+	} {
+		t.Run(tc.backend, func(t *testing.T) {
+			ad, _ := backend.For(tc.backend)
+			c := NewChatRuntime(nil)
+			spec := LaunchSpec{Cwd: t.TempDir(), RuntimeEnv: []string{tc.key + "=/private/provider"}}
+			var ae *APIError
+			if _, err := c.spawnCmd(ad, spec); !errors.As(err, &ae) || ae.Code != CodeProviderExecutableMissing {
+				t.Fatalf("spawn without selected executable: %v", err)
+			}
+			spec.ProviderExecutable = filepath.Join(t.TempDir(), "external-provider")
+			cmd, err := c.spawnCmd(ad, spec)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if selected := envValue(cmd.Env, tc.key); selected != spec.ProviderExecutable {
+				t.Fatalf("spawn selected %q, want %q", selected, spec.ProviderExecutable)
+			}
+		})
+	}
+}
+
 func TestCodexSpawnRefreshesProfile(t *testing.T) {
 	st, err := state.Open(t.TempDir())
 	if err != nil {

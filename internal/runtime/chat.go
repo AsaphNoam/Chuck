@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -169,6 +170,14 @@ func (c *ChatRuntime) adapterFor(backendType string) (backend.BackendAdapter, er
 // runs in its own group so the runtime can signal the whole tree.
 func (c *ChatRuntime) spawnCmd(ad backend.BackendAdapter, spec LaunchSpec) (*exec.Cmd, error) {
 	bin, args := c.command, c.cmdArgs
+	provider, usesProvider := providerexec.ForBackendType(ad.Type())
+	if usesProvider && c.command == "" && !filepath.IsAbs(spec.ProviderExecutable) {
+		return nil, &APIError{
+			Code:    CodeProviderExecutableMissing,
+			Message: fmt.Sprintf("No %s executable was selected. Check the provider in Chuck Settings, then retry.", provider.Name),
+			Details: map[string]any{"provider": provider.ID},
+		}
+	}
 	if bin == "" {
 		bin, args = backend.LaunchCommand(ad, os.Getenv(providerexec.RuntimeRootEnv))
 		// A directly launched installed adapter runs the executable the shared
@@ -208,6 +217,9 @@ func (c *ChatRuntime) spawnCmd(ad backend.BackendAdapter, spec LaunchSpec) (*exe
 	// keys (each such key is listed in StripEnvKeys — see backend.ExtraEnvProvider).
 	if ep, ok := ad.(backend.ExtraEnvProvider); ok {
 		env = append(env, ep.ExtraEnv(spec.ModelID, spec.SkipPerms)...)
+	}
+	if usesProvider && spec.ProviderExecutable != "" {
+		env = append(stripEnv(env, provider.EnvKey), provider.EnvKey+"="+spec.ProviderExecutable)
 	}
 	cmd.Env = env
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
