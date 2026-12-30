@@ -346,3 +346,12 @@ upgrade verification, the two waivers and the checks still owed.
   [attempt notes](./RELEASE-v0.33.0-notes.md)
   and the preparation record above.
   v0.32.0 remains the latest installer release.
+
+## v0.34.0 preparation and publication
+
+The v0.33.0 tag stayed at `c3870f84`. Preparation `41cb5030` followed the adapter
+repair, Side Chat, message times and Antigravity changes. Independent review found
+lost parent evidence. Repair `f300767f` and [closure](../reviews/architecture/v0.33.0-next.json)
+at `041843c3` completed the formal gate. The operator approved main and v0.34.0 after
+closure. [Publication evidence](./RELEASE-v0.34.0-notes.md) supersedes the earlier
+installer status. CI-034-CODEX-1 remains in the live handoff.

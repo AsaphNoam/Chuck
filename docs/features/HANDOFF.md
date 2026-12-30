@@ -28,18 +28,11 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
-- **v0.34.0 formal candidate (2026-12-30).** See [scope and publisher checks](../archive/state/RELEASE-v0.34.0-notes.md).
-  Combined architectural review of `41cb5030` is complete and ARCH-POST033-1 is closed in the
-  [receipt](../archive/reviews/architecture/v0.33.0-next.json).
-  Next, the publisher must verify the gate on the final commit.
-  Preparation creates no tag and pushes nothing. The [v0.33.0 attempt](../archive/state/HANDOFF-through-2026-12-30.md#v0330-publication-attempt)
-  left v0.32.0 as the latest installer release.
-- **v0.34.0 acceptance decisions (2026-12-30).** The operator renewed the Android keyboard and
-  Ubuntu waivers and deferred the signed-in packaged Claude and Codex and physical paired-phone
-  [Side Chat checks](ACCEPTANCE-GATES.md#side-chat), all for v0.34.0 only. The release owner can
-  continue formal preparation and checks, including the combined architectural review. The
-  operator authorized publication of main and v0.34.0 after formal checks. Preserve the public
-  v0.33.0 tag.
+- **v0.34.0 published (2026-12-30).** [Installers and verification](../archive/state/RELEASE-v0.34.0-notes.md)
+  cover the tagged commit `041843c3`. Release CI passed. Main CI failed on Codex resume.
+  Route CI-034-CODEX-1 to /fix. See [Review findings](#review-findings).
+  The Android and Ubuntu waivers and signed-in and physical phone Side Chat deferrals
+  apply to v0.34.0 only.
 - **Still owed.** None of these has been run.
   - SKILL-PICK-IME-1 on a physical Android phone. The finding stays open.
   - Ubuntu desktop, SSH and signed-in provider [rows](ACCEPTANCE-GATES.md#ubuntu-lts-releases) on
@@ -1690,6 +1683,19 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
+### CI-034-CODEX-1 — Codex resume diagnostic — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** — CI-034-CODEX-1 (INV §12). [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/52799921409/job/163434477492)
+  failed on `041843c3` in plain Go at `internal/runtime/chat_test.go:1526`,
+  `TestCodexAppServerStartupFailureRequiresExplicitEvidence`. A peer reports an unrecognized
+  app-server subcommand and exits before the initialize write. Resume returns a broken pipe
+  and loses the typed incompatibility and CLI repair guidance (FS-09.R104, TS-04.R12/R22).
+  In `internal/runtime/chat.go`, startupFailure returns local write errors before checking
+  explicit stderr evidence. Cover both early write failure and EOF deterministically.
+  Generic private diagnostics must stay redacted and unclassified. Local suites passed
+  before publication. Keep open until repaired and verified. Log in project resources
+  at `release-v0.34.0/ci-failed.log`.
+
 ### ARCH-POST033 — v0.34.0 combined review at `41cb5030` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 `f300767f` repaired ARCH-POST033-1. The [original receipt](../archive/reviews/architecture/v0.33.0-next.json)
@@ -2418,8 +2424,8 @@ Editing that older release is separate publication work.
 
 ## Release record
 
-Latest published version is [v0.32.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.32.0)
-at `8782f11e`. The annotated tag `Release v0.32.0` (`f197ba5b`) and main (`0c9e7530..8782f11e`,
-281 commits) were pushed atomically on 2026-12-26. The
-[release notes](../archive/state/RELEASE-v0.32.0-notes.md) record publication, artifact and Mac
-upgrade verification, the two waivers and the checks still owed.
+[v0.34.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.34.0) is published at
+`041843c3`. Main advanced 33 commits from `c3870f84` atomically with annotated tag
+`634b28c6` on 2026-12-30. [Publication evidence](../archive/state/RELEASE-v0.34.0-notes.md)
+and [preparation history](../archive/state/HANDOFF-through-2026-12-30.md#v0340-preparation-and-publication)
+record the checks and limits. Main CI remains red on CI-034-CODEX-1.
