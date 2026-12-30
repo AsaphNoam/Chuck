@@ -61,7 +61,7 @@ Follow the selected skill. Archives are not live queues.
 ## Active change
 
 - [Side Chat and parent status](../ready-changes/side-chat.md) — FS-25 and TS-17
-  reviewed through `7674fd65`. SIDE-CHAT awaits `/fix` in [Review findings](#review-findings).
+  reviewed through `7674fd65` and repaired in `1a34ed9a`. See [Review findings](#review-findings).
   The four checkpoints cover
   identity reservations, persistent launch and input recovery, shared parent coverage
   and Status, and desktop and paired-phone journeys with annotation, promotion and
@@ -1682,44 +1682,22 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### SIDE-CHAT — [Side Chat and parent status](../ready-changes/side-chat.md) at `b91eb87e..7674fd65` — open — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### SIDE-CHAT — [Side Chat and parent status](../ready-changes/side-chat.md) at `b91eb87e..7674fd65` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Route the whole unit to `/fix` under FS-25.R1–R4/R8–R20, TS-17.R1–R14 and INV §§1–11, 13–24.
+Repair `1a34ed9a` closes the four implementation findings.
+SIDE-CHAT-1 restores editable input on definite refusal and keeps uncertain creation
+bound to its saved command. SIDE-CHAT-2 carries the cancellation across link changes
+and lets a claimed check finish as history. SIDE-CHAT-3 shows invalidated and pending
+coverage until successful settlement. SIDE-CHAT-4 bounds native discovery, lets Stop
+cancel it, and validates transcript submit without a native scan.
 
-1. **Must fix — Saved creation can lock out New.** In `StartSideChat.tsx`, lose the POST
-   before reservation, then change the parent plan and retry. Lookup returns 404 and the
-   saved POST returns 409. The catch clears a refused command only when `!draft.command`.
-   Chrome showed only Check creation and Retry saved command even after the server asked
-   for a new route. Reconcile definite non-acceptance, restore the editable draft or tray
-   and refresh preflight. Keep uncertain and published commands bound to the same child.
-   Test both outcomes across reload (FS-25.R8/R16, TS-17.R4, INV §§18/19).
-2. **Must fix — Unsent Status disappears silently.** Queue Status behind a busy child,
-   then disable following or promote. The `side_chat_cancel_status` trigger records cancellation
-   on the old version. `sideChatContextProjection` reads only the new version or returns
-   immediately for promotion, and `SideChatControls` clears the local outcome. Surface
-   the cancellation on both clients. Verify no prompt and distinguish a check that won
-   the write claim (FS-25.R20, TS-17.R10, INV §§1/8/17). The wire test exercises
-   explicit Cancel and toggles following only after the later check runs.
-3. **Must fix — Context changes are invisible.** After child rewind or native replacement,
-   `side_chat_status.go` returns `continuity_changed` with a reason, but `sideChat/api.ts`
-   and `SideChatControls.tsx` ignore it and `context_pending`. The old evidence time
-   remains without warning. Render the reset and pending states on both clients and
-   verify that only successful settlement shows rebuilt coverage (FS-25.R16–R17,
-   TS-17.R9/R14, INV §§1/8/11).
-4. **Must fix — Unbounded native planning also affects transcript starts.** Under the
-   parent lifecycle claim, `side_chat_launch.go:sideChatFork` loads all events, then
-   `CloneCompletedPrefix` loads them again for a candidate. Preflight and submit both
-   do this before transcript selection takes effect. Long fork-capable histories can
-   exhaust memory and block Stop. Bound and cancel discovery and prefix work, offer
-   explicit transcript start when a cut exceeds the budget, and test a long parent
-   with concurrent Stop (FS-25.R4, TS-17.R3, INV §§5/16).
-
-Focused FTS5 server Side Chat tests passed with the browser overlay. Independent Chrome
-at 1024px and paired routes at 390px passed creation, keyboard following, touch Status
-reuse, annotation replay, promotion and separate permissions with fake ACP. Project
-resources `side-chat-review-7674/` include the seeded stale-plan reproduction in
-`ui-integrated.mjs`, `stale.png` and `tests.log`. Signed-in providers and physical phone
-remain [open](ACCEPTANCE-GATES.md#side-chat).
+The independent fix check covered reload, the split-view transition, the write claim
+and history folding. Both full Go variants, focused FTS5 race tests, 2,075 UI
+tests, and the embed and binary build passed. Chrome desktop and authenticated
+paired-phone routes passed with fake ACP.
+Two UI regressions fail on `775d1eef`. Evidence is in project resources under
+`side-chat-fix-775d1eef/`. Signed-in providers and physical phone remain
+[open](ACCEPTANCE-GATES.md#side-chat).
 
 ### SIDE-CHAT-DESIGN — Side Chat design at `5e17e64a` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
@@ -2412,6 +2390,11 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   at 360, 390 and 430px (TS-08.R180, INV §§13/17). The rendered suite went from 41/45 to 45/45.
 
 ## Blocked on human
+
+- **Side Chat acceptance.** The provider qualification operator owns the signed-in
+  packaged Claude and Codex runs, and the paired-device operator owns the physical
+  phone run in the [Side Chat acceptance gates](ACCEPTANCE-GATES.md#side-chat).
+  Full acceptance stays open pending those receipts.
 
 - **v0.33.0 recovery.** The tag is public. After repair the operator must approve
   the replacement version and push scope. Keep the existing tag intact. Local main
