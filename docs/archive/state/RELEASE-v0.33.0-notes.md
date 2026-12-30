@@ -63,3 +63,9 @@ published v0.32.0 adapter with all three SHA-256 pins matching, including final
 The isolated v0.32.0 dashboard passed at migration 110. Public v0.33.0 archives,
 checksums, manifests, upgrade and rollback remain unverified. Logs are in project
 resources under `release-v0.33.0/publication-c3870f84/`.
+
+[Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/52744125064) passed at the tagged
+commit. [Release diagnostics](https://github.com/AsaphNoam/Chuck/actions/runs/52744112903/job/163252363591)
+confirmed that GitHub could not allocate a macOS arm64 runner. No Mac steps ran.
+The release workflow failed and skipped publication. The later patch repair and CI
+coverage in `926b2b88` and `6846b5ad` are outside the tag.
