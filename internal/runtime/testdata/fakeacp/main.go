@@ -618,6 +618,10 @@ func handle(msg *rpcMessage) {
 			respond(*msg.ID, map[string]any{})
 			return
 		}
+		if raw := os.Getenv("FAKEACP_MODEL_RAW_REPLY"); raw != "" && setParams.ConfigID == "model" {
+			respond(*msg.ID, json.RawMessage(raw))
+			return
+		}
 		// FAKEACP_CONFIG_CHUNK_FIRST streams turn output before the reply, as a
 		// provider applying a setting mid-turn may; FAKEACP_CONFIG_NO_REPLY applies
 		// the value and never answers (TS-03.R37).

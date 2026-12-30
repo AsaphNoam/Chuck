@@ -832,7 +832,9 @@ checks visible until evidenced.
 On the Mac release host verify the latest stable agy for that platform against
 Google's manifest and signature in temporary storage. Exercise FS-09.A75 with
 isolated homes and a placeholder API key. Record CLI version, discovery count,
-launch and load results. Require a pass before tagging. Never install over the
+launch and load results. Require command success and an explicit pass from
+`TestInstalledAntigravityModel` before tagging. A skip or no match fails the
+release check. Never install over the
 operator's CLI, use personal credentials or send a paid prompt. Keep ordinary Go
 tests offline and retain separate signed-in and WSL2 acceptance.
 

@@ -27,4 +27,9 @@ tar -xOzf "$work/agy.tar.gz" antigravity > "$work/agy"
 chmod 700 "$work/agy"
 codesign --verify -R='anchor apple generic and certificate leaf[subject.OU] = "EQHXZ8M8AV"' "$work/agy"
 CHUCK_TEST_AGY="$work/agy" CHUCK_TEST_AGY_VERSION="$version" \
-  go test -tags sqlite_fts5 -count=1 -timeout=90s -v ./internal/runtime -run '^TestInstalledAntigravityModel$'
+  go test -tags sqlite_fts5 -count=1 -timeout=90s -v ./internal/runtime -run '^TestInstalledAntigravityModel$' \
+  | tee "$work/test.log"
+if ! grep -Eq '^--- PASS: TestInstalledAntigravityModel \([0-9.]+s\)$' "$work/test.log"; then
+  echo "Antigravity release check requires a pass from TestInstalledAntigravityModel" >&2
+  exit 1
+fi

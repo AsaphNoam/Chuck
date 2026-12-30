@@ -1,11 +1,13 @@
 package runtime
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"os/exec"
 	"regexp"
+	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/state"
 )
@@ -73,20 +75,80 @@ func invalidAntigravityStart(message string) error {
 // Only evidence from this reply can confirm the requested model. Repeated
 // selection fields are ambiguous, even if the last one would match.
 func antigravityModelReply(result json.RawMessage) sessionConfigAdvertisement {
-	options, _ := readConfigOptions(result)
-	ad := sessionConfigAdvertisement{}
-	for _, option := range options {
-		id := option.key()
-		if id == "model" || id == "thought_level" {
-			if _, duplicate := ad[id]; duplicate || (option.ConfigID != "" && option.ConfigID != id) {
-				return nil
+	fields := antigravityReplyFields(result, "configOptions")
+	var options []json.RawMessage
+	if json.Unmarshal(fields["configOptions"], &options) != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	for _, raw := range options {
+		fields := antigravityReplyFields(raw, "id", "configId", "currentValue")
+		if fields == nil {
+			return nil
+		}
+		id, configID := antigravityReplyString(fields["id"]), antigravityReplyString(fields["configId"])
+		if id == "" {
+			id = configID
+		}
+		if id != "model" && id != "thought_level" && configID != "model" && configID != "thought_level" {
+			continue
+		}
+		if seen[id] || (fields["configId"] != nil && configID != id) ||
+			(fields["id"] != nil && antigravityReplyString(fields["id"]) != id) ||
+			!unambiguousAntigravityValue(fields["currentValue"]) {
+			return nil
+		}
+		seen[id] = true
+	}
+	return decodeSessionConfigOptions(result)
+}
+
+// Inspect the wire fields before encoding/json can collapse duplicate keys.
+// Match the same case-insensitive field names as the shared struct decoder.
+func antigravityReplyFields(raw json.RawMessage, names ...string) map[string]json.RawMessage {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if token, err := dec.Token(); err != nil || token != json.Delim('{') {
+		return nil
+	}
+	fields := make(map[string]json.RawMessage, len(names))
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return nil
+		}
+		var value json.RawMessage
+		if dec.Decode(&value) != nil {
+			return nil
+		}
+		for _, name := range names {
+			if strings.EqualFold(key.(string), name) {
+				if fields[name] != nil {
+					return nil
+				}
+				fields[name] = value
+				break
 			}
 		}
-		if id != "" {
-			ad[id] = normalizeConfigValue(option.CurrentValue)
-		}
 	}
-	return ad
+	return fields
+}
+
+func antigravityReplyString(raw json.RawMessage) string {
+	var value string
+	_ = json.Unmarshal(raw, &value)
+	return value
+}
+
+func unambiguousAntigravityValue(raw json.RawMessage) bool {
+	if antigravityReplyString(raw) != "" {
+		return true
+	}
+	fields := antigravityReplyFields(raw, "id", "value")
+	id, value := antigravityReplyString(fields["id"]), antigravityReplyString(fields["value"])
+	if fields["id"] != nil && fields["value"] != nil {
+		return id != "" && id == value
+	}
+	return id != "" || value != ""
 }
 
 // agy lists variants as one ID, but can acknowledge the selection as two

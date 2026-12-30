@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -108,6 +109,47 @@ func TestAntigravitySplitModelReadback(t *testing.T) {
 		ad := antigravityModelReply(json.RawMessage(`{"configOptions":[` + tc.options + `]}`))
 		if antigravityModelMatches(ad, requested) != tc.want {
 			t.Errorf("options %s: want confirmation %t", tc.options, tc.want)
+		}
+	}
+}
+
+func TestAntigravityRefusesAmbiguousModelReadback(t *testing.T) {
+	const selected = `[{"id":"model","currentValue":"gemini-4-neon"},%s]`
+	const medium = `{"id":"thought_level","currentValue":"medium"}`
+	for _, tc := range []struct{ name, reply string }{
+		{"duplicate list", `{"configOptions":[],"configOptions":` + fmt.Sprintf(selected, medium) + `}`},
+		{"duplicate current value", fmt.Sprintf(`{"configOptions":`+selected+`}`, `{"id":"thought_level","currentValue":"high","CurrentValue":"medium"}`)},
+		{"conflicting identifiers", fmt.Sprintf(`{"configOptions":`+selected+`}`, `{"id":"other","configId":"thought_level","currentValue":"high"},`+medium)},
+		{"duplicate identifier", fmt.Sprintf(`{"configOptions":`+selected+`}`, `{"id":"thought_level","id":"other","currentValue":"high"},`+medium)},
+		{"conflicting wrapped value", fmt.Sprintf(`{"configOptions":`+selected+`}`, `{"id":"thought_level","currentValue":{"id":"medium","value":"high"}}`)},
+		{"duplicate wrapped identifier", fmt.Sprintf(`{"configOptions":`+selected+`}`, `{"id":"thought_level","currentValue":{"id":"high","id":"medium"}}`)},
+	} {
+		for _, path := range []string{"start", "resume"} {
+			t.Run(tc.name+"/"+path, func(t *testing.T) {
+				prompts := filepath.Join(t.TempDir(), "prompts")
+				c, spec, configLog := newAntigravityTest(t, "FAKEACP_MODEL_RAW_REPLY="+tc.reply, "FAKEACP_PROMPT_LOG="+prompts)
+				spec.ModelID = "gemini-4-neon-medium"
+				ctx := context.Background()
+				var handle *Handle
+				var err error
+				if path == "start" {
+					handle, err = c.Start(ctx, spec)
+				} else {
+					handle, err = c.Resume(ctx, spec, "prior-session")
+				}
+				if handle != nil {
+					c.Stop(ctx, handle.AgentID)
+				}
+				if got := modelCalls(t, configLog); len(got) != 1 || got[0] != spec.ModelID {
+					t.Fatalf("model calls = %v, want one request for %q", got, spec.ModelID)
+				}
+				if !errors.Is(err, ErrSettingUnconfirmed) {
+					t.Errorf("model confirmation error = %v, want ErrSettingUnconfirmed", err)
+				}
+				if _, err := os.Stat(prompts); !errors.Is(err, os.ErrNotExist) {
+					t.Errorf("prompt log stat = %v, want no prompts sent", err)
+				}
+			})
 		}
 	}
 }

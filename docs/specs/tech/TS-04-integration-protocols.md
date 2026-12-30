@@ -3339,6 +3339,8 @@ extend only R116's exact model comparison. Keep sending the complete ID. Accept
 literal equality or a fresh, unambiguous `session/set_config_option` reply with
 nonempty `model` and `thought_level` values whose exact hyphen join is the requested
 ID. Accept split levels low, medium, high and xhigh as evidenced by installed agy.
+Check the wire fields before normalizing the advertisement. Repeated selection
+fields or conflicting aliases invalidate the reply.
 Never infer a level from prior options or strip a suffix to accept family alone.
 Keep the actual option map for subsequent controls and the complete selected ID
 for restoration. Retain connected-source qualification and all other provider rules.

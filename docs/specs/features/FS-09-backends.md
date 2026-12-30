@@ -1385,7 +1385,8 @@ implementation but cannot activate a production route.
   checks compare imported IDs with the provider's list and launch a non-default choice.
 
 - **A75** (R109) — Replay captured Antigravity model selection replies and
-  vary the family, level and completeness. Exercise discovery, launch and native
+  vary the family, level and completeness. Verify ambiguous replies refuse
+  launch and resume before any prompt. Exercise discovery, launch and native
   resume with a real isolated CLI under TS-06.R52. Verify both values after load.
 
 ## 6. Deviations & open decisions
