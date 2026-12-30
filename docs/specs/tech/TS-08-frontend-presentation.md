@@ -2995,6 +2995,13 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   `waiting`; the `preview` slot holds the work area. `:has()` limits equal rows to grids without
   taller cards.
 
+- **R202 — One group order.** For FS-02.R94, `groupAgents` takes the project's `group_order` and is the
+  only place that sorts groups; the grid, phone project page and sibling switcher pass it.
+  `useGroupReorder` owns the held group, preview order and folding. It hides card areas instead of
+  unmounting them, so open panes keep their state, and it is separate from the card drag context. The
+  order is saved through TS-03.R102 with an optimistic project-cache update, one write at a time.
+  Movement animates 180ms and not under reduced motion.
+
 ## 3. Interfaces & data shapes
 
 ### 3.1 Cascade and file contract

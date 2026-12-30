@@ -747,6 +747,15 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   focused race runs, all UI tests, styles, types, spec checks, build, and a real-server Chromium
   journey in four appearances at 1024 and 1440 px (heights, overflow, contrast at least 4.5:1).
   The journey is `agent-cards/live.sh` in project resources. No live provider session was used.
+- **GROUP-ORDER** — a project's named groups can be reordered by drag, arrow keys or the header menu
+  (operator approved the mockup on 2026-12-30). FS-02.R94/A76, TS-02.R27, TS-03.R98/R102,
+  TS-08.R202. The order is a `group_order` list on the project file, not in `layout.json`, so the
+  phone can read it and a stale desktop window cannot overwrite it. Look closely at
+  `useGroupReorder` (folding, pointer tracking, edge scrolling), at group rename keeping the place,
+  and at concurrent project writes under `configMu`. Another open desktop window shows a new order
+  only when next focused. Checks: both Go variants, all UI tests, styles, types, spec checks, build,
+  and a real-server Chromium journey (`group-order/live.sh` in project resources). The phone order is
+  covered by a component test, not a paired phone.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

@@ -788,6 +788,22 @@ last matching agent changes status the grid returns to all agents. Filtering cha
 membership, collapse choice or open pane, and dragging is unavailable during it. Group headers keep
 R18's summary.
 
+**R94 — Group order.** On a scoped desktop project page a person can reorder the project's named groups.
+A grip beside a named group's heading appears on hover or keyboard focus. Dragging it folds every
+group to its heading, keeps the held heading under the pointer, marks the landing place, and restores
+the groups on release; Escape or a lost pointer cancels. With the grip focused, Up and Down move the
+group one place and the new position is announced. A named group's header menu (R77, R87) adds **Move
+up**, **Move down** and **Sort groups A–Z**, each disabled when it would change nothing. Folding changes
+no collapse choice (R82) or open pane.
+Each active project keeps one order, shown on its desktop page, phone page (FS-20.R45) and sibling
+switcher (FS-03.R98). Until a group is moved the order is alphabetical; Sort returns to that. In a
+custom order a group not yet placed follows the placed ones, alphabetically, and Ungrouped is always
+last and cannot move. Renaming a group keeps its place; merging it into another keeps the other's.
+Reordering changes no membership or card order. It is unavailable while a status filter is on (R93),
+in an unconfigured or archived project, on the all-projects grid and from the phone. A failed save
+reports the error and restores the saved order. Another desktop window shows a new order when it is
+next focused; a connected phone updates live. This extends R18's section order.
+
 ## 5. Acceptance criteria
 
 **A1.** Launching an agent adds its card within ~1s with no manual refresh; a status change flips the
@@ -1270,6 +1286,13 @@ newer one. Cancelled and failed turns and upgraded chats show none.
 **A75** (R93) — The header counts match the cards, zero counts are absent, and choosing a count shows
 only its agents and hides empty groups; the grid returns to all when the last one changes status.
 *Verify:* `cardStatus.test.ts`, `ScopedProjectDashboard.test.tsx` and a rendered real-server pass.
+
+**A76** (R94) — Dragging a lower group above the first, moving one by menu and by arrow key, and
+sorting produce the expected order after reload and on the phone page; every group is folded during a
+drag, and Escape restores the order. A new group appears above Ungrouped, a renamed one keeps its
+place, and editing the project's settings keeps the order. A refused save shows an error and the saved order.
+*Verify:* `groups.test.ts`, `agentSiblings.test.ts`, `ScopedProjectDashboard.test.tsx`,
+`ProjectScreen.test.tsx`, `TestProjectGroupOrder` and a rendered real-server pass.
 
 ## 6. Deviations & open decisions
 

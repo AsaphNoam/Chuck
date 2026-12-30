@@ -109,11 +109,11 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
   const offline = useConnection((state) => state.link !== "connected");
   const roleCatalog = useQuery({ queryKey: ["roles", revision], queryFn: () => phoneFetch<Record<string, { title: string; system_prompt?: string; skip_permissions?: boolean | null; chuck_aware?: boolean | null }>>("/api/roles"), placeholderData: (previous) => previous });
   // Project configuration follows the live revision so desktop archival reaches an open screen (FS-20.R39).
-  const projects = useQuery({ queryKey: ["projects", revision], queryFn: () => phoneFetch<Record<string, { title: string; color: [number, number, number]; archived?: boolean }>>("/api/projects"), placeholderData: (previous) => previous });
+  const projects = useQuery({ queryKey: ["projects", revision], queryFn: () => phoneFetch<Record<string, { title: string; color: [number, number, number]; archived?: boolean; group_order?: string[] }>>("/api/projects"), placeholderData: (previous) => previous });
   const home = useQuery({ queryKey: ["home", revision], queryFn: getHome, placeholderData: (previous) => previous });
   const project = useMemo(() => deriveDashboardProjects(projects.data, agents).find((item) => item.id === projectID), [agents, projectID, projects.data]);
   const groupActions = useGroupActions({ project: projectID, projectTitle: project?.title, disabled: offline });
-  const groups = useMemo(() => groupAgents(project?.agents ?? [], mostRecentMessageFirst), [project?.agents]);
+  const groups = useMemo(() => groupAgents(project?.agents ?? [], mostRecentMessageFirst, projects.data?.[projectID]?.group_order), [project?.agents, projectID, projects.data]);
   const choices = usePhoneGroupChoices((state) => state.choices);
   const toggleGroup = usePhoneGroupChoices((state) => state.toggle);
   const [actionAgent, setActionAgent] = useState<string | null>(null);

@@ -39,6 +39,8 @@ export const projectResponseSchema = z.object({
   archived: z.boolean().optional(),
   base_branch: z.string().default(""),
   setup_command: z.string().default(""),
+  // The person's order for named groups; empty is alphabetical (FS-02.R94).
+  group_order: z.array(z.string()).optional(),
   // Read-only worktree enrichment (TS-12.R6). `worktree` is absent for a project
   // that owns no checkout; `repo_backed` gates the fork entry points (FS-02.R60).
   worktree: z.object({ owned: z.boolean(), branch: z.string() }).optional(),

@@ -29,10 +29,13 @@ export function ungroupedLabel(namedGroups: Iterable<string>) {
   return label;
 }
 
-/** Existing identity labels, projected consistently on desktop and phone. */
+/** Existing identity labels, projected consistently on desktop and phone. `order` is the
+ *  project's saved group order (FS-02.R94); groups it lacks follow alphabetically and
+ *  Ungrouped is always last. */
 export function groupAgents(
   items: AgentState[],
   compare = (a: AgentState, b: AgentState) => Number(b.running) - Number(a.running),
+  order: readonly string[] = [],
 ) {
   const map = new Map<string, AgentState[]>();
   for (const agent of items) {
@@ -43,8 +46,10 @@ export function groupAgents(
     map.set(key, members);
   }
   const noGroup = ungroupedLabel(map.keys());
+  const places = new Map(order.map((key, index) => [key, index]));
+  const place = (key: string) => key === UNGROUPED_KEY ? Infinity : places.get(key) ?? order.length;
   return [...map.entries()]
-    .sort(([a], [b]) => a === b ? 0 : a === UNGROUPED_KEY ? 1 : b === UNGROUPED_KEY ? -1 : a.localeCompare(b))
+    .sort(([a], [b]) => place(a) === place(b) ? a.localeCompare(b) : place(a) - place(b))
     .map(([key, agents]) => ({
       key,
       label: key === UNGROUPED_KEY ? noGroup : key,

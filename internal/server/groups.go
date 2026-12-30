@@ -497,6 +497,10 @@ func (s *Server) handleProjectGroupRename(w http.ResponseWriter, r *http.Request
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
+	// Before the members publish, so whoever rereads the project sees the place kept.
+	if err := s.renameInGroupOrder(project, group, to); err != nil {
+		s.log.Warn("group rename kept no place in the group order", "project", project, "err", err)
+	}
 	for _, id := range allIDs {
 		if _, err := s.stateMgr.Touch(id); err != nil {
 			s.log.Debug("group rename state touch failed", "agent", id, "err", err)

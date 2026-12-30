@@ -134,8 +134,10 @@ function AgentPanel({ id }: { id: string }) {
   // Keep the previous list while id/name/state are unchanged so other agents'
   // streaming does not re-render the page (TS-08.R137).
   const siblingsRef = useRef<AgentSibling[]>([]);
+  const { data: projects } = useProjects();
+  const groupOrder = projects?.[agent?.project ?? ""]?.group_order;
   const siblings = useAgentStore((state) => {
-    const next = deriveAgentSiblings(state.agents, id, state.order);
+    const next = deriveAgentSiblings(state.agents, id, state.order, groupOrder);
     if (!sameSiblings(siblingsRef.current, next)) siblingsRef.current = next;
     return siblingsRef.current;
   });
@@ -153,7 +155,6 @@ function AgentPanel({ id }: { id: string }) {
   const followUpSource = useFollowUpSource(events, agentsHydrated && transcriptSettled);
   const pushError = useUiStore((state) => state.pushError);
   const { data: backends } = useBackends();
-  const { data: projects } = useProjects();
   const { data: roles } = useRoles();
   // The Think Tank tab appears for any room membership, idle or ended (FS-03.R71).
   const memberships = useAgentThinkTanks(id);

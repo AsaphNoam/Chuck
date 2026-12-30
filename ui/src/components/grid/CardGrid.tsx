@@ -1,6 +1,7 @@
 import { DndContext, pointerWithin, rectIntersection, useDroppable, type DragEndEvent, type DragOverEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, rectSortingStrategy } from "@dnd-kit/sortable";
 import { useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate } from "react-router-dom";
 import { agentConversationPath } from "../../lib/agentConversation";
 import { getLayout, putLayout, updateAgentIdentity } from "../../api/client";
@@ -13,6 +14,7 @@ import { CardContextMenu } from "./CardContextMenu";
 import { DensityMenu } from "./DensityMenu";
 import { DashboardChatPane } from "./DashboardChatPane";
 import { EmptyState } from "./EmptyState";
+import { useGroupReorder } from "./useGroupReorder";
 import { NewAgentModal } from "../../features/launch/NewAgentModal";
 import { ThinkTankSetupDialog } from "../../features/thinktank/ThinkTankSetupDialog";
 import { useProjects, useRoles } from "../../api/config";
@@ -25,12 +27,14 @@ import { useTasks } from "../../api/tasks";
 import { useSchedules } from "../../api/schedules";
 import { scheduleNeedsAttention } from "../../schemas/schedule";
 import { needsAttention } from "../../features/tasks/taskWork";
-import { Button, IconButton, PageHeader } from "../ui";
-import { groupAgents, mostRecentMessageFirst, orderedCardIDs, ungroupedLabel } from "../../lib/groups";
+import { Button, IconButton, PageHeader, VisuallyHidden } from "../ui";
+import { UNGROUPED_KEY, groupAgents, mostRecentMessageFirst, orderedCardIDs, ungroupedLabel } from "../../lib/groups";
 import { useGroupActions } from "../groups/GroupActions";
 import { RenameGroupDialog } from "../groups/RenameGroupDialog";
 import { projectGroupLabels } from "../ui/GroupPicker";
-import { CollapseAllIcon, FileIcon, RoomIcon } from "../ui/icons";
+import { CollapseAllIcon, FileIcon, GripIcon, RoomIcon } from "../ui/icons";
+
+const NO_ORDER: string[] = [];
 
 // projectID scopes which agents the grid shows; fixedProject locks New Agent to a
 // launch target and hides its project picker. They are separate because a scoped
@@ -81,7 +85,10 @@ export type ProjectHeaderActions = {
 };
 
 /** Lets the scoped project page's background menu run the same openers as the header buttons. */
-export type CardGridOpeners = { newAgent: (group?: string) => void; thinkTank: () => void; renameGroup: (group: string) => void };
+export type CardGridOpeners = { newAgent: (group?: string) => void; thinkTank: () => void; renameGroup: (group: string) => void; groupOrder: { moves: (group: string) => GroupMoves | null; move: (group: string, by: number) => void; sort: () => void } };
+
+/** What a named group's header menu can do now; null where ordering is unavailable (FS-02.R94). */
+export type GroupMoves = { up: boolean; down: boolean; sort: boolean };
 
 export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, projectActions, hasRooms = false }: { projectID?: string; projectTitle?: string; fixedProject?: string; openersRef?: { current: CardGridOpeners | null }; projectActions?: ProjectHeaderActions; hasRooms?: boolean } = {}) {
   const navigate = useNavigate();
@@ -106,9 +113,10 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
   // one owner below keeps the query while the header remounts between empty and populated grids.
   const [searchingProject, setSearchingProject] = useState<string | null>(null);
   const searchButtonRef = useRef<HTMLButtonElement>(null);
+  const groupOrderRef = useRef<CardGridOpeners["groupOrder"]>({ moves: () => null, move: () => undefined, sort: () => undefined });
   useEffect(() => {
     if (!openersRef) return;
-    openersRef.current = { newAgent: (group = "") => { setInitialGroup(group); setShowNewAgent(true); }, thinkTank: () => setShowThinkTank(true), renameGroup: setRenamingGroup };
+    openersRef.current = { newAgent: (group = "") => { setInitialGroup(group); setShowNewAgent(true); }, thinkTank: () => setShowThinkTank(true), renameGroup: setRenamingGroup, groupOrder: groupOrderRef.current };
     return () => { openersRef.current = null; };
   }, [openersRef]);
   const groupActions = useGroupActions({ project: projectID, projectTitle });
@@ -120,6 +128,9 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
   const [layoutLoaded, setLayoutLoaded] = useState(false);
   const [refusedDrop, setRefusedDrop] = useState(false);
   const projects = useProjects();
+  // FS-02.R94: only a configured, active project keeps a group order.
+  const orderable = Boolean(fixedProject && !projects.data?.[fixedProject]?.archived);
+  const reorder = useGroupReorder(fixedProject, (projectID && projects.data?.[projectID]?.group_order) || NO_ORDER);
 
   const loaded = useRef(false);
   // The layout last read or written, serialized. Applying a load re-renders with the
@@ -199,12 +210,20 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
 
   const grouped = useMemo(() => {
     const groups = groupAgents(ids.map((id) => agents[id]).filter(Boolean), (a, b) =>
-      Number(b.running) - Number(a.running) || (a.running ? 0 : mostRecentMessageFirst(a, b)));
+      Number(b.running) - Number(a.running) || (a.running ? 0 : mostRecentMessageFirst(a, b)), reorder.order);
     if (filter) return groups.filter((group) => group.agents.some((agent) => matchesCardFilter(agent, filter)));
     // Clearing membership remains reachable by drag even when everyone is grouped.
     if (dragging && !groups.some((group) => group.key === "_ungrouped")) groups.push({ key: "_ungrouped", label: ungroupedLabel(groups.map((group) => group.key)), agents: [] });
     return groups;
-  }, [agents, ids, dragging, filter]);
+  }, [agents, ids, dragging, filter, reorder.order]);
+
+  const namedGroups = grouped.filter((group) => group.key !== UNGROUPED_KEY).map((group) => group.key);
+  const canReorder = orderable && !filter && namedGroups.length > 1;
+  Object.assign(groupOrderRef.current, {
+    moves: (group: string) => canReorder ? { up: namedGroups.indexOf(group) > 0, down: namedGroups.indexOf(group) < namedGroups.length - 1, sort: reorder.order.length > 0 } : null,
+    move: reorder.move,
+    sort: reorder.sort,
+  });
 
   // FS-02.R61 — a chat agent that newly enters `waiting_input` opens its own pane, so a
   // conversation stopped for an approval is in front of the person instead of behind a
@@ -410,7 +429,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
         data-slot="header"
       />
       <DndContext collisionDetection={(args) => args.pointerCoordinates ? pointerWithin(args) : rectIntersection(args)} onDragStart={() => setDragging(true)} onDragEnd={onDragEnd} onDragOver={onDragOver} onDragCancel={() => { setDragging(false); setRefusedDrop(false); setDropGroup(null); }}>
-          <div className="group-stack" data-slot="groups" data-drop={refusedDrop ? "refused" : undefined} onKeyDown={cyclePaneFocus}>
+          <div ref={reorder.stack} className={`group-stack${reorder.held ? " group-stack-folded" : ""}`} data-slot="groups" data-drop={refusedDrop ? "refused" : undefined} onKeyDown={cyclePaneFocus}>
             {grouped.map((group) => {
               const collapsed = groupCollapsed({ groupLayout, projectGroupLayout }, group.key, projectID);
               const placed = placeSideChats(group.agents);
@@ -418,14 +437,13 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
               const roots = filter ? placed.roots.filter((agent) => [agent, ...(children.get(agent.agent_id) ?? [])].some((one) => matchesCardFilter(one, filter))) : placed.roots;
               return (
                 <GroupDropSection group={group.key} disabled={moving} key={group.key}>
-                <section className={`agent-group${dropGroup === group.key ? " agent-group-drop" : ""}`} data-ui="agent-group" data-agent-group={group.key} data-state={collapsed ? "collapsed" : "expanded"} aria-label={`Group ${group.label}`}>
+                <section className={`agent-group${dropGroup === group.key ? " agent-group-drop" : ""}${reorder.held?.key === group.key ? " agent-group-slot" : ""}`} data-ui="agent-group" data-agent-group={group.key} data-state={collapsed ? "collapsed" : "expanded"} aria-label={`Group ${group.label}`}>
                   <header className="agent-group-header" data-slot="header">
+                    {canReorder && group.key !== UNGROUPED_KEY && <button type="button" className="drag-handle group-grip" aria-label={`Reorder group ${group.label}`} aria-keyshortcuts="ArrowUp ArrowDown" title="Drag to reorder, or use the up and down arrow keys" {...reorder.gripProps(group.key)}><GripIcon /></button>}
                     <button type="button" className="ad-button-icon" onClick={() => toggleGroupCollapsed(group.key, projectID)} aria-expanded={!collapsed}>
                       {collapsed ? ">" : "v"}
                     </button>
-                    <strong title={group.label}>{group.label}</strong>
-                    <span data-slot="summary">{countNoun(group.agents.length, "agent")}</span>
-                    <span data-slot="summary">{agentStateSummary(group.agents)}</span>
+                    <GroupHeading group={group} />
                     {projectID && group.agents.length > 0 && (
                       <>
                         <button type="button" className="group-release ad-button-danger" disabled={groupActions.pending || !group.agents.some((agent) => agent.running)} onClick={() => groupActions.open("stop", group, group.agents)}>Stop group</button>
@@ -462,6 +480,14 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
             })}
           </div>
       </DndContext>
+      <VisuallyHidden role="status">{reorder.status}</VisuallyHidden>
+      {reorder.held && createPortal(
+        <div ref={reorder.heldNode} className="agent-group-held agent-group-header" style={{ left: reorder.held.left, width: reorder.held.width }} aria-hidden="true">
+          <GripIcon />
+          {grouped.filter((group) => group.key === reorder.held?.key).map((group) => <GroupHeading key={group.key} group={group} />)}
+        </div>,
+        document.body,
+      )}
       <CardContextMenu />
     </section>
     );
@@ -494,6 +520,14 @@ export function mergeScopedOrder(globalIDs: string[], scopedIDs: string[], reord
   const scoped = new Set(scopedIDs);
   let nextScopedID = 0;
   return globalIDs.map((id) => (scoped.has(id) ? reorderedScopedIDs[nextScopedID++] : id));
+}
+
+function GroupHeading({ group }: { group: ReturnType<typeof groupAgents>[number] }) {
+  return <>
+    <strong title={group.label}>{group.label}</strong>
+    <span data-slot="summary">{countNoun(group.agents.length, "agent")}</span>
+    <span data-slot="summary">{agentStateSummary(group.agents)}</span>
+  </>;
 }
 
 function GroupDropSection({ group, disabled, children }: { group: string; disabled: boolean; children: React.ReactNode }) {

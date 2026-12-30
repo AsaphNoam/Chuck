@@ -442,7 +442,8 @@ canonicalize-plus-grant operations are atomic (INV §5/§15). No backfill is nee
   (shape and rules in TS-12.R2/§3). The `project` column is a logical, non-cascading reference
   exactly like R25's task references: deleting or archiving a project never cascades here, and only
   the explicit consented deletion flow removes a row. The project config files additionally accept
-  optional `base_branch` and `setup_command` fields (FS-04.R45); absent fields read as empty and
+  optional `base_branch` and `setup_command` fields (FS-04.R45) and a server-owned `group_order`
+  list (FS-02.R94), which deleting the project removes; absent fields read as empty and
   legacy files stay valid unchanged.
 
 **R28 — The turn budget is an additive version-1 config value, and nothing else

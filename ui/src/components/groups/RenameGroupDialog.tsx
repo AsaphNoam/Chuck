@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
+import { useQueryClient } from "@tanstack/react-query";
 import { renameGroup } from "../../api/client";
+import { QUERY_KEYS } from "../../api/config";
 import { groupNameError } from "../ui/GroupPicker";
 
 /** Relabels one project group's active members at once (FS-02.R87). A refusal
@@ -10,6 +12,7 @@ export function RenameGroupDialog({ project, group, groups, onClose }: { project
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const inFlight = useRef(false);
+  const queryClient = useQueryClient();
   const to = name.trim();
   const invalid = groupNameError(name);
   const merges = to !== group && groups.includes(to);
@@ -21,6 +24,8 @@ export function RenameGroupDialog({ project, group, groups, onClose }: { project
     setError("");
     try {
       await renameGroup(project, group, to);
+      // The rename also moved the label within the saved group order (FS-02.R94).
+      void queryClient.invalidateQueries({ queryKey: QUERY_KEYS.projects });
       inFlight.current = false;
       onClose();
     } catch (err) {

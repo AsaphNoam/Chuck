@@ -7,6 +7,7 @@ import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { ScopedProjectDashboard } from "./ProjectDashboard";
 import { useAgentStore } from "../../store/agentStore";
+import { useUiStore } from "../../store/uiStore";
 
 // FS-02.R60's second entry point: the scoped project dashboard's own header
 // offers the same fork action, and a worktree project's header names its branch
@@ -256,6 +257,65 @@ describe("ScopedProjectDashboard background menu (FS-02.R77)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Rename" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(bodies).toEqual([{ group: "Planning", to: "Design" }, { group: "Planning", to: "Design" }]);
+  });
+
+  // FS-02.R94/A76: menu and arrow keys save the whole order; a refusal restores the saved one.
+  it("reorders groups from the header menu and the grip's arrow keys", async () => {
+    let saved: string[] = [];
+    let refuse = false;
+    const puts: string[][] = [];
+    server.use(
+      http.get("/api/projects", () => HttpResponse.json({ app: { title: "App", color: [0, 0, 0], cwd: "/app", add_dirs: [], context_prompt: "", group_order: saved } })),
+      http.put("/api/projects/app/groups/order", async ({ request }) => {
+        const { groups } = await request.json() as { groups: string[] };
+        puts.push(groups);
+        if (refuse) return HttpResponse.json({ error: { code: "internal", message: "disk full" } }, { status: 500 });
+        saved = groups;
+        return HttpResponse.json({ project: "app", group_order: groups });
+      }),
+    );
+    const agent = {
+      agent_id: "a", name: "alpha", role: "implementer", project: "app", backend: "claude", model: "sonnet",
+      interface: "chat" as const, created_at: "2026-07-29T00:00:00Z", running: true, state: "idle" as const,
+      detail: "", context_pct: 0, updated_at: 1, archived: false,
+    };
+    const groups = ["UI", "Bugs", "Docs", ""];
+    useAgentStore.setState({ agents: Object.fromEntries(groups.map((group, i) => [`a${i}`, { ...agent, agent_id: `a${i}`, group }])), order: [] });
+    renderScoped("app");
+    const shown = () => screen.getAllByRole("region", { name: /^Group / }).map((region) => region.getAttribute("aria-label")!.slice(6));
+    const menu = (group: string, item: string) => {
+      fireEvent.contextMenu(screen.getByRole("region", { name: `Group ${group}` }).querySelector("strong")!);
+      return screen.getByRole("menuitem", { name: item });
+    };
+    await screen.findByRole("button", { name: "Reorder group Docs" });
+    expect(shown()).toEqual(["Bugs", "Docs", "UI", "Ungrouped"]);
+    expect(screen.queryByRole("button", { name: "Reorder group Ungrouped" })).toBeNull();
+    expect(menu("Bugs", "Move up")).toBeDisabled();
+    expect(screen.getByRole("menuitem", { name: "Sort groups A–Z" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("menuitem", { name: "Move down" }));
+    expect(shown()).toEqual(["Docs", "Bugs", "UI", "Ungrouped"]);
+
+    const grip = screen.getByRole("button", { name: "Reorder group UI" });
+    grip.focus();
+    fireEvent.keyDown(grip, { key: "ArrowUp" });
+    fireEvent.keyDown(grip, { key: "ArrowUp" });
+    fireEvent.keyDown(grip, { key: "ArrowUp" });
+    expect(grip).toHaveFocus();
+    expect(shown()).toEqual(["UI", "Docs", "Bugs", "Ungrouped"]);
+    expect(screen.getByText("UI, position 1 of 3")).toBeInTheDocument();
+    await waitFor(() => expect(saved).toEqual(["UI", "Docs", "Bugs"]));
+    expect(puts).toHaveLength(3);
+
+    refuse = true;
+    fireEvent.click(menu("UI", "Move down"));
+    expect(shown()).toEqual(["Docs", "UI", "Bugs", "Ungrouped"]);
+    await waitFor(() => expect(shown()).toEqual(["UI", "Docs", "Bugs", "Ungrouped"]));
+    expect(useUiStore.getState().toasts.at(-1)).toMatchObject({ title: "Moving group failed", body: "disk full" });
+
+    refuse = false;
+    fireEvent.click(menu("UI", "Sort groups A–Z"));
+    await waitFor(() => expect(saved).toEqual([]));
+    expect(shown()).toEqual(["Bugs", "Docs", "UI", "Ungrouped"]);
   });
 });
 

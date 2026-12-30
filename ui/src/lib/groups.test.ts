@@ -18,3 +18,14 @@ describe("ungroupedLabel (FS-02.R75)", () => {
     expect(labels).toEqual(["Ungrouped", "Ungrouped (no group)", "Ungrouped (no group 2)"]);
   });
 });
+
+// FS-02.R94: placed groups, then unplaced ones by name, then Ungrouped.
+describe("groupAgents order", () => {
+  const items = ["UI", "", "Docs", "Bugs", "API"].map((group, index) => ({ agent_id: `a${index}`, group })) as AgentState[];
+  const keys = (order?: string[]) => groupAgents(items, undefined, order).map((group) => group.key);
+  it("is alphabetical until a person orders it", () => {
+    expect(keys()).toEqual(["API", "Bugs", "Docs", "UI", "_ungrouped"]);
+    expect(keys(["UI", "Gone", "Bugs"])).toEqual(["UI", "Bugs", "API", "Docs", "_ungrouped"]);
+    expect(keys(["_ungrouped", "UI"])).toEqual(["UI", "API", "Bugs", "Docs", "_ungrouped"]);
+  });
+});

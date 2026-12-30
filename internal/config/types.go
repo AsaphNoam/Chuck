@@ -43,6 +43,9 @@ type Project struct {
 	// retained follow-up collection (TS-16.R1). The server mints it on first
 	// use; edits preserve it, and a recreated definition never inherits one.
 	FollowUpToken string `json:"follow_up_token,omitempty"`
+	// GroupOrder is the person's order for the project's named groups; empty
+	// means alphabetical (FS-02.R94). Only the group routes change it.
+	GroupOrder []string `json:"group_order,omitempty"`
 }
 
 // ---- Backend config: backends.json (PRD §3.4), version 2 ----

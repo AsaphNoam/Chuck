@@ -1,9 +1,11 @@
+import { useEffect, useState } from "react";
 import {
   useQuery,
   useMutation,
   useQueryClient,
   QueryClient,
 } from "@tanstack/react-query";
+import { useUiStore } from "../store/uiStore";
 import type { RoleResponse } from "../schemas/role";
 import type { ProjectResponse } from "../schemas/project";
 import type {
@@ -178,6 +180,42 @@ export function useUpdateProject() {
       }),
     onSuccess: () => qc.invalidateQueries({ queryKey: QUERY_KEYS.projects }),
   });
+}
+
+/** The project's group order with this page's unsaved choice in front (FS-02.R94,
+ *  TS-03.R102). Writes run one at a time; a refused one falls back to the saved order. */
+export function useSaveGroupOrder(project: string | undefined, saved: string[]) {
+  const qc = useQueryClient();
+  const pushError = useUiStore((state) => state.pushError);
+  const [draft, setDraft] = useState<string[] | null>(null);
+  const { mutate, isPending } = useMutation({
+    scope: { id: `group-order:${project ?? ""}` },
+    mutationFn: (groups: string[]) => json<{ project: string; group_order: string[] }>(`/api/projects/${encodeURIComponent(project ?? "")}/groups/order`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ groups }),
+    }),
+    onSuccess: async (result) => {
+      // A list read that began before this write must not put the old order back.
+      await qc.cancelQueries({ queryKey: QUERY_KEYS.projects });
+      qc.setQueryData<Record<string, Omit<ProjectResponse, "project">>>(QUERY_KEYS.projects, (current) => (
+        current?.[result.project] ? { ...current, [result.project]: { ...current[result.project], group_order: result.group_order } } : current
+      ));
+    },
+    onError: (err, groups) => {
+      setDraft((current) => current === groups ? null : current);
+      pushError("Moving group failed", configErrorMessage(err));
+    },
+  });
+  const settled = draft !== null && !isPending && draft.join("\0") === saved.join("\0");
+  useEffect(() => { if (settled) setDraft(null); }, [settled]);
+  // Query's own focus refetch waits for a hidden window; two visible ones need this.
+  useEffect(() => {
+    const reread = () => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.projects }); };
+    window.addEventListener("focus", reread);
+    return () => window.removeEventListener("focus", reread);
+  }, [qc]);
+  return { order: draft ?? saved, save: (groups: string[]) => { setDraft(groups); mutate(groups); } };
 }
 
 export function useDeleteProject() {

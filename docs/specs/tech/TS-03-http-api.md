@@ -1922,7 +1922,16 @@ label to every member in one store transaction that first rereads the project's 
 members of `group`; if they differ from the selected set (a concurrent rename or a member joining
 or leaving), return `conflict` and change none. A failed commit changes none. Then publish each
 member's `state_update`. Returns `200 {project, group, to, agent_ids}`. Phone access is denied.
-Retained collapse preferences are not migrated.
+Retained collapse preferences are not migrated. A label in the project's saved group order (R102) is
+replaced in place, or removed when `to` is already there.
+
+**R102 — Group order.** For FS-02.R94, every project response carries `group_order`, a list of group
+labels, empty when alphabetical. `PUT /api/projects/{project}/groups/order` accepts exactly one JSON
+object `{groups:[string]}` of at most 256 KiB, with labels normalized like R57; a blank or repeated label
+is `validation`. It replaces only that field under the project read-modify-write lock, republishes one
+active member's state so connected phones reread projects, and returns `200 {project, group_order}`.
+An unknown project is `not_found` and an archived one `conflict`. Ordinary project writes ignore the
+field and keep the stored value. Phone access is denied.
 
 **R101 — Agent card facts.** `state_update` adds `state_since` (epoch milliseconds), `new_reply_at`
 (present only while the newest completed reply is unopened) and `task` (`{name, state, waiting_on}`:

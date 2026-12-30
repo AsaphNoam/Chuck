@@ -333,6 +333,8 @@ type projectResponse struct {
 	// undefined for a legacy file that never had them.
 	BaseBranch   string `json:"base_branch"`
 	SetupCommand string `json:"setup_command"`
+	// GroupOrder is read-only here; PUT .../groups/order sets it (TS-03.R102).
+	GroupOrder []string `json:"group_order"`
 	// Worktree and RepoBacked are the read-only dashboard enrichment (TS-12.R6).
 	// Both are computed without a Git subprocess on the list path: ownership
 	// comes from the database, repo-backedness from a memoized probe. Worktree is
@@ -366,6 +368,7 @@ func (s *Server) toProjectResponse(id string, p config.Project, warnings []confi
 		Archived:      p.Archived,
 		BaseBranch:    p.BaseBranch,
 		SetupCommand:  p.SetupCommand,
+		GroupOrder:    append([]string{}, p.GroupOrder...),
 	}
 }
 
@@ -474,6 +477,7 @@ func (s *Server) handlePutProject(w http.ResponseWriter, r *http.Request) {
 	// ordinary project edits must not bypass it.
 	proj.Archived = existing.Archived
 	proj.FollowUpToken = existing.FollowUpToken
+	proj.GroupOrder = existing.GroupOrder
 	write := func() error { return s.configStore.WriteProject(id, proj) }
 	if !configsource.SameAntigravityProjectScope(existing, proj) {
 		save := write

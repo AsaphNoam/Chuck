@@ -32,6 +32,11 @@ describe("deriveAgentSiblings", () => {
     ]);
   });
 
+  it("follows the project's group order (FS-02.R94)", () => {
+    const grouped = record(agent("a", { group: "Alpha" }), agent("b", { group: "Beta" }));
+    expect(deriveAgentSiblings(grouped, "a", [], ["Beta", "Alpha"]).map(({ id }) => id)).toEqual(["b", "a"]);
+  });
+
   it("keeps a stopped current agent, marked stopped, after the running ones", () => {
     expect(deriveAgentSiblings(agents, "s", order).map(({ id, state }) => [id, state])).toEqual([
       ["i", "idle"], ["a", "busy"], ["w", "waiting_input"], ["s", "stopped"],

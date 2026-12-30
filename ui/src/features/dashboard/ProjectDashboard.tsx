@@ -9,7 +9,7 @@ import { createPortal } from "react-dom";
 import { configErrorMessage, QUERY_KEYS, useCreateProject, useProjects, useUpdateProject } from "../../api/config";
 import { UNAVAILABLE_PROJECT } from "../../lib/labels";
 import { useAgentStore } from "../../store/agentStore";
-import { CardGrid, type CardGridOpeners } from "../../components/grid/CardGrid";
+import { CardGrid, type CardGridOpeners, type GroupMoves } from "../../components/grid/CardGrid";
 import { archiveProject, getWorktreeStatus } from "../../api/client";
 import type { CheckoutConsent } from "../../api/client";
 import { useUiStore } from "../../store/uiStore";
@@ -28,7 +28,7 @@ import { agentStateCounts } from "../../lib/agentStateCounts";
 type ProjectEdit ={ id: string; project: Omit<ProjectResponse, "project"> };
 type ProjectMenu = { id: string; x: number; y: number };
 /** `renameable` marks a right-click on a named group's header (FS-02.R87). */
-type BackgroundMenu = { x: number; y: number; group?: string; renameable?: boolean };
+type BackgroundMenu = { x: number; y: number; group?: string; renameable?: boolean; moves?: GroupMoves | null };
 
 export function ProjectDashboard() {
   const navigate = useNavigate();
@@ -351,12 +351,19 @@ function ScopedProjectView({ id, project }: { id: string; project?: Omit<Project
     const section = (event.target as HTMLElement).closest<HTMLElement>("[data-agent-group]");
     const group = section?.dataset.agentGroup === "_ungrouped" ? undefined : section?.dataset.agentGroup;
     const onHeader = Boolean((event.target as HTMLElement).closest(".agent-group-header"));
-    setBgMenu({ x: event.clientX, y: event.clientY, group, renameable: Boolean(group && onHeader && project && !project.archived) });
+    setBgMenu({ x: event.clientX, y: event.clientY, group, renameable: Boolean(group && onHeader && project && !project.archived),
+      moves: group && onHeader ? openersRef.current?.groupOrder.moves(group) : null });
   };
   const choose = (open: "newAgent" | "thinkTank" | "renameGroup") => {
     if (open === "newAgent") openersRef.current?.newAgent(bgMenu?.group);
     else if (open === "renameGroup") { if (bgMenu?.group) openersRef.current?.renameGroup(bgMenu.group); }
     else openersRef.current?.thinkTank();
+    setBgMenu(null);
+  };
+  const reorderGroup = (by: number) => {
+    const groupOrder = openersRef.current?.groupOrder;
+    if (by && bgMenu?.group) groupOrder?.move(bgMenu.group, by);
+    else groupOrder?.sort();
     setBgMenu(null);
   };
   return (
@@ -385,6 +392,11 @@ function ScopedProjectView({ id, project }: { id: string; project?: Omit<Project
         <div className="context-menu" data-ui="context-menu" role="menu" ref={bgMenuPlacement.ref} style={bgMenuPlacement.style}>
           <button type="button" role="menuitem" data-slot="item" onClick={() => choose("newAgent")}>New agent</button>
           {bgMenu.renameable && <button type="button" role="menuitem" data-slot="item" onClick={() => choose("renameGroup")}>Rename group</button>}
+          {bgMenu.moves && <>
+            <button type="button" role="menuitem" data-slot="item" disabled={!bgMenu.moves.up} onClick={() => reorderGroup(-1)}>Move up</button>
+            <button type="button" role="menuitem" data-slot="item" disabled={!bgMenu.moves.down} onClick={() => reorderGroup(1)}>Move down</button>
+            <button type="button" role="menuitem" data-slot="item" disabled={!bgMenu.moves.sort} onClick={() => reorderGroup(0)}>Sort groups A–Z</button>
+          </>}
           {canThinkTank && <button type="button" role="menuitem" data-slot="item" onClick={() => choose("thinkTank")}>New think tank</button>}
         </div>,
         document.body,

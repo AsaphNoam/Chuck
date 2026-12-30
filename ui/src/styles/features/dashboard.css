@@ -174,9 +174,10 @@
   gap: var(--ad-space-3);
   min-height: 36px;
   padding-bottom: var(--ad-space-2);
+  position: relative;
 }
 
-.agent-group-header > button:first-child {
+.agent-group-header > .ad-button-icon {
   font-family: var(--ad-font-text);
   min-height: 28px;
   min-width: 28px;
@@ -198,6 +199,66 @@
   color: var(--ad-text-muted);
   font-family: var(--ad-font-text);
   font-size: var(--ad-size-compact);
+}
+
+/* A named group's grip sits in the page margin so headings keep their line (FS-02.R94). */
+.agent-group-header .group-grip {
+  left: -24px;
+  min-height: 28px;
+  opacity: 0;
+  padding: 0;
+  position: absolute;
+  top: var(--ad-space-1);
+  touch-action: none;
+}
+
+.agent-group-header:hover .group-grip,
+.agent-group-header .group-grip:focus-visible {
+  opacity: 1;
+}
+
+/* A held group folds every group to its heading; the cards stay mounted. */
+.group-stack-folded {
+  align-content: start;
+  gap: var(--ad-space-2);
+  user-select: none;
+}
+
+.group-stack-folded .card-grid,
+.group-stack-folded .group-grip,
+.group-stack-folded .agent-group-header > .ad-button-danger {
+  display: none;
+}
+
+.group-stack-folded .agent-group-header,
+.agent-group-held {
+  padding-block: var(--ad-space-1);
+}
+
+.agent-group-slot {
+  border-radius: var(--ad-radius-medium);
+  outline: 1.5px dashed color-mix(in srgb, var(--ad-text-muted) 45%, transparent);
+}
+
+.agent-group-slot > .agent-group-header > * {
+  visibility: hidden;
+}
+
+.agent-group-held {
+  background: var(--ad-surface-raised);
+  border-radius: var(--ad-radius-medium);
+  box-shadow: var(--ad-shadow-offset);
+  box-sizing: content-box;
+  margin-left: calc(var(--ad-space-6) * -1);
+  outline: var(--ad-border-thin) solid color-mix(in srgb, var(--ad-text-muted) 40%, var(--ad-border-default));
+  padding-inline: var(--ad-space-1) var(--ad-space-6);
+  pointer-events: none;
+  position: fixed;
+  z-index: 50;
+}
+
+.agent-group-held > strong {
+  margin-left: calc(var(--ad-space-8) + var(--ad-space-1));
 }
 
 .group-release {

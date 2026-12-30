@@ -85,6 +85,19 @@ function renderScreen() {
   render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ProjectScreen projectID="app" /></QueryClientProvider>);
 }
 
+// FS-02.R94/A76: the phone shows the project's saved order and follows a desktop change live.
+it("orders groups as the project saved them", async () => {
+  let order = ["Beta", "Alpha"];
+  server.use(http.get("/api/projects", () => HttpResponse.json({ app: { title: "App", color: [1, 2, 3], group_order: order } })));
+  useConnection.setState({ agents: { a: phoneAgent("a", "Alpha", true), b: phoneAgent("b", "Beta", true), c: phoneAgent("c", undefined, true) } });
+  renderScreen();
+  const shown = () => screen.getAllByRole("region", { name: / group$/ }).map((region) => region.getAttribute("aria-label"));
+  await waitFor(() => expect(shown()).toEqual(["Beta group", "Alpha group", "Ungrouped group"]));
+  order = [];
+  act(() => useConnection.getState().bump());
+  await waitFor(() => expect(shown()).toEqual(["Alpha group", "Beta group", "Ungrouped group"]));
+});
+
 describe("ProjectScreen new agent", () => {
   it("uses the configured default role, an editable suggested name, and backend default model", async () => {
     renderScreen();
