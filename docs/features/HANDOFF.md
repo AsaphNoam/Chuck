@@ -28,6 +28,10 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
+- **v0.33.0 candidate preparation (2026-12-30).** The isolated checkout starts at
+  `9a63406d`. See the [candidate notes](../archive/state/RELEASE-v0.33.0-notes.md)
+  for installer and database compatibility. The release coordinator owns independent
+  architectural review and the receipt gate before any tag. No tag or push is authorized.
 - **v0.32.0 is published (2026-12-26).** [Release](https://github.com/AsaphNoam/Chuck/releases/tag/v0.32.0)
   from `8782f11e`. The architecture receipt, [release run](https://github.com/AsaphNoam/Chuck/actions/runs/51963389412)
   and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51963414449) passed on that commit.

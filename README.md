@@ -61,9 +61,7 @@ chmod u+x install.sh && ./install.sh
 The installer checks the download against its published SHA-256 manifest. Run from a terminal as
 above, it may offer to add Chuck to your `PATH` (zsh on macOS, Bash on Ubuntu), then opens the
 dashboard for provider setup.
-Use this installer once when upgrading from a release that requires bundled provider executables
-to a release with a provider-free archive. After that upgrade, `chuck update` works as usual.
-It never asks for credentials itself. Piping it instead (`curl … | bash`) installs
+The installer never asks for credentials itself. Piping it instead (`curl … | bash`) installs
 non-interactively: it prompts for nothing, starts nothing and prints the `dashboard start` command
 to run next. For explicit sign-in or manual startup later:
 
@@ -105,19 +103,22 @@ or to hack on Chuck, see [building from source](docs/development.md).
 
 ## Update
 
+**Upgrading from v0.32.0 or earlier?** Run the [installer](#install) once. Older updaters expect
+bundled provider executables. Starting with v0.33.0, Chuck uses your installed provider CLIs.
+Update them independently, for example with `claude update`. New agent starts use the updated
+executable. A CLI version change can affect whether it can resume an existing session.
+
+After installation, use these commands to manage Chuck.
+
 ```sh
 chuck update --check
 chuck update            # asks before downloading
 chuck update --rollback # back to the previous Chuck release
 ```
 
-Update provider CLIs independently using their own instructions, for example `claude update`.
-New agent starts use the updated executable. `chuck update` and rollback manage Chuck releases.
-
-For the first upgrade from v0.29.0, run the new release's installer. After that, use the stable
-`chuck update` command, including after a rollback. v0.32.0 upgrades the
-database, and older versions cannot open it afterwards. If you roll back and Chuck reports a newer
-database, use that command to return to a compatible release. See the
+v0.33.0 upgrades the database. Rolling back Chuck leaves the database and installed CLIs
+unchanged. If an older dashboard cannot open the database, run `chuck update` to return
+to a compatible release. See the
 [upgrade and rollback instructions](docs/operator-cli.md#first-upgrade-to-the-supporting-release-layout).
 
 ## Safety and privacy
