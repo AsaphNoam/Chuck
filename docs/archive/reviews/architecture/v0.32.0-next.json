@@ -52,5 +52,34 @@
       "severity": "must_fix"
     }
   ],
-  "updates": []
+  "updates": [
+    {
+      "kind": "fix",
+      "commits": [
+        "bd69a8771027f62b177980526b7d5691c2283323"
+      ],
+      "finding_ids": [
+        "ARCH-POST032-1",
+        "ARCH-POST032-2",
+        "ARCH-POST032-3",
+        "ARCH-POST032-4",
+        "ARCH-POST032-5",
+        "ARCH-POST032-6",
+        "ARCH-POST032-7",
+        "ARCH-POST032-8"
+      ],
+      "closes": [
+        "ARCH-POST032-1",
+        "ARCH-POST032-2",
+        "ARCH-POST032-3",
+        "ARCH-POST032-4",
+        "ARCH-POST032-5",
+        "ARCH-POST032-6",
+        "ARCH-POST032-7",
+        "ARCH-POST032-8"
+      ],
+      "verified": true,
+      "evidence": "Regressions at the HTTP, MCP, dispatcher, probe and CLI entry points cover findings 1-7. The WSL guide and installer text for 8 were checked against the operator CLI guide. An independent check reran the original reproductions on the first repair, mutated the guards for 1-7 and confirmed all eight causes repaired. Its follow-ups (inspection status during a refused release, text status exit coverage, one racy test assertion and a stronger overlapping-dispatch test) are in the same commit with focused FTS5 race runs. On the final tree make check-specs, both Go variants of every package and make build passed, with the server suite sharded three ways per variant. Limits: no signed-in provider, WSL or installer transition was run. Retained exits do not survive a restart, where startup recovery settles the task."
+    }
+  ]
 }
