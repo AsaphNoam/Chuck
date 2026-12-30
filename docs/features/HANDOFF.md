@@ -32,7 +32,9 @@ Follow the selected skill. Archives are not live queues.
   `9a63406d`. See the [candidate notes](../archive/state/RELEASE-v0.33.0-notes.md)
   for installer and database compatibility. Combined review of `a777b3e7` is complete.
   Seven [ARCH-POST032 findings](#review-findings) block release. Next owner is
-  `/fix ARCH-POST032`, then the coordinator reruns the gate. No tag or push is authorized.
+  `/fix ARCH-POST032`, then the coordinator reruns the gate. The no-tag and no-push
+  restriction applied only to preparation. The coordinator reports separate operator
+  authorization for the final release agent to publish once all release gates pass.
 - **v0.32.0 is published (2026-12-26).** [Release](https://github.com/AsaphNoam/Chuck/releases/tag/v0.32.0)
   from `8782f11e`. The architecture receipt, [release run](https://github.com/AsaphNoam/Chuck/actions/runs/51963389412)
   and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51963414449) passed on that commit.
