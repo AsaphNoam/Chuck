@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { AgentState, AnnotationBatch } from "../../api/types";
 import { resumeAgent } from "../../api/client";
@@ -19,6 +19,7 @@ export function StartSideChat({ parent, annotation, onCreated, disabled }: {
   disabled?: boolean;
 }) {
   const id = parent.agent_id;
+  const dismissWarningId = useId();
   const key = `chuck:side-chat-start:${id}:${annotation ? "annotation" : "chat"}`;
   const [draft, setDraft] = useState(() => readDraft(key));
   const [route, setRoute] = useState<StartRoute | null>(null);
@@ -96,8 +97,9 @@ export function StartSideChat({ parent, annotation, onCreated, disabled }: {
           setError("");
           void resumeAgent(draft.publishedChild!).catch((failure: Error) => setError(failure.message)).finally(() => setBusy(false));
         }}>Resume recipient</button>}
-        {phase === "uncertain" && <button type="button" className="ad-button-danger" disabled={busy || disabled} onClick={() => void run(command, () => dismissCreation(id, command.command_id))}>Dismiss uncertain creation</button>}
+        {phase === "uncertain" && <button type="button" className="ad-button-danger" disabled={busy || disabled} aria-describedby={dismissWarningId} onClick={() => void run(command, () => dismissCreation(id, command.command_id))}>Dismiss uncertain creation</button>}
       </div>
+      {phase === "uncertain" && <p id={dismissWarningId}>A provider session may remain after dismissal. Starting again creates a separate Side Chat.</p>}
     </> : <>
       {preflight.isPending && !disabled && <p role="status">Checking launch options…</p>}
       {preflight.isError && <p role="alert">{preflight.error.message} <button type="button" className="ad-button-secondary" onClick={() => void preflight.refetch()}>Retry</button></p>}
