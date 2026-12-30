@@ -94,8 +94,10 @@ func TestReindexUsesSideChatPublicationAuthority(t *testing.T) {
 	if err := st.WriteAgent(parent); err != nil {
 		t.Fatal(err)
 	}
-	child, err := st.ReserveSideChatChild(parent.AgentID, "first", strings.Repeat("ab", 32))
-	if err != nil {
+	const child = "a_000003"
+	if _, err := st.DB().Exec(`INSERT INTO side_chat_creations
+ (parent_agent_id, command_id, child_agent_id, payload_hash, created_at)
+ VALUES (?, ?, ?, ?, ?)`, parent.AgentID, "first", child, strings.Repeat("ab", 32), time.Now().Format(time.RFC3339)); err != nil {
 		t.Fatal(err)
 	}
 	writeRepairSource(t, home)

@@ -18,9 +18,9 @@ No background summaries, recap checkpoint, new provider protocol or automatic in
 
 ## Implementation checkpoints
 
-1. Reserve command and child identity in SQLite before allocation. Prove that retry
-   returns the same reservation and offline reindex keeps provisional journals private.
-2. Connect preflight, exact-attempt recovery and atomic publication to persistent launch.
+1. Add SQLite reservation storage, collision protection and offline reindex exclusion.
+2. Connect preflight, reservation, exact command replay, recoverable first input and
+   atomic publication to persistent launch.
    Qualify the packaged native cut per provider. Keep explicit transcript start available
    wherever persistent New is supported.
 3. Implement parent evidence selection and delivery, Follow Parent, and typed Status.
