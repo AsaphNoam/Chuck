@@ -439,7 +439,7 @@ func LaunchCommand(ad BackendAdapter, managedRoot string) (string, []string) {
 // the release's version-locked patches (`promptRequired` steering, then the
 // `_chuck/quota/read` passthrough, the complete-turn fork proof, then the ephemeral
 // sidecar fork, installed steering and background Stop). It must equal
-// CODEX_ACP_PATCHED_SHA256 in scripts/release/assemble.sh
+// CODEX_ACP_PATCHED_SHA256 in scripts/release/prepare-adapters.sh
 // (checked by test).
 const CodexACPPatchedSHA256 = "337b29b2d3664cfc87a3902a62eb779d47d9f707b9cf6a63a1ebf5de968e157c"
 

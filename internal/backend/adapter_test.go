@@ -31,12 +31,13 @@ func TestSteerArtifactVerified(t *testing.T) {
 }
 
 func TestPatchedHashMatchesReleaseScript(t *testing.T) {
-	b, err := os.ReadFile("../../scripts/release/assemble.sh")
+	const releaseScript = "scripts/release/prepare-adapters.sh"
+	b, err := os.ReadFile("../../" + releaseScript)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(b), `CODEX_ACP_PATCHED_SHA256="`+CodexACPPatchedSHA256+`"`) {
-		t.Fatal("CodexACPPatchedSHA256 differs from scripts/release/assemble.sh")
+		t.Fatalf("CodexACPPatchedSHA256 differs from %s", releaseScript)
 	}
 }
 
