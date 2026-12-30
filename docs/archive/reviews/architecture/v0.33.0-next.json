@@ -18,5 +18,20 @@
     { "id": "ARCH-POST033-1", "severity": "must_fix" },
     { "id": "SKILL-PICK-IME-1", "severity": "must_fix" }
   ],
-  "updates": []
+  "updates": [
+    {
+      "kind": "fix",
+      "commits": [
+        "f300767f4dbbfadeea29a5981d9825633345d232"
+      ],
+      "finding_ids": [
+        "ARCH-POST033-1"
+      ],
+      "closes": [
+        "ARCH-POST033-1"
+      ],
+      "verified": true,
+      "evidence": "One bounded tail check compares the last physical journal record with the indexed last sequence at transcript offer, submit, publication and every evidence read, and the link view surfaces loss with the last reliable point. An HTTP regression with fake ACP covers a missing journal, only the first record and a lost last record, before creation and on a linked child, then restore, exact retry and Status reuse. It failed for all three faults before repair and passed three FTS5 race runs. Restoring the old read path alone also failed it. A reader test covers hidden, oversized and torn tails and an empty history. Focused Side Chat and annotation tests, including busy-parent Stop, passed under race. On the isolated tree make check-specs, make build and both Go variants of every package passed, with server tests in three shards per variant. Limits: no signed-in provider was run. The check detects a short tail, not a hole behind an intact tail or a lost journal later regrown past the indexed sequence."
+    }
+  ]
 }
