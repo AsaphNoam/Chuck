@@ -1253,6 +1253,14 @@ clients can attach.
 Withdrawal without draft handoff, and every attachment-bearing withdrawal, releases directly as
 before (FS-03.R90/R133, INV §§5/19).
 
+**R74 (implemented 2026-12-30) — Card facts are recorded where their transitions commit.** Migration
+117 adds `status.state_since` (epoch milliseconds, 0 when unknown) and `agent_replies`
+(`agent_id` primary key, `replied_at`, `opened_at`). Every status upsert sets `state_since` only
+when the state value changes. Ending a turn with outcome `completed` writes `replied_at` in the
+same statement group that ends it. Opening a chat raises `opened_at` and never lowers it. Upgraded
+rows start with an unknown time and no reply record. The last user message is not copied into SQLite;
+it is read from the transcript with message recency (TS-08.R118).
+
 ## 3. Interfaces & data shapes
 
 **R45 (implemented 2026-10-11) — Quota recovery is one bounded record per conversation.** For

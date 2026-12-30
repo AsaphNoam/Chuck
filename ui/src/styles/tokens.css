@@ -82,6 +82,10 @@
   /* Amber caution, e.g. a low quota (FS-20.R64); skins whose busy tone is not amber override it. */
   --ad-state-caution: var(--ad-state-busy);
   --ad-state-unknown: var(--ad-core-unknown);
+  /* Agent card tint: lightness and strength; the status color gives the hue (FS-12.R78). */
+  --ad-card-tint-lightness: 0.96;
+  --ad-card-tint-chroma: 0.0176;
+  --ad-card-label-lightness: 0.5;
   --ad-technical-background: var(--ad-core-tech-bg);
   --ad-technical-surface: var(--ad-core-tech-surface);
   --ad-technical-text: var(--ad-core-tech-text);

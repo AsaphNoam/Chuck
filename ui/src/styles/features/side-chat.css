@@ -132,11 +132,6 @@
     overflow-wrap: anywhere;
   }
 
-  .side-chat-card-link {
-    display: inline-flex;
-    margin-block-start: var(--ad-space-2);
-  }
-
   .side-chat-child-list li {
     display: flex;
     flex-wrap: wrap;

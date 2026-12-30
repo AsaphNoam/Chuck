@@ -72,10 +72,15 @@ func endConversationTurn(db statusExecer, agentID string, end TurnEnd) error {
 	if end.Generation == "" {
 		return nil
 	}
-	if _, err := db.Exec(`UPDATE turn_budget SET state='ended', outcome=?, ended_at=?
+	endedAt := timeNow()
+	res, err := db.Exec(`UPDATE turn_budget SET state='ended', outcome=?, ended_at=?
 WHERE agent_id=? AND generation=? AND (?='' OR turn_id=?) AND state='running'`,
-		end.Outcome, formatTime(timeNow()), agentID, end.Generation, end.TurnID, end.TurnID); err != nil {
+		end.Outcome, formatTime(endedAt), agentID, end.Generation, end.TurnID, end.TurnID)
+	if err != nil {
 		return fmt.Errorf("state: end conversation turn: %w", err)
 	}
-	return nil
+	if n, err := res.RowsAffected(); err != nil || n == 0 || end.Outcome != "completed" {
+		return err
+	}
+	return recordReply(db, agentID, endedAt.UnixMilli())
 }

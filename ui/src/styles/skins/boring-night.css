@@ -54,6 +54,9 @@
   --ad-state-error: var(--ad-boring-night-error);
   --ad-state-caution: var(--ad-boring-night-waiting);
   --ad-state-unknown: var(--ad-boring-night-unknown);
+  --ad-card-tint-lightness: 0.345;
+  --ad-card-tint-chroma: 0.0264;
+  --ad-card-label-lightness: 1;
   --ad-technical-background: var(--ad-boring-night-tech-background);
   --ad-technical-surface: var(--ad-boring-night-tech-surface);
   --ad-technical-text: var(--ad-boring-night-tech-text);

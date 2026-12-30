@@ -8,6 +8,10 @@ import (
 
 const statusColumns = `agent_id, state, detail, last_trace, busy_since, context_pct, context_used, context_size, background_running, updated_at`
 
+// keepStateSince moves the start time only when an upsert changes the state
+// value; every status upsert includes it (TS-02.R74).
+const keepStateSince = `state_since = CASE WHEN status.state = excluded.state THEN status.state_since ELSE excluded.state_since END`
+
 func scanStatus(row rowScanner) (Status, error) {
 	var st Status
 	var busySince sql.NullString
@@ -74,8 +78,8 @@ func writeStatus(db statusExecer, st Status) error {
 	}
 	used, size := contextCountsColumns(st.ContextCounts)
 	_, err := db.Exec(`
-INSERT INTO status(`+statusColumns+`)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+INSERT INTO status(`+statusColumns+`, state_since)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(agent_id) DO UPDATE SET
     state = excluded.state,
     detail = excluded.detail,
@@ -85,8 +89,9 @@ ON CONFLICT(agent_id) DO UPDATE SET
     context_used = excluded.context_used,
     context_size = excluded.context_size,
     background_running = excluded.background_running,
+    `+keepStateSince+`,
     updated_at = excluded.updated_at`,
-		st.AgentID, st.State, st.Detail, st.LastTrace, formatOptionalTime(st.BusySince), st.ContextPct, used, size, st.BackgroundRunning, st.UpdatedAt,
+		st.AgentID, st.State, st.Detail, st.LastTrace, formatOptionalTime(st.BusySince), st.ContextPct, used, size, st.BackgroundRunning, st.UpdatedAt, st.UpdatedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("state: write status: %w", err)

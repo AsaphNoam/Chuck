@@ -2984,6 +2984,17 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   the new list by 14px over 140ms, forward or back; opening, searching and reduced motion do not
   move. Verify FS-05.A35 and FS-11.A6–A8 at the desktop floor and in every appearance (INV §2/§13).
 
+- **R201 — One card-status projection.** For FS-02.R91–R93, `ui/src/lib/cardStatus.ts` maps an
+  `AgentState` to one status, label, time and reason; cards, header counts and the filter all use it.
+  `agentStatus` and the per-state counts used elsewhere are unchanged. One shared minute clock
+  refreshes durations. `useMarkReplyOpened` is the only caller of TS-03.R101's opened route and runs
+  in the agent page, expanded card and phone chat while the document is visible. The shared stream
+  worker keeps and replays `last_user_message` beside recency; a history result replaces it, and a
+  revision keeps it until that result arrives. The tint is `oklch(from …)` with per-appearance
+  `--ad-card-tint-*` tokens (FS-12.R78). Card `data-state` gains `new_reply` and
+  `waiting`; the `preview` slot holds the work area. `:has()` limits equal rows to grids without
+  taller cards.
+
 ## 3. Interfaces & data shapes
 
 ### 3.1 Cascade and file contract

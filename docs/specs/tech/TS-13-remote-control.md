@@ -432,6 +432,9 @@ and sends. Native phone picker/paste limitations report capability honestly with
   and TS-04.R134's live target claim and terminal evidence. Phone requests require the
   qualified Antigravity route. Packaged provider activation follows FS-09.A56/A64.
 
+- **R36 — A phone chat clears the new-reply marker.** Allow `POST /api/sessions/{id}/opened` with only
+  `replied_at` through R4 and R5 (FS-02.R92, TS-03.R101).
+
 ## 3. Interfaces & data shapes
 
 Loopback-only: `GET /api/remote`, `PUT /api/remote` `{enabled, keep_awake}`, `POST

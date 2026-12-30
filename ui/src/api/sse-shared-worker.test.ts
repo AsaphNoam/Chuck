@@ -39,9 +39,10 @@ describe("shared stream worker", () => {
     es.emit("state_update", row("a_2"));
     es.emit("state_update", row("a_3"));
     es.emit("state_update", { type: "state_update", agent_id: "__hydrated__", data: { hydrated: true } });
-    es.emit("message_recency", { type: "message_recency", agent_id: "a_1", data: null, last_message_at: 10 });
-    es.emit("message_recency", { type: "message_recency", agent_id: "a_2", data: null, last_message_at: 40 });
+    es.emit("message_recency", { type: "message_recency", agent_id: "a_1", data: null, last_message_at: 10, last_user_message: "Fix it" });
+    es.emit("message_recency", { type: "message_recency", agent_id: "a_2", data: null, last_message_at: 40, last_user_message: "Old" });
     es.emit("new_message", { type: "new_message", agent_id: "a_1", data: { type: "assistant_text" }, last_message_at: 30 });
+    es.emit("new_message", { type: "new_message", agent_id: "a_2", data: { type: "user_text" }, last_message_at: 45, last_user_message: "New" });
     es.emit("new_message", { type: "new_message", agent_id: "a_2", data: { type: "conversation_revision" } });
     es.emit("message_recency", { type: "message_recency", agent_id: "a_3", data: null, last_message_at: 5 });
     es.emit("state_update", { type: "state_update", agent_id: "a_3", data: { agent_id: "a_3", removed: true } });
@@ -60,6 +61,6 @@ describe("shared stream worker", () => {
     expect(types[0]).toBe("open");
     expect(marker).toBeGreaterThan(0);
     expect(joined.received.findIndex((message) => message.type === "message_recency")).toBeGreaterThan(marker);
-    expect(replay).toEqual([{ type: "message_recency", agent_id: "a_1", data: null, last_message_at: 30 }, { type: "message_recency", agent_id: "a_2", data: null, last_message_at: 0 }]);
+    expect(replay).toEqual([{ type: "message_recency", agent_id: "a_1", data: null, last_message_at: 30, last_user_message: "Fix it" }, { type: "message_recency", agent_id: "a_2", data: null, last_message_at: 0, last_user_message: "New" }]);
   });
 });

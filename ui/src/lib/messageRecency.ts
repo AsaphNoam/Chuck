@@ -3,6 +3,12 @@ export interface RecencyEnvelope {
   agent_id?: string | null;
   data?: unknown;
   last_message_at?: number;
+  last_user_message?: string;
+}
+
+/** The person's last message after an event: a history read replaces it, a live message only sets it. */
+export function nextUserMessage(type: string, envelope: RecencyEnvelope, current: string | undefined): string | undefined {
+  return type === "message_recency" ? envelope.last_user_message : envelope.last_user_message ?? current;
 }
 
 /**

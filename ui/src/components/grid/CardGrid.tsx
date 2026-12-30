@@ -1,12 +1,11 @@
 import { DndContext, pointerWithin, rectIntersection, useDroppable, type DragEndEvent, type DragOverEvent } from "@dnd-kit/core";
 import { SortableContext, arrayMove, rectSortingStrategy } from "@dnd-kit/sortable";
-import { Fragment, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent, type ReactNode, type Ref } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { agentConversationPath } from "../../lib/agentConversation";
 import { getLayout, putLayout, updateAgentIdentity } from "../../api/client";
 import type { AgentState, AgentStatus } from "../../api/types";
 import { useAgentStore } from "../../store/agentStore";
-import { useTranscriptStore } from "../../store/transcriptStore";
 import { groupCollapsed, useUiStore } from "../../store/uiStore";
 import { AgentCard } from "./AgentCard";
 import { placeSideChats } from "../../features/sideChat/placement";
@@ -21,6 +20,7 @@ import { projectTitle as projectTitleFor } from "../../lib/labels";
 import { ProjectChatSearch, ProjectChatSearchButton } from "../../features/dashboard/ProjectChatSearch";
 import { personaIdentityLabel } from "../../lib/personas";
 import { agentStateSummary, countNoun } from "../../lib/agentStateCounts";
+import { cardFilterCounts, matchesCardFilter, type CardFilter } from "../../lib/cardStatus";
 import { useTasks } from "../../api/tasks";
 import { useSchedules } from "../../api/schedules";
 import { scheduleNeedsAttention } from "../../schemas/schedule";
@@ -56,6 +56,20 @@ function TaskAttentionLink({ projectID }: { projectID?: string }) {
     <Link className="task-attention-link" to={`/tasks?project=${encodeURIComponent(projectID)}`}>
       {unavailable ? "Task attention unavailable" : `${count} task${count === 1 ? "" : "s"} ${count === 1 ? "needs" : "need"} attention${stale ? " (may be stale)" : ""}`}
     </Link>
+  );
+}
+
+/** The project header's counts, each a filter for the grid below (FS-02.R93). */
+function ProjectStatusCounts({ counts, total, filter, onFilter }: { counts: ReturnType<typeof cardFilterCounts>; total: number; filter: CardFilter | null; onFilter: (filter: CardFilter | null) => void }) {
+  return (
+    <span className="grid-toolbar-summary" data-slot="summary" role="group" aria-label="Filter agents by status">
+      {counts.map((entry) => (
+        <button key={entry.filter} type="button" className="status-count" data-status={entry.filter} aria-pressed={filter === entry.filter} onClick={() => onFilter(filter === entry.filter ? null : entry.filter)}>
+          <span className="status-count-dot" aria-hidden="true" /><strong>{entry.count}</strong> {entry.label}
+        </button>
+      ))}
+      {filter ? <button type="button" className="status-count status-count-all" onClick={() => onFilter(null)}>Show all {total}</button> : <span>{countNoun(total, "agent")}</span>}
+    </span>
   );
 }
 
@@ -174,22 +188,23 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
     [agents, globalIds, projectID],
   );
 
-  // FS-02.R89: the project header repeats its Projects card's count and per-state
-  // summary, over the same agents the grid shows.
-  const projectSummary = useMemo(() => {
-    if (!projectID) return "";
-    const shown = ids.map((id) => agents[id]).filter((agent) => agent && !agent.archived);
-    return shown.length ? [countNoun(shown.length, "agent"), agentStateSummary(shown)].filter(Boolean).join(" · ") : "";
-  }, [agents, ids, projectID]);
+  // FS-02.R93: the project header counts the agents the grid shows by what they need,
+  // and each count filters the grid. A filter whose last agent moved on shows everyone.
+  const shown = useMemo(() => projectID ? ids.map((id) => agents[id]).filter((agent) => agent && !agent.archived) : [], [agents, ids, projectID]);
+  const statusCounts = useMemo(() => cardFilterCounts(shown), [shown]);
+  const [chosenFilter, setChosenFilter] = useState<{ project?: string; filter: CardFilter } | null>(null);
+  const filter = chosenFilter && chosenFilter.project === projectID && statusCounts.some((entry) => entry.filter === chosenFilter.filter) ? chosenFilter.filter : null;
+  useEffect(() => { if (chosenFilter && !filter) setChosenFilter(null); }, [chosenFilter, filter]);
   const projectSearchButton = projectID && <ProjectChatSearchButton ref={searchButtonRef} onOpen={() => setSearchingProject(projectID)} />;
 
   const grouped = useMemo(() => {
     const groups = groupAgents(ids.map((id) => agents[id]).filter(Boolean), (a, b) =>
       Number(b.running) - Number(a.running) || (a.running ? 0 : mostRecentMessageFirst(a, b)));
+    if (filter) return groups.filter((group) => group.agents.some((agent) => matchesCardFilter(agent, filter)));
     // Clearing membership remains reachable by drag even when everyone is grouped.
     if (dragging && !groups.some((group) => group.key === "_ungrouped")) groups.push({ key: "_ungrouped", label: ungroupedLabel(groups.map((group) => group.key)), agents: [] });
     return groups;
-  }, [agents, ids, dragging]);
+  }, [agents, ids, dragging, filter]);
 
   // FS-02.R61 — a chat agent that newly enters `waiting_input` opens its own pane, so a
   // conversation stopped for an approval is in front of the person instead of behind a
@@ -387,7 +402,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
       <PageHeader
         className="grid-toolbar"
         title={projectTitle ?? "Agents"}
-        titleAccessory={projectSummary ? <span className="grid-toolbar-summary" data-slot="summary">{projectSummary.split(" · ").map((part, index) => <Fragment key={index}>{index ? " · " : ""}<span>{part}</span></Fragment>)}</span> : undefined}
+        titleAccessory={shown.length ? <ProjectStatusCounts counts={statusCounts} total={shown.length} filter={filter} onFilter={(next) => setChosenFilter(next && { project: projectID, filter: next })} /> : undefined}
         actions={toolbarActions(
           <>{filesButton}<Button variant="primary" type="button" className="grid-toolbar-main" onClick={() => setShowNewAgent(true)}>New agent</Button></>,
           <>{projectSearchButton}<TaskAttentionLink projectID={projectID} />{toolbarThinkTank}{hasExpandedOnGrid && <IconButton type="button" aria-label="Collapse all" title="Collapse all" onClick={collapseAll}><CollapseAllIcon /></IconButton>}<DensityMenu /></>,
@@ -398,7 +413,9 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
           <div className="group-stack" data-slot="groups" data-drop={refusedDrop ? "refused" : undefined} onKeyDown={cyclePaneFocus}>
             {grouped.map((group) => {
               const collapsed = groupCollapsed({ groupLayout, projectGroupLayout }, group.key, projectID);
-              const { roots, children } = placeSideChats(group.agents);
+              const placed = placeSideChats(group.agents);
+              const { children } = placed;
+              const roots = filter ? placed.roots.filter((agent) => [agent, ...(children.get(agent.agent_id) ?? [])].some((one) => matchesCardFilter(one, filter))) : placed.roots;
               return (
                 <GroupDropSection group={group.key} disabled={moving} key={group.key}>
                 <section className={`agent-group${dropGroup === group.key ? " agent-group-drop" : ""}`} data-ui="agent-group" data-agent-group={group.key} data-state={collapsed ? "collapsed" : "expanded"} aria-label={`Group ${group.label}`}>
@@ -429,6 +446,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
                               sideChats={children.get(agent.agent_id)}
                               projectTitle={projectTitleFor(projects.data, agent.project)}
                               showProject={!projectID}
+                              reorderable={!filter}
                               expanded={expanded.includes(agent.agent_id)}
                               onToggle={() => toggleExpanded(agent.agent_id)}
                               onUse={() => markExpandedUsed(agent.agent_id)}
@@ -483,8 +501,7 @@ function GroupDropSection({ group, disabled, children }: { group: string; disabl
   return <div ref={setNodeRef}>{children}</div>;
 }
 
-function LiveAgentCard(props: Omit<ComponentProps<typeof AgentCard>, "lastLine">) {
+function LiveAgentCard(props: ComponentProps<typeof AgentCard>) {
   const { data: roles } = useRoles();
-  const lastLine = useTranscriptStore((state) => state.previewByAgent[props.agent.agent_id] ?? "");
-  return <AgentCard {...props} roleLabel={personaIdentityLabel(props.agent.role, roles?.[props.agent.role])} lastLine={lastLine}>{props.expanded ? <DashboardChatPane agent={props.agent} /> : null}</AgentCard>;
+  return <AgentCard {...props} roleLabel={personaIdentityLabel(props.agent.role, roles?.[props.agent.role])}>{props.expanded ? <DashboardChatPane agent={props.agent} /> : null}</AgentCard>;
 }

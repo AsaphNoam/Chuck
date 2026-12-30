@@ -177,6 +177,7 @@ func (s *Server) routeTable() []routeEntry {
 	api("POST /api/sessions/{id}/cancel", s.handleCancel)
 	api("POST /api/sessions/{id}/stop", s.handleStop)
 	api("POST /api/sessions/{id}/rename", s.handleRename)
+	api("POST /api/sessions/{id}/opened", s.handleOpened)
 	api("POST /api/sessions/{id}/identity", s.handleIdentity)
 	api("POST /api/sessions/{id}/permission", s.handlePermission)
 	api("POST /api/sessions/{id}/question", s.handleQuestion)

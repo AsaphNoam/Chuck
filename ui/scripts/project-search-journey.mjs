@@ -46,7 +46,7 @@ async function search(page, query) {
 const within = (inner, outer) => inner.y >= outer.y - 1 && inner.y + inner.height <= outer.y + outer.height + 1;
 const disjoint = (a, b) => a.x + a.width <= b.x + 1 || b.x + b.width <= a.x + 1 || a.y + a.height <= b.y + 1 || b.y + b.height <= a.y + 1;
 // FS-02.R89/TS-08.R156: title, summary and header controls never overlap. "short" swaps in a
-// short title; "dense" a long title and all seven state parts; "unbroken" a 105-character title
+// short title; "dense" a long title and every status count; "unbroken" a 105-character title
 // with no break opportunity (controlled text, real CSS).
 async function assertHeaderBounds(page, label, mode) {
   const boxes = await page.locator(".grid-toolbar").evaluate((header, mode) => {
@@ -55,8 +55,8 @@ async function assertHeaderBounds(page, label, mode) {
     if (mode === "unbroken" && title) title.textContent = "x".repeat(105);
     if (mode === "dense" && title && summary) {
       title.textContent = "Payments reconciliation and settlement platform migration";
-      const parts = ["7 agents", "1 waiting", "1 error", "1 busy", "1 idle", "1 done", "1 unknown", "1 stopped"];
-      summary.replaceChildren(...parts.flatMap((part, index) => { const span = document.createElement("span"); span.textContent = part; return index ? [" · ", span] : [span]; }));
+      const parts = ["12 need you", "12 failed", "12 new replies", "12 busy", "12 waiting", "60 agents"];
+      summary.replaceChildren(...parts.map((part) => { const button = document.createElement("button"); button.className = "status-count"; button.textContent = part; return button; }));
     }
     const rect = (element) => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y, width: box.width, height: box.height }; };
     return {

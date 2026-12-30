@@ -1557,6 +1557,17 @@ CREATE INDEX idx_side_chat_parent ON side_chat_links(parent_agent_id, active, ch
 		version: 116,
 		sql:     sideChatContextSchema,
 	},
+	{
+		// Card facts recorded where their transitions commit (TS-02.R74).
+		version: 117,
+		sql: `
+ALTER TABLE status ADD COLUMN state_since INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE agent_replies (
+  agent_id TEXT PRIMARY KEY REFERENCES agents(agent_id) ON DELETE CASCADE,
+  replied_at INTEGER NOT NULL DEFAULT 0,
+  opened_at INTEGER NOT NULL DEFAULT 0
+);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

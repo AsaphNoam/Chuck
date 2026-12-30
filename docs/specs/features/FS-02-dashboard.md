@@ -743,6 +743,49 @@ shows the total busy across the projects it hides, and each hidden project shows
 the menu. The count never changes which projects appear or their order (operator request
 2026-12-24). FS-12.R75 owns its appearance.
 
+**R91 — What an agent card says.** Every desktop agent card replaces R5's output preview with
+status and work facts (operator request 2026-12-30). FS-12.R78 owns its appearance.
+
+- **Status and time.** The state line names the status in words and says how long it has lasted:
+  **Needs permission**, **Asked you a question** (**Waiting** when Chuck cannot tell which),
+  **Busy**, **New reply** (R92), **Waiting for quota**, **Waiting for N agents**, **Error**,
+  **Idle**, **Stopped**. Busy counts from the start of the turn, including any approval pauses in it.
+  Waiting for quota gives the time work resumes, or the next quota check, instead of a duration.
+  A status whose start Chuck did not record shows no duration rather than a guess.
+- **Precedence.** A held permission or question comes first, then busy, then a scheduled quota
+  wait, an error, a wait on other agents, a stopped process, a new reply and idle. A stopped agent that is waiting
+  on agents or quota names that wait and keeps R6's stopped placement and dimming.
+- **Waiting for N agents** appears only when the agent has yielded its task to wait for tasks it
+  named (FS-16.R30). N counts those tasks that have not finished.
+- **Work.** Below the context row the card shows what the agent is working on: its pipeline stage,
+  as a link to the run; otherwise its open task's name; otherwise the person's last message, in full wording up to the two
+  lines available; otherwise its last task's name. A Status request or an answer to a question is not
+  a last message. Nothing is shown when there is none of these.
+- **Reason.** When the agent needs a person or failed, the first line keeps the work and the second
+  gives the command, question or failure in bold.
+
+This supersedes R5 on agent cards, R3's **Waiting** wording there, and the separate restart hint in
+R79, which becomes the failure reason's tooltip and accessible text. A quota interruption with a
+scheduled resume or check is stated by the state line and shows no separate quota notice on the
+card; one that needs a person keeps its notice (FS-01.R40). Phone screens are unchanged.
+
+**R92 — New reply.** A chat agent whose turn finished normally after a person last had that chat
+open reads **New reply** instead of Idle, with the time since the reply. Showing the chat on any
+desktop surface (agent page or expanded card) or paired phone clears it everywhere, including while
+the reply arrives in a visible chat; a hidden browser tab does not. The marker survives reload and
+restart. Chats that existed before this feature start as already opened. It is a card label only: the
+agent's state, the counts in R18, R30 and R90, ordering and notifications still treat it as idle.
+Cancelled and failed turns leave no marker.
+
+**R93 — Project status filter.** The scoped project header's R89 summary becomes: need you, failed,
+new replies, busy and waiting, each shown only when not zero, then the total number of agents.
+A linked Side Chat counts like any agent, and choosing its status shows its parent's card. Choosing
+one shows only those agents; choosing it again or **Show all** restores the
+grid. Groups with no matching agent are hidden while filtering. The filter is not saved, and when its
+last matching agent changes status the grid returns to all agents. Filtering changes no order,
+membership, collapse choice or open pane, and dragging is unavailable during it. Group headers keep
+R18's summary.
+
 ## 5. Acceptance criteria
 
 **A1.** Launching an agent adds its card within ~1s with no manual refresh; a status change flips the
@@ -1207,6 +1250,22 @@ each header keeps the logo, its label and Stop group and Archive group visible.
 named "Alpha: 2 busy agents"; stopped and archived agents add nothing. When its turns end the count
 disappears without a reload. A busy agent in an overflowed project counts on `+n` and in its menu
 row. *Verify:* `ActiveProjectNav.test.tsx`.
+
+**A73** (R91) — With a fake runtime, cards show each status in R91 with its time, the task, pipeline
+stage or last message, and the command, question or failure when one applies. A quota wait shows its
+resume time and no notice; one needing a person keeps the notice. An unknown start shows no duration.
+*Verify:* `cardStatus.test.ts`, `AgentCard.test.tsx`, `TestAgentCardProjection`,
+`TestStatusSince`, `TestLastUserMessage` and a rendered real-server pass.
+
+**A74** (R92) — A finished turn marks the card New reply after reload and server restart. Opening the
+chat on the desktop or a paired phone clears it on both; a reply finishing in a visible chat leaves no
+marker, and one finishing in a hidden tab does. An opened report for an older reply does not clear a
+newer one. Cancelled and failed turns and upgraded chats show none.
+*Verify:* `TestNewReplyMarker`, `TestOpenedRoute`, `useMarkReplyOpened.test.tsx`.
+
+**A75** (R93) — The header counts match the cards, zero counts are absent, and choosing a count shows
+only its agents and hides empty groups; the grid returns to all when the last one changes status.
+*Verify:* `cardStatus.test.ts`, `ScopedProjectDashboard.test.tsx` and a rendered real-server pass.
 
 ## 6. Deviations & open decisions
 

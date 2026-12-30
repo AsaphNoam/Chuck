@@ -314,11 +314,17 @@ type AgentState struct {
 	// Resume without an explicit driver uses it (FS-09.R97).
 	TerminalDriver string `json:"terminal_driver,omitempty"`
 
-	State      string  `json:"state"`
-	Detail     string  `json:"detail"`
-	LastTrace  string  `json:"last_trace,omitempty"`
-	BusySince  string  `json:"busy_since,omitempty"`
-	ContextPct float64 `json:"context_pct"`
+	State     string `json:"state"`
+	Detail    string `json:"detail"`
+	LastTrace string `json:"last_trace,omitempty"`
+	BusySince string `json:"busy_since,omitempty"`
+	// StateSince is when the state value last changed, NewReplyAt the newest
+	// completed reply no one has opened; both epoch milliseconds, omitted when
+	// unknown or absent (TS-03.R101).
+	StateSince int64     `json:"state_since,omitempty"`
+	NewReplyAt int64     `json:"new_reply_at,omitempty"`
+	Task       *CardTask `json:"task,omitempty"`
+	ContextPct float64   `json:"context_pct"`
 	*ContextCounts
 	// BackgroundRunning is the live count of running background tasks, zero
 	// (omitted) unless the agent has a running row (FS-02.R83, TS-02.R59).

@@ -35,7 +35,7 @@ delta; clients must not assume every existing endpoint already uses R3.
 | Family | Routes |
 |---|---|
 | Health/live state | `GET /api/health`, `GET /api/sessions`, `GET /api/sessions/{id}`, `GET /api/events`, `GET /api/capabilities`, `POST /api/diagnostics/browser` (R92) |
-| Lifecycle/chat | `POST /api/sessions`, `prompt`, `cancel`, `stop`, `archive`, `restore`, `rename`, `identity`, `permission`, `background-task-stop`, `clone`, `resume`, `switch-runtime`, `annotations`; transcript read |
+| Lifecycle/chat | `POST /api/sessions`, `prompt`, `cancel`, `stop`, `archive`, `restore`, `rename`, `opened` (R101), `identity`, `permission`, `background-task-stop`, `clone`, `resume`, `switch-runtime`, `annotations`; transcript read |
 | Config | role/project CRUD and project `archive`/`restore`; `GET/PUT /api/backends`, `/api/config`, `/api/layout`; `POST /api/directory-picker` |
 | Archive/tracking | `GET /api/archive`, `GET /api/archive/projects/{project}`, session files/commands/messages |
 | Composer autocomplete | session-scoped file search and available-command snapshot reads |
@@ -1923,6 +1923,17 @@ members of `group`; if they differ from the selected set (a concurrent rename or
 or leaving), return `conflict` and change none. A failed commit changes none. Then publish each
 member's `state_update`. Returns `200 {project, group, to, agent_ids}`. Phone access is denied.
 Retained collapse preferences are not migrated.
+
+**R101 — Agent card facts.** `state_update` adds `state_since` (epoch milliseconds), `new_reply_at`
+(present only while the newest completed reply is unopened) and `task` (`{name, state, waiting_on}`:
+the agent's open assigned task, otherwise its latest; `waiting_on` counts unfinished watched tasks and
+is present only while waiting). Each is omitted when unknown. A task update republishes its agent's state,
+except running confirmation, which can hold the turn lock and follows the turn's own status write.
+`message_recency` and live `new_message` envelopes may carry `last_user_message`: the person's
+newest accepted text, whitespace collapsed and at most 240 characters. `POST
+/api/sessions/{id}/opened` with `{replied_at}` records that the reply with that time was on screen
+(FS-02.R92) and returns `204`; a time that is not a positive integer is `validation` and an unknown
+agent is `not_found`. A held question's status detail is `Question: ` and its bounded text.
 
 ## 4. Invariants
 

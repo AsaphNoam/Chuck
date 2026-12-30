@@ -83,7 +83,7 @@ func testSSERecency(t *testing.T, phone bool) {
 		t.Fatalf("tool traffic changed recency:\n%s", body)
 	}
 	<-s.recencyScan
-	if seed := waitForWire(`"last_message_at":1767225600000`); !strings.Contains(seed, "event: message_recency") {
+	if seed := waitForWire(`"last_message_at":1767225600000,"last_user_message":"Hello"`); !strings.Contains(seed, "event: message_recency") {
 		t.Fatalf("stream did not seed from the recorded prompt:\n%s", seed)
 	}
 

@@ -444,9 +444,7 @@ func (s *Server) publishTaskUpdate(task state.Task) {
 		id = task.TargetAgentID
 	}
 	if id != "" {
-		if snap, err := s.stateStore.ReadSession(id); err == nil && snap.RuntimeCapabilities.AntigravityHistory != nil {
-			s.touchState(id)
-		}
+		s.touchState(id) // The card names the task and what it waits on (TS-03.R101).
 	}
 }
 

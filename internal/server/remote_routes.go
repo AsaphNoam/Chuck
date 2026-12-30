@@ -50,6 +50,7 @@ var remoteAllowed = map[string][]string{
 	"POST /api/sessions/{id}/cancel":                                nil,
 	"POST /api/sessions/{id}/stop":                                  nil,
 	"POST /api/sessions/{id}/rename":                                {"name"},
+	"POST /api/sessions/{id}/opened":                                {"replied_at"},
 	"POST /api/sessions/{id}/clone":                                 nil,
 	"GET /api/sessions/{id}/side-chats":                             nil,
 	"GET /api/sessions/{id}/side-chats/preflight":                   nil,

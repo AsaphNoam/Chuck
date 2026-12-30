@@ -29,6 +29,9 @@
     "--ad-state-error",
     "--ad-state-caution",
     "--ad-state-unknown",
+    "--ad-card-tint-lightness",
+    "--ad-card-tint-chroma",
+    "--ad-card-label-lightness",
     "--ad-technical-background",
     "--ad-technical-surface",
     "--ad-technical-text",
@@ -225,7 +228,9 @@
         "done",
         "error",
         "unknown",
-        "stopped"
+        "stopped",
+        "new_reply",
+        "waiting"
       ],
       "variants": [
         "default",

@@ -30,7 +30,7 @@ interface AgentStoreState {
   applyStateUpdate: (agent: AgentState) => void;
   /** setMessageRecency records a stream-projected conversation message time.
    *  It is view order input only, never layout (FS-02.R45). */
-  setMessageRecency: (id: string, at: number) => void;
+  setMessageRecency: (id: string, at: number, userMessage?: string) => void;
   hydrateBegin: () => void;
   hydrateComplete: (seenIds: string[]) => void;
   removeAgent: (id: string) => void;
@@ -59,11 +59,11 @@ export const useAgentStore = create<AgentStoreState>((set) => ({
         expected: withoutKey(state.expected, agent.agent_id),
       };
     }),
-  setMessageRecency: (id, at) =>
+  setMessageRecency: (id, at, userMessage) =>
     set((state) => {
       const agent = state.agents[id];
-      if (!agent || !hasRecency(agent) || agent.last_message_at === at) return state;
-      return { agents: { ...state.agents, [id]: { ...agent, last_message_at: at } } };
+      if (!agent || !hasRecency(agent) || (agent.last_message_at === at && agent.last_user_message === userMessage)) return state;
+      return { agents: { ...state.agents, [id]: { ...agent, last_message_at: at, last_user_message: userMessage } } };
     }),
   // A new stream generation starts with no message times: until its history reads
   // arrive, only messages received since hydration count (TS-08.R118), the same
@@ -109,7 +109,8 @@ function hasRecency(agent: AgentState) {
 // an update keeps this generation's value until the server's next read replaces it.
 function withRecency(agent: AgentState, previous: AgentState | undefined): AgentState {
   const at = hasRecency(agent) ? agent.last_message_at ?? previous?.last_message_at : undefined;
-  return at === agent.last_message_at ? agent : { ...agent, last_message_at: at };
+  const text = hasRecency(agent) ? agent.last_user_message ?? previous?.last_user_message : undefined;
+  return at === agent.last_message_at && text === agent.last_user_message ? agent : { ...agent, last_message_at: at, last_user_message: text };
 }
 
 function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {

@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 
-import { nextMessageRecency } from "../lib/messageRecency";
+import { nextMessageRecency, nextUserMessage } from "../lib/messageRecency";
 
 type WorkerMessage =
   | { kind: "open" }
@@ -17,9 +17,9 @@ let opened = false;
 // the size of the live agent set rather than growing with stream traffic.
 const snapshot = new Map<string, string>();
 let hydratedRow: string | null = null;
-// Message time arrives after the hydration marker, so a joining tab needs the
-// current value for each agent too (FS-02.R45).
-const recency = new Map<string, number>();
+// Message time and the person's last message arrive after the hydration marker,
+// so a joining tab needs the current values for each agent too (FS-02.R45/R91).
+const recency = new Map<string, { at: number; text?: string }>();
 
 const eventTypes = [
   "state_update",
@@ -65,7 +65,7 @@ function retain(data: string) {
 }
 
 function retainRecency(type: string, data: string) {
-  let envelope: { agent_id?: string | null; data?: unknown; last_message_at?: number };
+  let envelope: { agent_id?: string | null; data?: unknown; last_message_at?: number; last_user_message?: string };
   try {
     envelope = JSON.parse(data);
   } catch {
@@ -73,8 +73,9 @@ function retainRecency(type: string, data: string) {
   }
   const id = envelope.agent_id;
   if (!id) return;
-  const at = nextMessageRecency(type, envelope, recency.get(id));
-  if (at !== undefined) recency.set(id, at);
+  const current = recency.get(id);
+  const at = nextMessageRecency(type, envelope, current?.at);
+  if (at !== undefined) recency.set(id, { at, text: nextUserMessage(type, envelope, current?.text) });
 }
 
 function connect() {
@@ -145,8 +146,8 @@ self.onconnect = (event) => {
   for (const row of snapshot.values()) port.postMessage({ kind: "event", type: "state_update", data: row });
   if (!hydratedRow) return;
   port.postMessage({ kind: "event", type: "state_update", data: hydratedRow });
-  for (const [agent_id, last_message_at] of recency) {
-    port.postMessage({ kind: "event", type: "message_recency", data: JSON.stringify({ type: "message_recency", agent_id, data: null, last_message_at }) });
+  for (const [agent_id, { at: last_message_at, text: last_user_message }] of recency) {
+    port.postMessage({ kind: "event", type: "message_recency", data: JSON.stringify({ type: "message_recency", agent_id, data: null, last_message_at, last_user_message }) });
   }
 };
 

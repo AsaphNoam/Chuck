@@ -148,7 +148,7 @@ describe("AgentCard", () => {
     expect(collapse.querySelector("svg")).not.toBeNull();
     // FS-12.A37 — the expanded card keeps the whole session-card head: state line,
     // name with the collapse chevron beside it, then the context row; the pane follows.
-    const header = screen.getByText("idle").closest('[data-slot="header"]')!;
+    const header = screen.getByText("Idle").closest('[data-slot="header"]')!;
     expect(header).toContainElement(collapse);
     expect(header).toContainElement(screen.getByRole("link", { name: "Atlas" }));
     expect(collapse).toHaveAttribute("aria-expanded", "true");
@@ -157,7 +157,7 @@ describe("AgentCard", () => {
     expect(header.nextElementSibling).toContainElement(screen.getByText("Send"));
     fireEvent.click(collapse);
     expect(toggle).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByText("idle").closest('[data-slot="header"]')!);
+    fireEvent.click(screen.getByText("Idle").closest('[data-slot="header"]')!);
     expect(toggle).toHaveBeenCalledTimes(2);
   });
 
@@ -184,7 +184,7 @@ describe("AgentCard", () => {
     expect(expand).toHaveAttribute("aria-expanded", "false");
     fireEvent.click(expand);
     expect(toggle).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByText("ready"));
+    fireEvent.click(screen.getByText("Idle"));
     expect(toggle).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole("link", { name: "Atlas" }));
     expect(toggle).toHaveBeenCalledTimes(2);
@@ -208,7 +208,8 @@ describe("AgentCard", () => {
     expect(screen.queryByRole("button", { name: "Expand" })).not.toBeInTheDocument();
   });
 
-  // FS-02.R79 — a process that died on error reads "Error", keeps its error text, and says how to restart.
+  // FS-02.R79 — a process that died on error reads "Error", gives its error text, and says how to restart to
+  // assistive technology and in the tooltip.
   it("distinguishes an agent stopped on error from a plain stop", () => {
     const { container } = render(
       <MemoryRouter><DndContext><SortableContext items={["a_1"]} strategy={rectSortingStrategy}>
@@ -225,6 +226,7 @@ describe("AgentCard", () => {
     expect(container.querySelector(".agent-card")).toHaveAttribute("data-state", "error");
     expect(screen.getByText("process exited")).toBeInTheDocument();
     expect(screen.getByText("Send a message or Resume to restart it.")).toBeInTheDocument();
+    expect(screen.getByTitle("process exited. Send a message or Resume to restart it.")).toBeInTheDocument();
   });
 
   // FS-02.R62/R63, A44/A45: the expanded card states the exact figure and the
@@ -296,6 +298,31 @@ describe("AgentCard", () => {
     expect(screen.queryByText(/running$/)).not.toBeInTheDocument();
     rerender(card({ background_running: 1, running: false }));
     expect(screen.queryByText(/running$/)).not.toBeInTheDocument();
+  });
+
+  // FS-02.A73 — work, the reason and a self-ending quota wait.
+  it("shows the task with the command it needs, and drops the notice for a scheduled quota wait", () => {
+    const base = {
+      agent_id: "a_1", name: "Atlas", role: "implementer", project: "my-app", backend: "claude", model: "sonnet",
+      interface: "chat" as const, running: true, context_pct: 0,
+    };
+    const card = (overrides: object) => (
+      <MemoryRouter><DndContext><SortableContext items={["a_1"]} strategy={rectSortingStrategy}>
+        <AgentCard agent={{ ...base, state: "idle", detail: "", ...overrides } as never} />
+      </SortableContext></DndContext></MemoryRouter>
+    );
+    const { container, rerender } = render(card({ state: "waiting_input", detail: "Permission: git push origin main", task: { name: "Publish", state: "running" } }));
+    expect(screen.getByText("Needs permission")).toBeInTheDocument();
+    expect(screen.getByText("git push origin main").tagName).toBe("CODE");
+    expect(screen.getByText("Publish")).toBeInTheDocument();
+    const quota = { episode_id: "e", revision: 1, observed_at: "2026-01-01T00:00:00Z", reset_at: null, due_at: "2999-01-01T00:00:00Z", continuation_state: "scheduled" };
+    rerender(card({ state: "error", detail: "turn failed", quota, last_user_message: "Compare limits" }));
+    expect(screen.getByText("Waiting for quota")).toBeInTheDocument();
+    expect(screen.getByText("“Compare limits”")).toBeInTheDocument();
+    expect(container.querySelector(".quota-banner")).toBeNull();
+    rerender(card({ state: "error", detail: "turn failed", quota: { ...quota, continuation_state: "needs_attention" } }));
+    expect(screen.getByText("Error")).toBeInTheDocument();
+    expect(container.querySelector(".quota-banner")).not.toBeNull();
   });
 });
 

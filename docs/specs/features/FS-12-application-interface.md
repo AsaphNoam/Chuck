@@ -707,6 +707,21 @@ Requirements are user-observable.
   turn. The link or control's accessible name states the count, for example "Chuck: 3 busy agents".
   R39's single row, link cap and 1024px fit still hold.
 
+- **R78 — Agent cards share one height and carry their status color.** The R65 card keeps its
+  leading edge, order and type. Every card has the same slots: a one-line state row, the name row, the
+  runtime and context rows, a fixed two-line work area (FS-02.R91), and a footer pinned to the bottom
+  with the role, terminal driver, indicators and the **Side Chat** link. Cards in a group therefore
+  share one height; an expanded card, a linked Side Chat list or a quota notice may be taller without
+  stretching other rows.
+  A card that needs a person, is busy, has a new reply or failed has a light tint and a slightly
+  stronger border in its status color. The tint keeps only the hue of the appearance's status color
+  and fixes its lightness and strength, so it is equally visible in every light appearance and clear
+  in Boring Night. Idle, waiting and stopped cards stay neutral. Waiting uses a hollow dot, so no
+  status depends on color alone. New reply uses the appearance's done color. Small colored labels on
+  a card reach 4.5:1 contrast against its tint, except on dimmed stopped cards. The FS-02.R93 counts sit after the
+  project title as quiet buttons with a status dot. This supersedes R65's preview, untinted
+  surface and side-chat link placement on these cards.
+
 ## 5. Acceptance criteria
 
 - **A1** (R1–R19, R23–R25) — A real-browser visual review covers onboarding, empty and
@@ -1000,6 +1015,11 @@ Requirements are user-observable.
   the discussion and participant rail scroll independently. Open all five dialogs by keyboard
   and exercise long paths, failed reads, failed save and cancel end. Check no clipping, reachable actions,
   nested Escape and focus return. *Verify:* real-browser captures and focused interaction tests.
+
+- **A47** (R78) — In every appearance, at 1024px and 1440px with three and four cards per row,
+  collapsed cards in a group measure one height with short, long and missing work, no text
+  overflows, each tinted status is distinguishable from idle, and colored labels reach 4.5:1. An
+  expanded card does not stretch its neighbours. *Verify:* a rendered pass on a real server.
 
 ## 6. Deviations & open decisions
 

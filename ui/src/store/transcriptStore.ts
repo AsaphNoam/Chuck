@@ -2,16 +2,13 @@ import { create } from "zustand";
 import type { PermissionResolution, TranscriptEvent } from "../api/types";
 import {
   appendRenderedEvent, decisionToResolved, foldTranscript, kindOf, markQuestionResolved, markResolved,
-  normalizeEvent, reconcileUserMessage, textOf,
+  normalizeEvent, reconcileUserMessage,
 } from "../lib/conversation";
 
 interface TranscriptStoreState {
   byAgent: Record<string, TranscriptEvent[]>;
   rawByAgent: Record<string, TranscriptEvent[]>;
   pending: Record<string, TranscriptEvent | null>;
-  previewByAgent: Record<string, string>;
-  previewTrailingByAgent: Record<string, string>;
-  previewKindByAgent: Record<string, string | undefined>;
   /** A full transcript read finished (or failed) for the agent: an absent
    *  event is no longer merely unloaded. */
   settled: Record<string, true>;
@@ -23,7 +20,6 @@ interface TranscriptStoreState {
   markRevisionRead: (agentId: string, revision: number) => void;
   settle:(agentId: string) => void;
   appendMessage: (agentId: string, event: TranscriptEvent) => void;
-  updatePreview: (agentId: string, event: TranscriptEvent) => void;
   beginReconciliation: (agentId: string) => void;
   endReconciliation: (agentId: string) => void;
   discardAgent: (agentId: string) => void;
@@ -35,25 +31,10 @@ interface TranscriptStoreState {
   resolveQuestion: (agentId: string, questionId: string, outcome: string, answers?: Record<string, unknown>) => void;
 }
 
-// clipPreview keeps the last `n` Unicode code points of `s` — the same end and
-// the same code-point-safe boundary as the server's lastAssistantPreview
-// (internal/server/reconcile.go), so a card shows the same tail whether it
-// arrived live or through a reload/reconcile sweep (INV §2). A plain
-// `.slice(-n)` operates on UTF-16 code units and can split a surrogate pair at
-// the boundary, rendering a replacement character.
-function clipPreview(s: string, n: number): string {
-  const codePoints = Array.from(s);
-  if (codePoints.length <= n) return s;
-  return codePoints.slice(-n).join("");
-}
-
 export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
   byAgent: {},
   rawByAgent: {},
   pending: {},
-  previewByAgent: {},
-  previewTrailingByAgent: {},
-  previewKindByAgent: {},
   settled: {},
   appliedSeq: {},
   revisionRead: {},
@@ -115,29 +96,6 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
         liveQuestions,
       };
     }),
-  updatePreview: (agentId, raw) =>
-    set((state) => {
-      const event = normalizeEvent(raw);
-      // A native child's activity is not the agent's reply (FS-03.R58), matching
-      // the server's lastAssistantPreview.
-      if (event.activity_id) return state;
-      const kind = kindOf(event);
-      // A runtime notice is advisory, not a reply, and must not split one (FS-03.R68).
-      if (kind === "notice" || kind === "steer_resolution") return state;
-      const nextKinds = { ...state.previewKindByAgent, [agentId]: kind };
-      if (kind !== "assistant_text") return { previewKindByAgent: nextKinds };
-      const delta = String(textOf(event));
-      const continuing = state.previewKindByAgent[agentId] === "assistant_text";
-      const prior = continuing ? (state.previewByAgent[agentId] ?? "") + (state.previewTrailingByAgent[agentId] ?? "") : "";
-      const joined = (prior + delta).trimStart();
-      const trimmed = joined.trimEnd();
-      const preview = !delta.trim() && continuing ? state.previewByAgent[agentId] ?? "" : clipPreview(trimmed, 120);
-      return {
-        previewByAgent: { ...state.previewByAgent, [agentId]: preview },
-        previewTrailingByAgent: { ...state.previewTrailingByAgent, [agentId]: clipPreview(joined.slice(trimmed.length), 120) },
-        previewKindByAgent: nextKinds,
-      };
-    }),
   beginReconciliation: (agentId) =>
     set((state) => {
       if (state.rawByAgent[agentId]) return state;
@@ -196,20 +154,6 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
           folded = markQuestionResolved(folded, String(current.question_id ?? ""), String(current.resolved), current.answers);
         }
       }
-      let preview = "";
-      let trailing = "";
-      // Notices never enter the preview, matching updatePreview (FS-03.R68).
-      const replies = folded.filter((event) => kindOf(event) !== "notice");
-      const lastReply = replies[replies.length - 1];
-      for (let i = folded.length - 1; i >= 0; i--) {
-        if (kindOf(folded[i]) === "assistant_text") {
-          const reply = String(textOf(folded[i])).trimStart();
-          const trimmed = reply.trimEnd();
-          preview = clipPreview(trimmed, 120);
-          trailing = clipPreview(reply.slice(trimmed.length), 120);
-          break;
-        }
-      }
       // The snapshot's liveness predates events streamed after it: a newer
       // request is live and a newer resolution is not (TS-03.R97, INV §1).
       let live = liveQuestions;
@@ -229,9 +173,6 @@ export const useTranscriptStore = create<TranscriptStoreState>((set) => ({
         rawByAgent,
         settled: { ...state.settled, [agentId]: true },
         appliedSeq: { ...state.appliedSeq, [agentId]: loadedSeq },
-        previewByAgent: { ...state.previewByAgent, [agentId]: preview },
-        previewTrailingByAgent: { ...state.previewTrailingByAgent, [agentId]: trailing },
-        previewKindByAgent: { ...state.previewKindByAgent, [agentId]: kindOf(lastReply ?? {}) },
         liveQuestions: live ? { ...state.liveQuestions, [agentId]: live } : state.liveQuestions,
       };
     }),

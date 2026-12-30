@@ -32,6 +32,7 @@ import { PhoneAnnotationButton, PhoneAnnotations, usePhoneAnnotationDelivery } f
 import { useConnection, watchReasoning, type OpenTranscript } from "./connection";
 import { getRuntimeOptions } from "./api";
 import { navigate, navigationFromHere, usePhoneOverlay } from "./router";
+import { useMarkReplyOpened } from "../lib/useMarkReplyOpened";
 import { sideChatPath } from "../features/sideChat/SideChatPicker";
 import { SideChatControls } from "../features/sideChat/SideChatControls";
 import { eligibleSideChatParent, linkedChildren } from "../features/sideChat/placement";
@@ -278,6 +279,7 @@ function respellSavedTabs(owner: string, tracked: TrackedFilesResult) {
 export function AgentScreen({ agentId }: { agentId: string }) {
   const { data: roles } = useRoles();
   const agent = useConnection((state) => state.agents[agentId]);
+  useMarkReplyOpened(agent);
   const allAgents = useConnection((state) => state.agents);
   const screen = useRef<HTMLDivElement>(null);
   const parentName = useConnection((state) => state.agents[agent?.side_chat?.parent_agent_id ?? ""]?.name);

@@ -110,8 +110,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 			visibleChats[id] = nil
 			if result.at != nil {
 				at := max(*result.at, result.job.latestLive)
+				text := result.text
+				if result.job.latestText != "" {
+					text = result.job.latestText
+				}
 				ev := s.eventBus.NewEvent("message_recency", &id, nil)
-				ev.LastMessageAt = &at
+				ev.LastMessageAt, ev.LastUserMessage = &at, text
 				writeBusSSE(w, ev)
 				flusher.Flush()
 			}
@@ -140,6 +144,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 							job.latestLive = max(job.latestLive, at)
 						}
 						ev.LastMessageAt = &at
+						if text := lastUserMessage(data); text != "" {
+							if job != nil {
+								job.latestText = text
+							}
+							ev.LastUserMessage = text
+						}
 					}
 				}
 			}

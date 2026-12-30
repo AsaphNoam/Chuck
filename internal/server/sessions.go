@@ -1193,6 +1193,35 @@ func (s *Server) handleRename(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"agent_id": id, "name": name})
 }
 
+// handleOpened records that a person had the named reply on screen (TS-03.R101).
+func (s *Server) handleOpened(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var body struct {
+		RepliedAt int64 `json:"replied_at"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.RepliedAt <= 0 {
+		writeAPIError(w, apiError(runtime.CodeValidation, "replied_at must be a positive integer"))
+		return
+	}
+	if _, err := s.stateStore.ReadAgent(id); err != nil {
+		if errors.Is(err, state.ErrNotFound) {
+			writeAPIError(w, apiError(runtime.CodeNotFound, "no such agent: "+id))
+		} else {
+			writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
+		}
+		return
+	}
+	changed, err := s.stateStore.MarkReplyOpened(id, body.RepliedAt)
+	if err != nil {
+		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
+		return
+	}
+	if changed {
+		s.touchState(id)
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (s *Server) handleIdentity(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var body struct {

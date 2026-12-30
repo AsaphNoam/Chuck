@@ -88,6 +88,8 @@ export interface AgentState {
   created_at: string;
   /** Latest root conversation message in epoch milliseconds, projected by the desktop and phone streams. */
   last_message_at?: number;
+  /** The person's newest message, from the same stream projection (TS-03.R101). */
+  last_user_message?: string;
   running: boolean;
   pid?: number;
   session_id?: string;
@@ -107,6 +109,12 @@ export interface AgentState {
   history_reason?: string;
   last_trace?: string;
   busy_since?: string;
+  /** When the state value last changed, in epoch milliseconds; absent when unknown (TS-03.R101). */
+  state_since?: number;
+  /** When the newest reply no one has opened arrived (FS-02.R92). */
+  new_reply_at?: number;
+  /** The open assigned task, otherwise the latest; `waiting_on` counts unfinished watched tasks. */
+  task?: { name: string; state: string; waiting_on?: number };
   context_pct: number;
   /** Exact current token count (TS-03.R50); present together with `context_size` or
    * omitted entirely — never derive one from `context_pct`. */

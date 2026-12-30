@@ -12,9 +12,20 @@
 /* FS-02.R89: the project summary reads on the title row, on the title's baseline. */
 .grid-toolbar .ad-page-header-title { align-items: baseline; }
 /* The summary wraps between its parts within the title column, so dense counts and long titles
-   never reach the actions at the desktop floor (FS-02.R89, TS-08.R156). */
-.grid-toolbar-summary { color: var(--ad-text-muted); font-size: var(--ad-size-body); min-width: 0; }
+   never reach the actions at the desktop floor (FS-02.R93, TS-08.R156). */
+.grid-toolbar-summary { align-items: center; color: var(--ad-text-muted); display: inline-flex; flex-wrap: wrap; font-size: var(--ad-size-body); gap: var(--ad-space-1); min-width: 0; }
 .grid-toolbar-summary > span { white-space: nowrap; }
+.status-count { --ad-status-count-tone: var(--ad-text-muted); align-items: center; background: none; border: var(--ad-border-thin) solid transparent; border-radius: var(--ad-radius-round); color: var(--ad-text-secondary); display: inline-flex; font: inherit; gap: var(--ad-space-1); min-height: 28px; padding: 0 var(--ad-space-2); white-space: nowrap; }
+.status-count:hover { background: var(--ad-surface-subtle); }
+.status-count[aria-pressed="true"] { background: var(--ad-surface-raised); border-color: var(--ad-border-strong); color: var(--ad-text-primary); }
+.status-count strong { color: var(--ad-text-primary); }
+.status-count-all { text-decoration: underline; text-underline-offset: 3px; }
+.status-count-dot { background: var(--ad-status-count-tone); border-radius: var(--ad-radius-round); height: 7px; width: 7px; }
+.status-count[data-status="needs"] { --ad-status-count-tone: var(--ad-state-waiting); }
+.status-count[data-status="failed"] { --ad-status-count-tone: var(--ad-state-error); }
+.status-count[data-status="new_reply"] { --ad-status-count-tone: var(--ad-state-done); }
+.status-count[data-status="busy"] { --ad-status-count-tone: var(--ad-state-busy); }
+.status-count[data-status="waiting"] .status-count-dot { background: none; border: 1.5px solid var(--ad-status-count-tone); }
 /* FS-05.R55: the search dialog anchors near the top so loading results never shift the field. */
 .project-chat-dialog { top: 14vh; transform: translateX(-50%); width: min(40rem, calc(100vw - var(--ad-space-8))); max-height: calc(86vh - var(--ad-space-8)); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--ad-space-3); }
 .project-chat-actions { display: flex; justify-content: flex-end; }
@@ -198,9 +209,18 @@
   display: grid;
 }
 
+/* Every card in a group is one height (FS-12.R78). A card made taller by a chat
+   pane, linked chats or a notice keeps that height to itself. */
+.card-grid:not(:has(.agent-card:is([data-variant="expanded"], :has(.side-chat-child-list, .quota-banner)))) {
+  align-items: stretch;
+  grid-auto-rows: 1fr;
+}
+
 /* Project-dashboard agent card: the Figma session-card composition (FS-12.R65,
    TS-08.R116). One raised panel whose leading edge carries the live state tone. */
 .agent-card {
+  /* Muted text darkens with the labels, so it stays legible on a tint (FS-12.R78). */
+  --ad-agent-card-muted: oklch(from var(--ad-text-muted) min(l, var(--ad-card-label-lightness)) c h);
   --ad-agent-card-tone: var(--ad-state-unknown);
   background: var(--ad-surface-raised);
   border: var(--ad-border-thin) solid var(--ad-border-default);
@@ -208,10 +228,12 @@
   box-shadow: var(--ad-shadow-keyline);
   container: agent-card / inline-size;
   cursor: pointer;
+  display: flex;
+  flex-direction: column;
   min-width: 0;
   overflow: hidden;
   position: relative;
-  transition: border-color 200ms ease;
+  transition: background-color 200ms ease, border-color 200ms ease;
 }
 
 .agent-card::before {
@@ -234,7 +256,21 @@
 .agent-card[data-state="idle"] { --ad-agent-card-tone: var(--ad-state-idle); }
 .agent-card[data-state="waiting_input"] { --ad-agent-card-tone: var(--ad-state-waiting); }
 .agent-card[data-state="done"] { --ad-agent-card-tone: var(--ad-state-done); }
+.agent-card[data-state="new_reply"] { --ad-agent-card-tone: var(--ad-state-done); }
+.agent-card[data-state="waiting"] { --ad-agent-card-tone: var(--ad-text-muted); }
 .agent-card[data-state="error"] { --ad-agent-card-tone: var(--ad-state-error); }
+
+/* The status color gives only its hue; each appearance fixes how light and how
+   strong the tint is, so every status shows equally in all of them (FS-12.R78). */
+.agent-card:is([data-state="waiting_input"], [data-state="busy"], [data-state="new_reply"], [data-state="error"]) {
+  background: oklch(from var(--ad-agent-card-tone) var(--ad-card-tint-lightness) var(--ad-card-tint-chroma) h);
+  border-color: color-mix(in srgb, var(--ad-agent-card-tone) 20%, var(--ad-border-default));
+}
+
+.agent-card:is([data-state="waiting_input"], [data-state="busy"], [data-state="new_reply"], [data-state="error"]):is(:hover, [data-variant="expanded"]) {
+  border-color: color-mix(in srgb, var(--ad-agent-card-tone) 45%, var(--ad-border-default));
+}
+
 /* A stopped agent is grayed out so it reads apart from a running idle one (FS-02.R6,
    FS-12.R65). */
 .agent-card.stopped {
@@ -253,6 +289,9 @@
 }
 
 .agent-card-head {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
   padding: var(--ad-space-4);
 }
 
@@ -287,27 +326,49 @@
   align-items: center;
   background: none;
   border: 0;
-  color: var(--ad-agent-card-tone);
+  color: oklch(from var(--ad-agent-card-tone) min(l, var(--ad-card-label-lightness)) c h);
   display: inline-flex;
   font-family: var(--ad-font-text);
   font-size: var(--ad-size-compact);
   font-weight: 600;
   gap: var(--ad-space-1);
   min-height: 0;
+  min-width: 0;
   padding: 0;
-  text-transform: capitalize;
+  text-transform: none;
+  white-space: nowrap;
 }
 
-.agent-card .state-badge .ad-badge-indicator,
+.agent-card-status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.agent-card-time {
+  color: var(--ad-agent-card-muted);
+  flex: none;
+  font-weight: 400;
+  margin-left: var(--ad-space-1);
+}
+
+.agent-card .agent-card-topline .state-badge .ad-badge-indicator,
 .agent-card .stopped-label::before {
   background: currentcolor;
   border-radius: var(--ad-radius-round);
+  flex: none;
   height: 6px;
   width: 6px;
 }
 
 .agent-card .stopped-label::before {
   content: "";
+}
+
+.agent-card[data-state="waiting"] .state-badge .ad-badge-indicator,
+.agent-card[data-state="waiting"] .stopped-label::before {
+  background: none;
+  border: 1.5px solid currentcolor;
+  box-sizing: border-box;
 }
 
 .agent-card[data-state="busy"] .state-badge .ad-badge-indicator {
@@ -360,6 +421,7 @@
 .agent-card-title-row {
   align-items: start;
   gap: var(--ad-space-2);
+  min-height: 32px;
 }
 
 /* Long generated names wrap to three lines and break unbroken tokens (FS-02.R58). */
@@ -388,7 +450,7 @@
 
 .agent-card-runtime {
   align-items: center;
-  color: var(--ad-text-muted);
+  color: var(--ad-agent-card-muted);
   display: flex;
   flex-wrap: wrap;
   font-size: var(--ad-size-compact);
@@ -413,32 +475,59 @@
   margin-top: var(--ad-space-3);
 }
 
-.agent-preview {
+/* Two body lines, filled or not (FS-12.R78). */
+.agent-card-work {
+  --ad-card-work-line: 1.35rem;
+
   color: var(--ad-text-primary);
-  display: -webkit-box;
   font-size: var(--ad-size-body);
-  line-height: 1.6;
-  margin: var(--ad-space-4) 0 0;
+  height: calc(2 * var(--ad-card-work-line));
+  line-height: var(--ad-card-work-line);
+  margin-top: var(--ad-space-4);
+}
+
+.agent-card-work p {
+  display: -webkit-box;
+  margin: 0;
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
 
-.agent-card-hint {
-  color: var(--ad-text-muted);
-  font-size: 0.75rem;
-  margin: var(--ad-space-2) 0 0;
+.agent-card-work-reason p {
+  color: var(--ad-agent-card-muted);
+  -webkit-line-clamp: 1;
+}
+
+.agent-card-work-reason .agent-card-reason {
+  color: var(--ad-text-primary);
+  font-weight: 600;
+}
+
+.agent-card-reason code {
+  font-family: var(--ad-font-mono);
+  font-size: var(--ad-size-compact);
+}
+
+.agent-card-work svg {
+  display: inline-block;
+  color: var(--ad-agent-card-muted);
+  height: 14px;
+  margin-right: var(--ad-space-2);
+  vertical-align: -2px;
+  width: 14px;
 }
 
 .agent-card-footer {
   align-items: center;
-  color: var(--ad-text-muted);
+  color: var(--ad-agent-card-muted);
   display: flex;
   flex-wrap: wrap;
   font-size: var(--ad-size-compact);
   gap: var(--ad-space-1) var(--ad-space-3);
-  margin-top: var(--ad-space-3);
+  margin-top: auto;
+  padding-top: var(--ad-space-3);
 }
 
 .agent-subtitle {
@@ -465,13 +554,17 @@
   display: none;
 }
 
+.side-chat-card-link {
+  white-space: nowrap;
+}
+
 .mail-badge {
-  color: var(--ad-action-primary);
+  color: oklch(from var(--ad-action-primary) min(l, var(--ad-card-label-lightness)) c h);
   font-weight: 600;
 }
 
 .running-badge {
-  color: var(--ad-state-busy);
+  color: oklch(from var(--ad-state-busy) min(l, var(--ad-card-label-lightness)) c h);
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
@@ -489,7 +582,7 @@
 
 /* Labelled context row: "Context" and the figure above a thin track (FS-12.R65). */
 .context-bar {
-  color: var(--ad-text-muted);
+  color: var(--ad-agent-card-muted, var(--ad-text-muted));
   font-size: var(--ad-size-compact);
 }
 
@@ -555,6 +648,7 @@
 }
 
 .agent-card[data-variant="expanded"] .agent-card-head {
+  flex: none;
   cursor: pointer;
 }
 

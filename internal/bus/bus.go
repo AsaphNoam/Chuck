@@ -22,6 +22,8 @@ type Event struct {
 	// Conversation message time for desktop and phone ordering (FS-02.R45). Zero
 	// clears recency when the active history changes.
 	LastMessageAt *int64 `json:"last_message_at,omitempty"`
+	// LastUserMessage is the person's newest accepted text (TS-03.R101).
+	LastUserMessage string `json:"last_user_message,omitempty"`
 }
 
 type client struct {

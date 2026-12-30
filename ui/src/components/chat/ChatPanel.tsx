@@ -13,6 +13,7 @@ import { useAgentStore } from "../../store/agentStore";
 import { useAnnotationStore } from "../../store/annotationStore";
 import { useTranscriptStore } from "../../store/transcriptStore";
 import { useHeldProjection } from "./useHeldProjection";
+import { useMarkReplyOpened } from "../../lib/useMarkReplyOpened";
 import { useUiStore } from "../../store/uiStore";
 import { ContextBar } from "../grid/ContextBar";
 import { SubscriptionQuotaDisclosure } from "./SubscriptionQuotaDisclosure";
@@ -264,6 +265,7 @@ function AgentPanel({ id }: { id: string }) {
   }, [id]);
 
   useHeldProjection(id, agent);
+  useMarkReplyOpened(agent);
 
   // The conversation's saved file tabs; ?file=/?fileLine= name the active one,
   // so a file URL opens it and Back hides the reader (FS-03.R101–R106). Opening

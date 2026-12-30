@@ -728,6 +728,17 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   directory. Checks: all UI tests, spec checks, embed, `project-files-render.mjs` in four
   appearances (its follow-ups stub was stale and is repaired) and a real-server Chromium journey.
   Evidence is in project resources under `files-explorer/`. No live provider session was used.
+- **AGENT-CARDS** — project-page cards share one height, carry a tint for their status and show the
+  current work instead of the agent's last output; the header counts filter the grid (operator chose
+  mockup round 5 on 2026-12-30). FS-02.R91–R93/A73–A75, FS-12.R78/A47, TS-02.R74 (migration 117),
+  TS-03.R101, TS-08.R201, TS-13.R36. Look closely at New reply (chat only, cleared by
+  `POST /api/sessions/{id}/opened` from any device, compared by reply time), at `publishTaskUpdate`,
+  which now republishes the agent on every task update, and at the question text carried in the
+  status detail. A quota wait that ends by itself no longer shows the notice on the card. The group
+  heading keeps its older counts, where "waiting" means needing a person. Checks: both Go variants,
+  focused race runs, all UI tests, styles, types, spec checks, build, and a real-server Chromium
+  journey in four appearances at 1024 and 1440 px (heights, overflow, contrast at least 4.5:1).
+  The journey is `agent-cards/live.sh` in project resources. No live provider session was used.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

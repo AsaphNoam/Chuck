@@ -14,7 +14,7 @@ import { ownerKey } from "../features/fileTabs/model";
 import { fileTabs } from "../features/fileTabs/store";
 import { refreshInputQueries } from "../lib/heldMessage";
 import { observeQueuedDelivery } from "../lib/queuedNotice";
-import { nextMessageRecency, type RecencyEnvelope } from "../lib/messageRecency";
+import { nextMessageRecency, nextUserMessage, type RecencyEnvelope } from "../lib/messageRecency";
 import {
   onConfigSourceUpdate,
   onNotification,
@@ -256,7 +256,6 @@ class SseClient {
       }
     }
     observeQueuedDelivery(agentId, envelope.data);
-    useTranscriptStore.getState().updatePreview(agentId, envelope.data);
     if (this.openAgents.has(agentId)) {
       useTranscriptStore.getState().appendMessage(agentId, envelope.data);
     }
@@ -270,8 +269,9 @@ class SseClient {
   private applyRecency(type: string, envelope: RecencyEnvelope) {
     if (!envelope.agent_id) return;
     const store = useAgentStore.getState();
-    const at = nextMessageRecency(type, envelope, store.agents[envelope.agent_id]?.last_message_at);
-    if (at !== undefined) store.setMessageRecency(envelope.agent_id, at);
+    const agent = store.agents[envelope.agent_id];
+    const at = nextMessageRecency(type, envelope, agent?.last_message_at);
+    if (at !== undefined) store.setMessageRecency(envelope.agent_id, at, nextUserMessage(type, envelope, agent?.last_user_message));
   }
 
   private onConversationRevision(agentId: string, event: TranscriptEvent) {

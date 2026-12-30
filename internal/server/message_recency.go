@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -41,19 +42,53 @@ func conversationMessageTime(ev runtime.Event) int64 {
 	return at.UnixMilli()
 }
 
-func (s *Server) historyRecency(ctx context.Context, agentID string) *int64 {
+// lastUserMessageLimit bounds the text a card shows (TS-03.R101).
+const lastUserMessageLimit = 240
+
+// lastUserMessage is the text a person sent in ev, or empty. An accepted Steer
+// carries its text on the resolution; Status requests and answers to questions
+// are not messages a card names (FS-02.R91).
+func lastUserMessage(ev runtime.Event) string {
+	if ev.ActivityID != "" {
+		return ""
+	}
+	var prompt *runtime.UserPromptData
+	switch ev.Type {
+	case runtime.EvUserPrompt:
+		if json.Unmarshal(ev.Data, &prompt) != nil {
+			return ""
+		}
+	case runtime.EvSteerResolution:
+		var resolution runtime.SteerResolutionData
+		if json.Unmarshal(ev.Data, &resolution) != nil || resolution.Outcome != "accepted" {
+			return ""
+		}
+		prompt = resolution.Prompt
+	}
+	if prompt == nil || prompt.SteerPending || prompt.StatusCheck || prompt.QuestionID != "" {
+		return ""
+	}
+	text := []rune(strings.Join(strings.Fields(prompt.Text), " "))
+	return string(text[:min(len(text), lastUserMessageLimit)])
+}
+
+func (s *Server) historyRecency(ctx context.Context, agentID string) (*int64, string) {
 	var latest int64
+	var text string
 	err := transcript.ForEachFileContext(ctx, s.configStore.Home(), agentID, transcript.ReadOptions{}, func(ev runtime.Event) error {
 		latest = max(latest, conversationMessageTime(ev))
+		if sent := lastUserMessage(ev); sent != "" {
+			text = sent
+		}
 		return ctx.Err()
 	})
 	if err != nil {
 		if ctx.Err() == nil {
 			s.log.Warn("read conversation recency", "agent", agentID, "err", err)
 		}
-		return nil
+		return nil, ""
 	}
-	return &latest
+	return &latest, text
 }
 
 // The SSE loop owns latestLive and uses the job identity to discard history
@@ -61,11 +96,13 @@ func (s *Server) historyRecency(ctx context.Context, agentID string) *int64 {
 type recencyJob struct {
 	agentID    string
 	latestLive int64
+	latestText string
 }
 
 type recencyResult struct {
-	job *recencyJob
-	at  *int64
+	job  *recencyJob
+	at   *int64
+	text string
 }
 
 func (s *Server) readRecency(ctx context.Context, jobs <-chan *recencyJob, results chan<- recencyResult) {
@@ -79,12 +116,12 @@ func (s *Server) readRecency(ctx context.Context, jobs <-chan *recencyJob, resul
 				return
 			case s.recencyScan <- struct{}{}:
 			}
-			at := s.historyRecency(ctx, job.agentID)
+			at, text := s.historyRecency(ctx, job.agentID)
 			<-s.recencyScan
 			select {
 			case <-ctx.Done():
 				return
-			case results <- recencyResult{job: job, at: at}:
+			case results <- recencyResult{job: job, at: at, text: text}:
 			}
 		}
 	}

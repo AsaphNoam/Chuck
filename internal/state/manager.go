@@ -298,17 +298,19 @@ WHERE agent_id = ?`, agentID).Scan(&curState, &curDetail, &curTrace, &curBusy, &
 		if curBusy.Valid {
 			busySince = curBusy.String
 		}
+		updatedAt := timeNow().UnixMilli()
 		_, err = tx.Exec(`
-INSERT INTO status(agent_id, state, detail, last_trace, busy_since, context_pct, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO status(agent_id, state, detail, last_trace, busy_since, context_pct, updated_at, state_since)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(agent_id) DO UPDATE SET
     state = excluded.state,
     detail = excluded.detail,
     last_trace = excluded.last_trace,
     busy_since = excluded.busy_since,
     context_pct = excluded.context_pct,
+    `+keepStateSince+`,
     updated_at = excluded.updated_at`,
-			agentID, curState, curDetail, curTrace, busySince, contextPct, timeNow().UnixMilli(),
+			agentID, curState, curDetail, curTrace, busySince, contextPct, updatedAt, updatedAt,
 		)
 		if err != nil {
 			return fmt.Errorf("state: apply stale correction: %w", err)
@@ -492,18 +494,19 @@ WHERE agent_id = ?`, payload.AgentID).Scan(&curState, &curBusy, &curPct)
 	}
 
 	_, err = tx.Exec(`
-INSERT INTO status(agent_id, state, detail, last_trace, busy_since, context_pct, updated_at)
-VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO status(agent_id, state, detail, last_trace, busy_since, context_pct, updated_at, state_since)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT(agent_id) DO UPDATE SET
     state = excluded.state,
     detail = excluded.detail,
     last_trace = excluded.last_trace,
     busy_since = excluded.busy_since,
     context_pct = excluded.context_pct,
+    `+keepStateSince+`,
     context_used = CASE WHEN ? THEN NULL ELSE context_used END,
     context_size = CASE WHEN ? THEN NULL ELSE context_size END,
     updated_at = excluded.updated_at`,
-		payload.AgentID, payload.State, payload.Detail, payload.LastTrace, busySince, contextPct, now.UnixMilli(),
+		payload.AgentID, payload.State, payload.Detail, payload.LastTrace, busySince, contextPct, now.UnixMilli(), now.UnixMilli(),
 		clearCounts, clearCounts,
 	)
 	if err != nil {
@@ -537,7 +540,8 @@ func (m *Manager) recompute(agentID string) (AgentStateUpdate, error) {
 SELECT
     a.agent_id, a.name, a.role, a.project, a.backend, a.model, a.effort, a.fast, a.interface, a.grp, a.created_at, a.archived,
     r.pid, r.session_id, r.tty, r.driver, r.started_at, r.generation, r.fast_available, r.steering_available,
-    st.state, st.detail, st.last_trace, st.busy_since, st.context_pct, st.context_used, st.context_size, st.background_running,
+    st.state, st.detail, st.last_trace, st.busy_since, st.context_pct, st.context_used, st.context_size, st.background_running, st.state_since,
+    CASE WHEN ar.replied_at > ar.opened_at THEN ar.replied_at ELSE 0 END,
     s.runtime_capabilities_json, s.last_session_id, h.state, h.reason,
     ts.generation, ts.reason, sw.agent_id, s.terminal_driver,
     CASE WHEN EXISTS (
@@ -555,6 +559,7 @@ SELECT
 FROM agents a
 LEFT JOIN running r ON r.agent_id = a.agent_id
 LEFT JOIN status st ON st.agent_id = a.agent_id
+LEFT JOIN agent_replies ar ON ar.agent_id = a.agent_id
 LEFT JOIN sessions s ON s.agent_id = a.agent_id
 LEFT JOIN conversation_health h ON h.agent_id = a.agent_id
 LEFT JOIN terminal_starts ts ON ts.agent_id = a.agent_id
@@ -569,14 +574,14 @@ WHERE a.agent_id = ?`, agentID)
 	var fastAvailable, steeringAvailable sql.NullBool
 	var state, detail, lastTrace, busySince sql.NullString
 	var contextPct sql.NullFloat64
-	var contextUsed, contextSize, backgroundRunning sql.NullInt64
+	var contextUsed, contextSize, backgroundRunning, stateSince, newReplyAt sql.NullInt64
 	var capabilities, nativeSession, historyState, historyReason sql.NullString
 	var startGeneration, startReason, switchPending, savedDriver sql.NullString
 	err := row.Scan(
 		&out.AgentID, &out.Name, &out.Role, &out.Project, &out.Backend, &out.Model, &out.Effort, &out.Fast,
 		&out.Interface, &out.Group, &out.CreatedAt, &out.Archived,
 		&pid, &sessionID, &tty, &driver, &startedAt, &generation, &fastAvailable, &steeringAvailable,
-		&state, &detail, &lastTrace, &busySince, &contextPct, &contextUsed, &contextSize, &backgroundRunning,
+		&state, &detail, &lastTrace, &busySince, &contextPct, &contextUsed, &contextSize, &backgroundRunning, &stateSince, &newReplyAt,
 		&capabilities, &nativeSession, &historyState, &historyReason,
 		&startGeneration, &startReason, &switchPending, &savedDriver, &out.QuestionDispatch,
 		&link.ParentAgentID, &link.Route, &link.Active, &link.FollowEnabled, &link.LinkVersion,
@@ -655,6 +660,7 @@ WHERE a.agent_id = ?`, agentID)
 	if busySince.Valid {
 		out.BusySince = busySince.String
 	}
+	out.StateSince, out.NewReplyAt = stateSince.Int64, newReplyAt.Int64
 	if contextPct.Valid {
 		out.ContextPct = contextPct.Float64
 	}
@@ -664,6 +670,9 @@ WHERE a.agent_id = ?`, agentID)
 	}
 	if association, err := m.store.PipelineAssociationForAgent(agentID); err == nil {
 		out.Pipeline = association
+	}
+	if out.Task, err = m.store.CardTaskForAgent(agentID); err != nil {
+		return AgentStateUpdate{}, err
 	}
 	workspace, err := m.store.PipelineWorkspaceForAgent(agentID)
 	if err != nil {

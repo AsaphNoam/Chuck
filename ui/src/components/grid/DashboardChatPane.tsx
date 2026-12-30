@@ -15,6 +15,7 @@ import { sideChatDesktopPath } from "../../features/sideChat/SideChatPicker";
 import { useUiStore } from "../../store/uiStore";
 import { resumeAgent } from "../../api/client";
 import { agentStatus } from "../../lib/agentStatus";
+import { useMarkReplyOpened } from "../../lib/useMarkReplyOpened";
 
 export function DashboardChatPane({ agent, sideChatParent }: { agent: AgentState; sideChatParent?: AgentState }) {
   const events = useTranscriptStore((state) => state.byAgent[agent.agent_id] ?? []);
@@ -28,6 +29,7 @@ export function DashboardChatPane({ agent, sideChatParent }: { agent: AgentState
 
   useEffect(() => sseClient.registerOpenAgent(agent.agent_id), [agent.agent_id]);
   useHeldProjection(agent.agent_id, agent);
+  useMarkReplyOpened(agent);
 
   // The pane is one grid column wide and deliberately carries less than the agent
   // screen, so no viewer opens here: a file link takes the pane's existing route

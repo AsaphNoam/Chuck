@@ -40,6 +40,29 @@ const (
 	questionTrace         = "QuestionRequest"
 )
 
+// questionDetail is the held question's status detail: its first question, or
+// the form's message, on one bounded line (TS-03.R101).
+func questionDetail(data QuestionRequestData) string {
+	text := data.Message
+	for _, field := range data.Fields {
+		if field.NoteFor != "" {
+			continue
+		}
+		// Claude puts the question in the description under a short header.
+		if field.Description != "" {
+			text = field.Description
+		} else if field.Title != "" {
+			text = field.Title
+		}
+		break
+	}
+	runes := []rune(strings.Join(strings.Fields(text), " "))
+	if len(runes) == 0 {
+		return "Question"
+	}
+	return "Question: " + string(runes[:min(len(runes), 200)])
+}
+
 // IsGateTrace reports whether a status trace is a held permission or question.
 // That gate raises its own permission_required/question_required notification,
 // which stands in for the generic waiting_input one (TS-03.R97, FS-03.R128).
@@ -245,7 +268,7 @@ func (c *ChatRuntime) onQuestionRequest(as *agentState, req *IncomingRequest) {
 	data.ExpiresAt = time.Now().UTC().Add(timeout).Format(time.RFC3339Nano)
 
 	p := &pendingPerm{req: req, scope: scope, published: make(chan struct{}),
-		question: &heldQuestion{data: data}, detail: "Question", trace: questionTrace}
+		question: &heldQuestion{data: data}, detail: questionDetail(data), trace: questionTrace}
 	p.timer = time.AfterFunc(timeout, func() {
 		_ = c.resolveQuestion(as, id, questionResolution{outcome: QuestionTimedOut})
 	})

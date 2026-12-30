@@ -66,8 +66,8 @@ describe("ScopedProjectDashboard worktree surface", () => {
   });
 });
 
-describe("ScopedProjectDashboard header summary (FS-02.R89)", () => {
-  it("shows the project's live agent count and per-state summary beside the title", async () => {
+describe("ScopedProjectDashboard header counts (FS-02.R93)", () => {
+  it("counts what agents need and filters the grid until the last match moves on", async () => {
     server.use(http.get("/api/projects", () => HttpResponse.json({
       app: { title: "App", color: [100, 116, 139], cwd: "/tmp/app", add_dirs: [], context_prompt: "", archived: false },
     })));
@@ -78,16 +78,24 @@ describe("ScopedProjectDashboard header summary (FS-02.R89)", () => {
     };
     useAgentStore.setState({ agents: {
       a1: { ...agent, state: "waiting_input" as const },
-      a2: { ...agent, agent_id: "a2" },
-      a3: { ...agent, agent_id: "a3" },
+      a2: { ...agent, agent_id: "a2", name: "beta", new_reply_at: 5 },
+      a3: { ...agent, agent_id: "a3", name: "gamma", group: "quiet" },
       a4: { ...agent, agent_id: "a4", archived: true },
       a5: { ...agent, agent_id: "a5", project: "other" },
     }, order: ["a1", "a2", "a3", "a4", "a5"] });
     const { container } = renderScoped("app");
     const description = () => container.querySelector('.grid-toolbar .ad-page-header-title [data-slot="summary"]');
-    await waitFor(() => expect(description()).toHaveTextContent("3 agents · 1 waiting · 2 idle"));
+    await waitFor(() => expect(description()).toHaveTextContent("1 needs you1 new reply3 agents"));
+    expect(container.querySelectorAll(".agent-group")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "1 new reply" }));
+    expect(screen.getByRole("link", { name: "beta" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "alpha" })).toBeNull();
+    expect(container.querySelectorAll(".agent-group")).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Reorder/ })).toBeNull();
+    expect(description()).toHaveTextContent("Show all 3");
     act(() => useAgentStore.setState((state) => ({ agents: { ...state.agents, a2: { ...state.agents.a2, state: "busy" as const } } })));
-    await waitFor(() => expect(description()).toHaveTextContent("3 agents · 1 waiting · 1 busy · 1 idle"));
+    await waitFor(() => expect(description()).toHaveTextContent("1 needs you1 busy3 agents"));
+    expect(screen.getByRole("link", { name: "gamma" })).toBeInTheDocument();
   });
 });
 

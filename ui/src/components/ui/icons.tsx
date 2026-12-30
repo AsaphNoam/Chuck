@@ -119,6 +119,14 @@ export function TableIcon() {
   return <Icon strokeWidth="1.5"><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M2.5 9.75h11M6.5 6.5V13" /></Icon>;
 }
 
+export function TaskIcon() {
+  return <Icon><rect x="2.5" y="2.5" width="11" height="11" rx="2" /><path d="m5.5 8 2 2 3.5-4" /></Icon>;
+}
+
+export function PipelineIcon() {
+  return <Icon><circle cx="4" cy="4" r="1.5" /><circle cx="12" cy="12" r="1.5" /><path d="M5.5 4H9a2 2 0 0 1 2 2v4.5" /></Icon>;
+}
+
 export function FolderIcon() {
   return <Icon strokeWidth="1.5"><path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.5 1.7H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" /></Icon>;
 }

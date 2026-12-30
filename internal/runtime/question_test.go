@@ -315,7 +315,7 @@ func TestQuestionAnswerReachesPeerOnce(t *testing.T) {
 	// (ARCH-POST027-2).
 	for deadline := time.Now().Add(3 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		st := r.status(t)
-		if st.State == "waiting_input" && st.Detail == "Question" {
+		if st.State == "waiting_input" && strings.HasPrefix(st.Detail, "Question") {
 			break
 		}
 		if time.Now().After(deadline) {

@@ -9,7 +9,7 @@ import { TranscriptView } from "./TranscriptView";
 
 afterEach(() => {
   cleanup();
-  useTranscriptStore.setState({ byAgent: {}, rawByAgent: {}, pending: {}, previewByAgent: {}, previewKindByAgent: {}, appliedSeq: {} });
+  useTranscriptStore.setState({ byAgent: {}, rawByAgent: {}, pending: {}, appliedSeq: {} });
 });
 
 // Raw wire events as the server stores and streams them (TS-01.R35).
@@ -144,12 +144,5 @@ describe("native child activity (FS-03.A40)", () => {
       expect(screen.getByRole("button", { name: /researcher · Running/ })).toHaveAttribute("aria-expanded", "false");
       expect(screen.queryByText("Which database?")).toBeNull();
     });
-  });
-
-  it("does not let child text become the agent's card preview", () => {
-    const store = useTranscriptStore.getState();
-    store.updatePreview("a1", wire(1, "assistant_text", { delta: "Root reply" }));
-    store.updatePreview("a1", wire(2, "assistant_text", { delta: " child noise" }, "act_c"));
-    expect(useTranscriptStore.getState().previewByAgent.a1).toBe("Root reply");
   });
 });
