@@ -30,8 +30,9 @@ Follow the selected skill. Archives are not live queues.
 
 - **v0.33.0 candidate preparation (2026-12-30).** The isolated checkout starts at
   `9a63406d`. See the [candidate notes](../archive/state/RELEASE-v0.33.0-notes.md)
-  for installer and database compatibility. The release coordinator owns independent
-  architectural review and the receipt gate before any tag. No tag or push is authorized.
+  for installer and database compatibility. Combined review of `a777b3e7` is complete.
+  Seven [ARCH-POST032 findings](#review-findings) block release. Next owner is
+  `/fix ARCH-POST032`, then the coordinator reruns the gate. No tag or push is authorized.
 - **v0.32.0 is published (2026-12-26).** [Release](https://github.com/AsaphNoam/Chuck/releases/tag/v0.32.0)
   from `8782f11e`. The architecture receipt, [release run](https://github.com/AsaphNoam/Chuck/actions/runs/51963389412)
   and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51963414449) passed on that commit.
@@ -1953,6 +1954,71 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### ARCH-POST032 — combined v0.33.0 candidate at `a777b3e7` — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+One repair unit. Keep the [original receipt](../archive/reviews/architecture/v0.32.0-next.json)
+and append verified fixes there. Reproduction tests and logs are in project resources
+under `architecture-a777b3e7/`. These are combined-system findings, including inherited
+failures. The Android exception remains separate.
+
+- **Must fix** **ARCH-POST032-1** — A stopped task can keep its slot until restart.
+  `internal/tasks/dispatch.go:444` logs a failed interruption and drops the exit.
+  Abort the running → interrupted update during HTTP Stop, then restore writes.
+  Stop returned 200 twice in separate runs. After three cleanup, wait, recovery and
+  dispatch passes each task was still running with a created claim and no free slot
+  at budget one. Startup retry never receives this live exit. Retain the exact
+  failed exit for bounded reconciliation, preserving quota holds, replacement safety,
+  pipeline stop cause and waiter publication (FS-16.R16, TS-01.R77/R88, INV §§18/23).
+- **Must fix** **ARCH-POST032-2** — Replaying an agent command against another room
+  can deliver twice. `internal/state/think_tank_commands.go:199–228` and
+  `think_tank_annotation_commands.go:22–24` narrow the caller/operation key by
+  room. With two live rooms and the same caller and request ID per tool, changing
+  only room ID published two messages, launched and mailed two recipients and
+  ended both rooms at revision 5. Check ownership across retained rooms atomically
+  in both receipt paths, including concurrent claims. Expect `room_command_conflict`
+  with retry class `never` before the second effect. Preserve exact replay and
+  deletion rules (TS-14.R36/R39, FS-17.R23, INV §§5/15/19).
+- **Must fix** **ARCH-POST032-3** — A confirmed annotation recipient can lose its
+  delivery worker. In `internal/server/think_tank_agent_annotations.go:33–38,78–90,126–141`,
+  refuse writes clearing `active` during delivery and deferred release. The tool
+  reported inactive and delivery pending. After writes recovered, three room passes
+  and exact retries still reported active, confirmed and no input. This also bars
+  deletion. Reconcile failed releases against live ownership without relaunching
+  or stealing a later retry. Verify one delivery to the original target and truthful
+  status through release failure (TS-14.R39, INV §§8/18/23).
+- **Must fix** **ARCH-POST032-4** — Four paused rooms can starve the next room and
+  keep SQLite busy. `internal/state/think_tanks.go:1227` lists all active IDs from
+  the oldest. `internal/rooms/rooms.go:54–105` restarts there whenever overflow
+  sets missed and a worker releases. With one kick, four paused rooms and a fifth
+  missing a speaker, 3,896 owner passes in 500 ms never held the fifth. Three paused
+  rooms took one pass. The real server loop also missed the hold. Bound and rotate
+  the scan, preserve genuine missed work and quiesce after idle passes. Test later
+  ready work, held rooms and concurrent releases (FS-21.R37, TS-01.R76/R87, INV §§16/18).
+- **Must fix** **ARCH-POST032-5** — Installed status failures and help can mark a
+  provider ready. In `internal/backend/credcheck/{native,claude,codex}.go`, Codex
+  “Failed to determine whether you are logged in” (exit 1), help mentioning “logged
+  in” (exit 0) and Claude loggedIn true (exit 2) all produced ok. FirstChatSetup
+  can preselect that result. Codex “unknown command 'status'” without a key became
+  no_api_key on desktop and cli_incompatible in CLI. Require successful affirmative
+  evidence, preserve signed-out results and independent key fallback, and carry
+  proven incompatibility through Refresh (TS-04.R15/R148, FS-09.R104, INV §§12/20).
+- **Must fix** **ARCH-POST032-6** — `internal/backend/credcheck/native.go:71`
+  collects unrestricted stdout and stderr with CombinedOutput on every native
+  status probe. A fake installed CLI supplied 4 MiB and the probe retained all of
+  it. The timeout leaves memory unbounded. Limit capture at the writer, drain or
+  terminate safely and classify overflow as unknown even with a positive prefix
+  (INV §16, TS-04.R15).
+- **Must fix** **ARCH-POST032-7** — `internal/cli/auth.go:126–128` discards an
+  explicit model when no backend matches. With a Codex-only catalog, `chuck auth
+  claude --model work-only` ran ambient Claude auth login and reported success.
+  Refuse invalid selectors before any spawn for login and check. Preserve ambient
+  setup without selectors (FS-10.R21, TS-04.R71, INV §24).
+- **Worth fixing** **ARCH-POST032-8** — `docs/wsl.md:120–132` sends existing WSL
+  users straight to update. The predecessor rejects the provider-free archive.
+  Put the one-time installer instruction before the normal commands and correct
+  the selectable-bundle claim in `scripts/release/install.sh:6–9`. Check the guide
+  from both sides of the layout transition (FS-10.R34/R41, INV §10).
 
 ### MOBILE-QUESTION-ANSWER-1 — [Mobile answered question investigation](../archive/reviews/mobile-question-answer-investigation-2026-12-29.md) — closed — **Fix model:** trivial/easy — cheapest advertised capable model.
 

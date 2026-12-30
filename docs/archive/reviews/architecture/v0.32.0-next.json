@@ -1,0 +1,56 @@
+{
+  "schema": 1,
+  "previous_release": "v0.32.0",
+  "reviewed_commit": "a777b3e74b5868f5ad8015f552fe572290274b57",
+  "review_complete": true,
+  "reviewer": "Codex, independent combined review, 2026-12-30, tk_8fb87ba7b449f4e3",
+  "coverage": [
+    "Compared v0.32.0 to prepared main. Extended v0.31.0-next evidence through TS-01.R85–R91, migrations 111–113 and the installed provider cutover. Excluded concurrent uncommitted changes. Local isolated FTS5 runs passed all six extracted package suites under race, 59 focused server tests under race and 38 further server tests. Separate fault probes reproduced the findings. Sources, commands and logs in Chuck project resources architecture-a777b3e7/.",
+    "Recoverable work. SQLite owns receipts, assignments, room history, attachment cleanup and origin revisions. Checked failed and superseded starts, interrupted formulations, refusal past a blocked prefix, Revisit lost replies, corrupt attachment preservation and queue startup. Live task exits and annotation release can still lose their recovery owner (1, 3).",
+    "Faithful delivery. Submission retains replay and file transfer at runtime admission. Verified both TS-08.R188 Go writer comparisons, refused promotions and typed Steer, queue startup and Follow-up revision races. Registered MCP with fake ACP reproduced cross-room duplicates despite correct same-room replay (2).",
+    "Progress. Server orders startup, bounded task tick, shutdown and separate room dispatch. Tasks own start settlement, capacity and waits. Quota owns policy, exact action keys and continuation. Checked policy contention, failed manual turn, pipeline Stop, restart and post-request launch. Rooms own synchronous capture and progression. Slot saturation re-kicks idle work and starves later rooms (4).",
+    "Intended execution and workspace. Agentlife owns generation claims, registration and replacement. Runtime retains session, turn, PTY and capability ownership, with no new driver. Checked builder and owner inventories, Switch recovery, stale exit, alias exclusion and workspace removal. Traced installed selection through auth, version, chat, terminal, wake, quota and sidecars. Fake status and login exposed 5–7. Checked Antigravity add-only refresh and catalog replacement.",
+    "Truthful results and control. Checked listener inventory, revocation, remote file filtering, conditional saves, approval and room visibility boundaries, live background Stop refusal and session reset. Reviewed prior Chromium evidence for dense citations, wrapped code, sliders, tabs and phone answers. Local layout evidence does not settle SKILL-PICK-IME-1, which retains its v0.33.0-only exception after v0.32.0.",
+    "Cost. 101 local SQLite samples per workload, two runs with eight ready tasks and 0, 10000 and 100000 finished tasks. At 100000, median capacity read 5.6 microseconds and ready page 93 microseconds, page p95 139–317 microseconds. One-second real room loop at GOMAXPROCS 4 recorded 31 database pool waits with three paused rooms and 78926 with four plus a missing speaker. These measure contention, not CPU or provider latency.",
+    "Shipping. Traced stable writer, interrupted install, rollback, migration boundary, quota diagnostics and predecessor refusal. Focused release and CLI tests passed. Reused earlier Mac archive inspection at 2edfa0ee and transition evidence with v0.31.0 sharing predecessor update code. Private Node 22.22.0, Claude ACP 0.115.1+chuck.1 and Codex ACP 2.13.0+chuck.4 with external fixtures. WSL instructions lag (8). Preparation reports both Go variants, 2062 UI tests and make dist with unchanged embed on product-identical 9a63406d. Hosted candidate archives, native and signed-in checks, WSL, paired devices and Ubuntu waivers retain their separate gates."
+  ],
+  "findings": [
+    {
+      "id": "ARCH-POST032-1",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST032-2",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST032-3",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST032-4",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST032-5",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST032-6",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST032-7",
+      "severity": "must_fix"
+    },
+    {
+      "id": "ARCH-POST032-8",
+      "severity": "worth_fixing"
+    },
+    {
+      "id": "SKILL-PICK-IME-1",
+      "severity": "must_fix"
+    }
+  ],
+  "updates": []
+}
