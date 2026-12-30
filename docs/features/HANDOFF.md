@@ -33,15 +33,16 @@ Follow the selected skill. Archives are not live queues.
   and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51963414449) passed on that commit.
   The public Mac release installed over v0.31.0, rolled back and updated forward in isolated roots.
   [Release notes](../archive/state/RELEASE-v0.32.0-notes.md) hold checksums, evidence and limits.
-- **Still owed.** None of these has been run. The first two were resolved by waiver for v0.32.0 only:
-  - SKILL-PICK-IME-1 on a physical Android phone. The finding stays open for later releases.
+- **Still owed.** None of these has been run. On 2026-12-30 the operator renewed the first two
+  waivers for v0.33.0 only.
+  - SKILL-PICK-IME-1 on a physical Android phone. The finding stays open.
   - Ubuntu desktop, SSH and signed-in provider [rows](ACCEPTANCE-GATES.md#ubuntu-lts-releases) on
     x64 and ARM64.
   - The [Windows 11 with WSL 2 matrix](ACCEPTANCE-GATES.md#wsl-2).
   - Physical Finder folder drag and live-provider ZIP extraction for folder attachments.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
-- **Open findings.** SKILL-PICK-IME-1 blocks the next release.
+- **Open findings.** The SKILL-PICK-IME-1 gate exception covers v0.33.0 after v0.32.0.
   See [Review findings](#review-findings). Older reports under
   **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. The untracked `website.zip` and `dist/` in the main checkout
@@ -2615,7 +2616,8 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   and canonical saved draft. Independent fix review found no material defects. Physical Android
   keyboard verification remains owed in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
   The operator waived this check for v0.30.0 on 2026-12-22, for v0.31.0 on 2026-12-24 and for
-  v0.32.0 on 2026-12-26. Each waiver covers that version only.
+  v0.32.0 on 2026-12-26. The operator renewed it for v0.33.0 on 2026-12-30.
+  Each waiver covers that version only.
 
   **SKILL-PICK-PAINT-1 repaired.** The active-pick selector now overrides the phone's default
   textarea color. The rendered phone matrix verifies transparent native text under the blue layer
