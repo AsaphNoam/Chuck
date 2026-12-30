@@ -89,7 +89,7 @@ type ChatRuntime struct {
 	quotaSettlement func(agentID, generation, turnID string, quota *QuotaEvidence, successful bool) error
 	quotaManualBind func(agentID, generation, turnID string) error
 	// taskTurn builds and binds the inline assignment of every task turn.
-	taskTurn TaskTurnPreparer
+	taskTurn        TaskTurnPreparer
 	sideChatPrepare SideChatPreparer
 	// quota is the in-memory backend-scope subscription snapshot store (TS-04.R109).
 	quota *quotaStore
@@ -557,8 +557,8 @@ type currentTurn struct {
 	// promptDecided belongs to the executing prompt through settlement. It
 	// closes once that prompt claims settlement or declines, so EOF cannot
 	// overtake a delivered result. A reservation alone has no decision.
-	promptDecided *promptDecision
-	statusRequestID string
+	promptDecided    *promptDecision
+	statusRequestID  string
 	statusEvidenceAt string
 	// fileReportRequest is the one report request id this turn accepts.
 	fileReportRequest string
@@ -4364,26 +4364,35 @@ func (c *ChatRuntime) setupFailure(as *agentState, spec LaunchSpec, stage string
 }
 
 // startupFailure terminates the not-yet-registered child and turns transport
-// EOF/timeout plus captured stderr into a bounded, non-secret recovery message.
+// failure plus captured stderr into a bounded, non-secret recovery message.
 // Raw provider stderr must not cross the API boundary (TS-04.R12/R22).
 func (c *ChatRuntime) startupFailure(as *agentState, spec LaunchSpec, stage string, cause error) error {
 	if spec.AntigravityConfig != nil {
 		as.shutdown()
 		return boundAntigravityStartError(spec, cause)
 	}
-	as.shutdown()
+	backendType := spec.BackendType
+	policy := as.startupPolicy
+	provider := cmp.Or(policy.label, backendType)
+	codexInitialize := backendType == "codex-acp" && stage == "initialize"
+	// Either side of the pipe can report a peer exit first.
+	peerExited := errors.Is(cause, errTransportClosed) ||
+		codexInitialize && (errors.Is(cause, syscall.EPIPE) || errors.Is(cause, os.ErrClosed))
+	if codexInitialize && peerExited {
+		// Wait closes the child pipes. Give the drainer a bounded chance to
+		// capture the rejection before reaping the child.
+		defer as.shutdown()
+	} else {
+		as.shutdown()
+	}
 	select {
 	case <-as.stderrDone:
 	case <-time.After(250 * time.Millisecond):
 	}
-
-	backendType := spec.BackendType
-	policy := as.startupPolicy
-	provider := cmp.Or(policy.label, backendType)
 	if errors.Is(cause, context.DeadlineExceeded) {
 		return fmt.Errorf("runtime: %s %s timed out; verify the adapter installation and provider authentication, then retry", provider, stage)
 	}
-	if !errors.Is(cause, errTransportClosed) {
+	if !peerExited {
 		var rpcErr *rpcError
 		if !errors.As(cause, &rpcErr) {
 			// A local failure carries no provider text.
@@ -4399,7 +4408,7 @@ func (c *ChatRuntime) startupFailure(as *agentState, spec LaunchSpec, stage stri
 	}
 
 	guidance := "the adapter exited before responding; verify the adapter installation and provider authentication, then retry"
-	if backendType == "codex-acp" && stage == "initialize" && codexMissingAppServer.MatchString(as.stderr.Tail()) {
+	if codexInitialize && codexMissingAppServer.MatchString(as.stderr.Tail()) {
 		return &CodexAppServerUnavailableError{Source: spec.ProviderSource}
 	}
 	if policy.exitGuidance != nil {

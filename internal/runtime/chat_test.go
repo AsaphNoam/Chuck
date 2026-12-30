@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -1510,27 +1512,68 @@ func TestOutdatedClaudeExecutableIsIncompatible(t *testing.T) {
 }
 
 func TestCodexAppServerStartupFailureRequiresExplicitEvidence(t *testing.T) {
+	const explicit = "error: unrecognized subcommand 'app-server'"
+	const generic = "failed to start app-server: private failure detail"
 	for _, tc := range []struct {
+		name         string
 		stderr       string
 		incompatible bool
 	}{
-		{"error: unrecognized subcommand 'app-server'", true},
-		{"failed to start app-server: private failure detail", false},
+		{"explicit", explicit, true},
+		{"generic", generic, false},
 	} {
-		c, spec := newChatTest(t, "stream_text")
-		spec.BackendType, spec.ProviderSource = "codex-acp", "backend"
-		c.SetCommand("/bin/sh", "-c", `printf '%s\n' "$1" >&2; exit 1`, "fixture", tc.stderr)
-		_, err := c.Resume(t.Context(), spec, "previous-codex-session")
-		var unavailable *CodexAppServerUnavailableError
-		if errors.As(err, &unavailable) != tc.incompatible || errors.Is(err, ErrProviderIncompatible) != tc.incompatible {
-			t.Fatalf("diagnostic %q: resume error = %v", tc.stderr, err)
+		check := func(t *testing.T, err error) {
+			t.Helper()
+			var unavailable *CodexAppServerUnavailableError
+			if errors.As(err, &unavailable) != tc.incompatible || errors.Is(err, ErrProviderIncompatible) != tc.incompatible {
+				t.Fatalf("initialize error = %v, want incompatibility = %t", err, tc.incompatible)
+			}
+			if err == nil || strings.Contains(err.Error(), tc.stderr) || strings.Contains(err.Error(), "private failure detail") {
+				t.Fatalf("unexpected initialize diagnostic: %v", err)
+			}
+			if unavailable != nil {
+				if unavailable.Source != "backend" || !strings.Contains(err.Error(), "Update Codex") {
+					t.Fatalf("incompatibility source = %q, error = %v", unavailable.Source, err)
+				}
+			} else if !strings.Contains(err.Error(), "adapter exited before responding") {
+				t.Fatalf("initialize error = %v, want generic adapter exit guidance", err)
+			}
 		}
-		if err == nil || strings.Contains(err.Error(), "private failure detail") {
-			t.Fatalf("unexpected resume diagnostic: %v", err)
-		}
-		if unavailable != nil && unavailable.Source != "backend" {
-			t.Fatalf("incompatible source = %q", unavailable.Source)
-		}
+		t.Run(tc.name+"/EOF", func(t *testing.T) {
+			c, spec := newChatTestWithCommand(t, "", "/bin/sh")
+			spec.BackendType, spec.ProviderSource = "codex-acp", "backend"
+			// Consume initialize before closing stdout so its write succeeds.
+			// Stderr can still be active when the transport observes EOF.
+			c.SetCommand("/bin/sh", "-c", `IFS= read -r frame || exit 2; exec 1>&-; printf '%s\n' "$1" >&2; exit 1`, "fixture", tc.stderr)
+			_, err := c.Resume(t.Context(), spec, "previous-codex-session")
+			check(t, err)
+		})
+		t.Run(tc.name+"/broken_pipe", func(t *testing.T) {
+			reader, writer, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = writer.Close() })
+			if err := reader.Close(); err != nil {
+				t.Fatal(err)
+			}
+			// With the read end closed and no transport read loop, initialize
+			// must see EPIPE before it can observe stdout EOF.
+			if _, err := writer.Write([]byte("probe")); !errors.Is(err, syscall.EPIPE) {
+				t.Fatalf("fixture write = %v, want EPIPE", err)
+			}
+			as := &agentState{
+				cmd:           &exec.Cmd{},
+				stderr:        newRingBuffer(16 * 1024),
+				stderrDone:    make(chan struct{}),
+				transport:     NewTransport(writer, nil, nil),
+				startupPolicy: chatStartupPolicyFor("codex-acp"),
+			}
+			as.drainStderr(strings.NewReader(tc.stderr))
+			c := &ChatRuntime{}
+			spec := LaunchSpec{BackendType: "codex-acp", ProviderSource: "backend"}
+			check(t, c.initializeChat(t.Context(), as, &spec))
+		})
 	}
 }
 

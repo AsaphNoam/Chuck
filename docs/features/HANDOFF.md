@@ -30,9 +30,14 @@ Follow the selected skill. Archives are not live queues.
 
 - **v0.34.0 published (2026-12-30).** [Installers and verification](../archive/state/RELEASE-v0.34.0-notes.md)
   cover the tagged commit `041843c3`. Release CI passed. Main CI failed on Codex resume.
-  Route CI-034-CODEX-1 to /fix. See [Review findings](#review-findings).
   The Android and Ubuntu waivers and signed-in and physical phone Side Chat deferrals
   apply to v0.34.0 only.
+- **CI-034-CODEX-1 closed locally.** Codex initialize drains stderr before reaping on a
+  broken stdin pipe or stdout EOF. Explicit `app-server` rejection returns typed CLI
+  update guidance. Generic failures preserve stderr privacy. The broken-pipe regression
+  failed before repair. The independent fix check, both Go suites, focused FTS5 race
+  checks, spec checks and build passed. Evidence is in project resources under
+  `ci-034-codex-1/`.
 - **Still owed.** None of these has been run.
   - SKILL-PICK-IME-1 on a physical Android phone. The finding stays open.
   - Ubuntu desktop, SSH and signed-in provider [rows](ACCEPTANCE-GATES.md#ubuntu-lts-releases) on
@@ -1682,19 +1687,6 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
-
-### CI-034-CODEX-1 — Codex resume diagnostic — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** — CI-034-CODEX-1 (INV §12). [Main CI](https://github.com/AsaphNoam/Chuck/actions/runs/52799921409/job/163434477492)
-  failed on `041843c3` in plain Go at `internal/runtime/chat_test.go:1526`,
-  `TestCodexAppServerStartupFailureRequiresExplicitEvidence`. A peer reports an unrecognized
-  app-server subcommand and exits before the initialize write. Resume returns a broken pipe
-  and loses the typed incompatibility and CLI repair guidance (FS-09.R104, TS-04.R12/R22).
-  In `internal/runtime/chat.go`, startupFailure returns local write errors before checking
-  explicit stderr evidence. Cover both early write failure and EOF deterministically.
-  Generic private diagnostics must stay redacted and unclassified. Local suites passed
-  before publication. Keep open until repaired and verified. Log in project resources
-  at `release-v0.34.0/ci-failed.log`.
 
 ### ARCH-POST033 — v0.34.0 combined review at `41cb5030` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

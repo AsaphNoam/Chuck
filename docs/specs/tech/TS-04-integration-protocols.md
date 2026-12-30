@@ -379,7 +379,12 @@ and the data's key names. A configuration-step failure is reported under R47 and
 R116. Claude maps recognized captured stderr to a small recovery vocabulary
 (resource exhaustion, nested launch, authentication, or runtime incompatibility); unrecognized
 stderr is never returned over the API and falls back to adapter/authentication verification
-guidance. Launch and resume share this boundary.
+guidance. On Codex initialize, a broken or closed stdin pipe and stdout EOF both
+use captured stderr to distinguish an explicit rejection of the `app-server`
+subcommand from a generic adapter exit. Only the explicit rejection returns a
+typed incompatibility with CLI update guidance. Launch and resume share this
+boundary. `TestCodexAppServerStartupFailureRequiresExplicitEvidence` exercises
+both transport failures with and without explicit evidence.
 
 **R50 — Provider history replayed during `session/load` never becomes a Chuck event.** ACP
 permits an adapter to restore native context by emitting `session/update` notifications while

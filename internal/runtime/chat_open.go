@@ -92,18 +92,23 @@ func (c *ChatRuntime) prepareChatProcess(ctx context.Context, spec *LaunchSpec, 
 		func(req *IncomingRequest) { c.onRequest(as, req) },
 	)
 	as.drainStderr(stderr)
+	initializeDone := make(chan struct{})
 	go func() {
 		_ = as.transport.Run(stdout)
+		// The initializer owns failure and stderr collection until it returns.
+		// The live exit handler can then reap or settle the transport.
+		<-initializeDone
 		c.onTransportClosed(as)
 	}()
 
 	if spec.SideChat != nil {
-		if err := spec.SideChat.RecordProcess(pgid, birth); err != nil {
-			as.settleRefusedSourceStart()
-			return nil, state.ProcessProof{}, err
-		}
+		err = spec.SideChat.RecordProcess(pgid, birth)
 	}
-	if err := c.initializeChat(ctx, as, spec); err != nil {
+	if err == nil {
+		err = c.initializeChat(ctx, as, spec)
+	}
+	close(initializeDone)
+	if err != nil {
 		as.settleRefusedSourceStart()
 		return nil, state.ProcessProof{}, err
 	}
