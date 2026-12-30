@@ -1666,41 +1666,13 @@ retains host integration, live Codex and paired-phone verification for implement
 
 ## Review findings
 
-### SIDE-CHAT-DESIGN — Side Chat design at `5e17e64a` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### SIDE-CHAT-DESIGN — Side Chat design at `5e17e64a` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
-Blocks starting the [waiting change](../ready-changes/side-chat.md).
-
-- **Must fix** SIDE-CHAT-FORK-1 (TS-17.R3, FS-25.R4, TS-04.R110/R128). An operator who opens
-  a Side Chat while the parent works on its second or later turn is always sent to
-  **Start from transcript**. The child gets at most 200 events and 32 KiB (TS-17.R6) instead
-  of the native context through the last completed turn, although FS-25.R4 prefers a native
-  fork at a verified completed point. R3 cites the busy refusal in `cloneAgent`. That is Chuck's
-  guard for a head fork, which names no point. The completed turn already has a recorded
-  fork point with a replay proof, and `openFork` can send it. The pinned adapters accept
-  an earlier point: Claude ACP 0.115.1 `dist/fork-session.js` cuts at `upToMessageId`,
-  and Codex ACP 2.13.0 `resolveForkTurnId` sends `lastTurnId`, which Codex 0.172.0 refuses
-  only when that named turn is in progress. In an offline probe on Claude SDK 0.3.337, 20 forks
-  during concurrent appends each held exactly the completed turn. Codex is confirmed from source only.
-  Repair: specify the native route at the last completed turn for a busy parent, keeping the
-  identity gate and replay proof. Snapshot the point under the parent claim and release it before
-  provider startup, so parent Stop stays available. Keep transcript start for a first turn, a missing
-  or refused point, or failed proof. Codex ACP's `resolveCursorTurn` refuses a cursor whose
-  turn it sees as in progress, so test the standard cursor from a fresh adapter first. If only
-  R110's `_meta` point works, ask the operator to extend that exception. Add a busy later turn
-  native case to FS-25.A1/A5 and the change's checks, with a packaged receipt per provider.
-- **Worth fixing** SIDE-CHAT-REMOVAL-1 (FS-25.R15/A4, TS-17.R1/R13) (no invariant class).
-  The implementer must
-  build and test removal guards, a non-reused identity binding and unavailable-origin references
-  for an event nobody can trigger. `DeleteAgent` is called only for failed or incomplete launches
-  (`lifecycle_start.go:53,170`, `lifecycle_stop.go:218`), and there is no agent deletion route.
-  `NewAgentID` checks new ids against every stored agent. Drop those parts and require a
-  future deletion feature to handle links. Keep the unpublished child reservation and
-  its collision check, and the archive ordering rules.
-
-The other lifecycle transitions, planned tags, shipped contract exceptions and seams had no
-findings. `make check-specs` passed. Evidence is in shared resources `side-chat-design-review/`.
-Next: the design owner repairs TS-17.R3 and the acceptance checks, then an independent check
-covers that repair only.
+FS-25 and TS-17 now prefer a verified cut at the last completed turn while the parent
+continues working. They retain child ID reservations and archive ordering and defer
+permanent deletion semantics to a future deletion feature. Independent fix check passed.
+Next, the [Side Chat implementation](../ready-changes/side-chat.md) owner verifies each
+packaged provider and seeks approval if only the metadata route works.
 
 ### ARCH-POST032 — combined v0.33.0 candidate at `a777b3e7` — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

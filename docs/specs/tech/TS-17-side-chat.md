@@ -15,15 +15,15 @@ No new backend, worker, background model, global event log or adapter extension 
 
 **R1 (planned) — Identity.** Add a SQLite relation keyed by child session identity with
 an immutable origin, parent identity, project, creation command, start route and source
-point. Bind both ends to durable incarnations, independent of launch generation. Introduce
-a non-reused binding on first participation if the stored identifier alone can be reused.
+point. Use stored agent IDs at both ends, independent of launch generation. Include R4's
+unpublished child reservations in the shared NewAgentID collision check.
 Index by parent and live membership. Enforce one active parent, no self, nesting or cycles,
 matching project and eligible chat interfaces in the transaction, including concurrent
 opposite links. Keep promoted origin separate from active membership. Absence of a row
 means ordinary independent operation. No inference from Clone lineage or names.
 Keep authoritative identity, membership and delivery state independent of the rebuildable
 `sessions` projection. TS-02.R56 repair and Edit can delete and reinsert that row. Neither
-operation may cascade, block or recreate links. Permanent removal alone retires the binding.
+operation may cascade, block or recreate links.
 
 **R2 (planned) — Admission.** Reuse session launch composition, lifecycle claims and
 the project/archive and workspace gates. Preflight parent identity, actual effective
@@ -40,8 +40,23 @@ exclusion, completed active prefix, replay checks, provider-specific launch poli
 fork boundary (TS-02.R35/R70, TS-04.R65/R110/R128). Require a proven matching head
 or validated point through a completed root turn, with a different durable native
 child session. Record coverage only through that point. Copied events are inert history.
-Do not infer safe concurrent snapshots from fork capability. Today's cloneAgent rejects
-busy sources. Offer explicit transcript start during a busy turn or when proof is absent.
+For a busy parent prefer a native fork through the last completed active root turn K.
+Leave ordinary Clone's busy guard intact and never fork a busy head. Under the parent
+claim snapshot the current native session, revision, prefix through K, recorded point
+and following turn's cursor. Release the claim before provider startup on either route
+so parent Stop remains available. At publication recheck R2 and the captured prefix
+under claim. Later appends alone do not invalidate K.
+
+Qualify each packaged provider from a fresh adapter using the following turn's standard
+fork-capable cursor first (R128). If only R110's `_meta` point works, obtain operator
+approval to extend the exception to Side Chat before use. Enforce R110's recording and
+forking adapter identity/version gates for metadata. Send one qualified cut in the same
+native session, never combine formats or retry another on refusal. Require the child's
+own replay to end at K's recorded final agent message with matching fingerprint before
+publication. On mismatch apply R65 cleanup and R4 recovery.
+
+Offer explicit transcript start on a busy first turn, missing or refused point,
+unqualified route or failed proof, subject to R4's unresolved attempt rules.
 Use normal persistent New and R6–R8 delivery from the start of available history, including
 visible in-progress work. Never issue an ordinary Clone against the busy guard, keep a
 parent lifecycle lock over transcript launch, or silently retry native failure as New.
@@ -177,13 +192,11 @@ in the parent's group through all group mutations, including rename and Ungroupe
 Refuse independent child moves while linked. Promotion atomically verifies the current
 group, ends membership and delivery, increments version, keeps navigable origin, and
 publishes both views after commit. No relaunch or ownership transfer. Serialize archive,
-restore, deletion, launch publication and group operations against the same membership.
+restore, launch publication and group operations against the same membership.
 Recheck bulk scope after confirmation. Archive children before parent, restore parent
 first. Keep partial failures visible and independently retryable. Refuse parent-only
-archive with unresolved active children and permanent deletion with any linked child.
-Ordinary child deletion removes its link and private coverage records with session cleanup.
-After legal origin deletion retain an unavailable historical reference, never retarget.
-Apply removal guards at the storage boundary. This introduces no user deletion route.
+archive with unresolved active children. Any future permanent agent deletion feature
+must define how it handles links, coverage and promoted origins before allowing ID reuse.
 
 **R14 (planned) — Presentation.** Share one projection for active child placement,
 counts and attention. Keep ordinary individual search, history and authorized agent rows.

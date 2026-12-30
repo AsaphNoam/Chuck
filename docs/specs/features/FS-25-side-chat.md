@@ -98,8 +98,7 @@ continues. The discussion can grow into independent work without losing its hist
   the consequences and allow cancellation. These ordering rules qualify FS-05.R32/R34
   only for active links. Project/group archive includes affected children
   under existing confirmation rules. Restore the parent before restoring a linked child.
-  Refuse permanent parent removal while any linked child remains, including archived ones.
-  Offer promotion or separately confirmed removal where supported. No implicit deletion.
+  Archiving preserves links and history.
 
 ## 4. Edge cases and errors
 
@@ -135,7 +134,9 @@ continues. The discussion can grow into independent work without losing its hist
 ## 5. Acceptance criteria
 
 - **A1 (planned)** — Rendered desktop and paired-phone journey for R1–R4, R12, R14 and R18.
-  Start a direct question from a busy first turn, then a second chat from a stopped parent.
+  Choose transcript start during a busy first turn. During a later busy turn with a
+  verified point, start natively through the last completed turn without waiting for
+  the parent. Also start from a stopped parent.
   Check keyboard and narrow layouts, close/reopen with drafts, distinguish two simultaneous
   permission prompts and answer only the intended child's. Verify independent work and no
   unsolicited parent turn, source message or duplicated task.
@@ -149,16 +150,19 @@ continues. The discussion can grow into independent work without losing its hist
   resume following, rewind across a checkpoint, lose access and retry. Race promotion with a
   group move and a delayed response. Verify one agent in the correct group, intact running
   work, no later automatic updates and correct discovery, navigation and attention routing.
-  Exercise child Stop, quota, restart, individual and bulk archive, restore and removal refusal.
+  Exercise child Stop, quota, restart, individual and bulk archive and restore in R15 order.
   Race creation with a terminal switch on both ends. Verify refusal precedes Stop and
   switching becomes available after all links end.
   Run offline reindex before publication, after dismissal and after a successful launch.
-  Confirm only published agents appear. Verify links survive reindex and Edit, and test
-  permanent removal guards at the storage boundary.
+  Confirm only published agents appear. Verify links survive reindex and Edit and force
+  an ID collision with an unpublished child to confirm the allocator skips it.
 - **A5 (planned)** — Packaged Claude and Codex manual gates for R3–R4 and R14–R20. Check
   actual inherited context, continuing parent execution, explicit transcript start, independent
   permission and tool effects, native resume after Stop and promotion. Verify Status leaves
-  files and assignments alone. Do not infer native continuity from UI history.
+  files and assignments alone. Record a receipt per provider with adapter version,
+  requested cut and distinct native child identity. While turn K+1 runs, verify from
+  provider replay before Follow Parent delivery that the child includes K's final
+  message and excludes K+1's distinct marker. Do not infer continuity from UI history.
 - **A6 (planned)** — Inspect provider frames and rendered desktop and phone views for R9–R11
   and R18–R20. Check Status at C, ask after D/E, check after F–H. Only D/E then F–H are
   added. Ask about earlier work and repeat Status without parent changes, including after

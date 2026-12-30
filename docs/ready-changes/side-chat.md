@@ -34,10 +34,10 @@ No background summaries, recap checkpoint, new provider protocol or automatic in
 | Resume following | Link enabled, catch up on next eligible turn | No immediate inference |
 | Status waits behind work | Typed child receipt holds one check, cancelled on follow-off or promotion | No Steer, task transfer or unrelated mail consumption |
 | Terminal switch while linked | Session claim refuses before Stop | Promote affected children first |
-| Offline reindex or Edit | Durable bindings survive session projection rebuild | Only published children visible |
+| Offline reindex or Edit | Links survive session projection rebuild | Only published children visible |
 | Promotion races a send or move | Commit independence in current group under claims | Same timeline, earlier claimed turn may finish |
 | Old callback arrives | Only exact surviving owner may settle its operation | No relink, replacement control or stale advancement |
-| Archive, restore or delete | Session owner enforces TS-17.R13 ordering and link checks | Confirm affected scope, expose partial failures |
+| Archive or restore | Session owner enforces TS-17.R13 ordering and link checks | Confirm affected scope, expose partial failures |
 
 ## How we will know it works
 
@@ -45,7 +45,12 @@ No background summaries, recap checkpoint, new provider protocol or automatic in
   cache hits and invalidation. Check separate permissions and retained drafts.
 - FS-25.A3/A4 — integration, restart fault injection and race tests across launch, prompt
   write, annotation append, follow, move, promotion and archive. Check exact command replay,
-  source revision, no unintended provider calls and late callback fencing.
+  source revision, reserved ID collisions, no unintended provider calls and late callback
+  fencing. Stall native startup and verify parent Stop completes. Refuse the cut or
+  replay past it and verify no publication or implicit transcript retry.
 - FS-25.A5 — signed-in packaged Claude and Codex, plus paired-device checks. Exercise
-  actual native resume and busy transcript start with independent work and Stop.
+  first-turn transcript start, native resume, independent work and Stop. Record a
+  receipt per provider for a native fork through K while K+1 runs, checking replay
+  before follow delivery. Test the standard cursor from a fresh adapter first and
+  follow TS-17.R3's approval gate if only metadata works.
   The interactive mockup in shared resources is illustrative only.
