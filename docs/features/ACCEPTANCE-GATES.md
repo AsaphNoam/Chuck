@@ -14,6 +14,11 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
 
 ## Other gates
 
+- **Each release, before tagging (TS-06.R52, FS-09.A75).** Run
+  `bash scripts/release/check-antigravity.sh` on Apple silicon and record the
+  version and results. Release CI repeats the check. This uses a placeholder
+  API key and leaves the personal-account and WSL2 rows below open.
+
 - **Antigravity chat (FS-09.A56, planned):** Run packaged Chuck with a personally
   signed-in, installed `agy`. Verify chosen model and persona, that a scoped task result under
   ordinary approvals waits for approval, unrelated-tool approval, cleanup and model restoration

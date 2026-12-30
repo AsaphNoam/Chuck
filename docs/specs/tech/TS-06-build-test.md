@@ -828,6 +828,14 @@ old/unknown CLI fixtures for TS-04.R149, including recognized rejection, conflic
 support, late replies and failed resume. No historical live matrix. Keep outstanding signed-in
 checks visible until evidenced.
 
+**R52 (implemented) — Before each release run the real Antigravity model check.**
+On the Mac release host verify the latest stable agy for that platform against
+Google's manifest and signature in temporary storage. Exercise FS-09.A75 with
+isolated homes and a placeholder API key. Record CLI version, discovery count,
+launch and load results. Require a pass before tagging. Never install over the
+operator's CLI, use personal credentials or send a paid prompt. Keep ordinary Go
+tests offline and retain separate signed-in and WSL2 acceptance.
+
 ## 3. Interfaces & data shapes
 
 The canonical commands are below; select the applicable ones through R5 and [completion checks](../../features/CHECKS.md) rather

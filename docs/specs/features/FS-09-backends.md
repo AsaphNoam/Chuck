@@ -698,6 +698,11 @@ agent preserves unrelated private work.
   An already submitted import may finish. After an uncertain response, reload saved
   choices before retrying.
 
+- **R109 (implemented)** — On Antigravity chat launch and resume, accept a selected
+  provider ID confirmed either literally or as its exact model family and thinking
+  level together. Preserve the saved choice. A different family or missing or wrong
+  level in a split reply fails before the first turn. This adds no effort control.
+
 ## 3. States & transitions
 
 - **R20** — Saving Settings transitions the submitted catalog through validation → deterministic
@@ -1378,6 +1383,10 @@ implementation but cannot activate a production route.
   catalog edit and switch targets during discovery. Drop the reply after saving and
   re-read before retry. Verify no chat, prompt or login. In signed-in Mac and WSL2
   checks compare imported IDs with the provider's list and launch a non-default choice.
+
+- **A75** (R109) — Replay captured Antigravity model selection replies and
+  vary the family, level and completeness. Exercise discovery, launch and native
+  resume with a real isolated CLI under TS-06.R52. Verify both values after load.
 
 ## 6. Deviations & open decisions
 

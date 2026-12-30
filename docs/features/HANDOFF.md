@@ -60,6 +60,15 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+- [Antigravity model import](../ready-changes/antigravity-model-import.md) — AGY-READBACK
+  confirms the model family and thinking level together. Before repair, all 25
+  variants captured on each of agy 1.5.20 and 1.6.6 failed. All 50 now pass and
+  removing each level fails. Evidence is in shared resources `agy-compat-20261230/`.
+  The new real CLI check failed at launch before repair and passed discovery,
+  launch and native resume on 1.6.6 with a placeholder key. The release script
+  passed after separating first execution from the timed version probe.
+  Full Go checks and build follow. Signed-in Mac and WSL2 acceptance remain open.
+
 - Combined architectural review of `99d93c93` completed on 2026-12-26.
   [Assessment](../archive/reviews/architecture/v0.31.0-next-evidence.md) covers all five
   refactors. Application services remain in progress. ARCH-POST031 is closed.

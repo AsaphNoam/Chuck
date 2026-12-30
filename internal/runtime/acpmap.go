@@ -92,27 +92,35 @@ func decodeSessionConfigOptions(result json.RawMessage) sessionConfigAdvertiseme
 // advertisement need this distinction because an explicit [] is the peer's
 // complete, empty replacement rather than an omitted update (TS-04.R46).
 func decodeSessionConfigOptionsWithPresence(result json.RawMessage) (sessionConfigAdvertisement, bool) {
-	var response struct {
-		ConfigOptions json.RawMessage `json:"configOptions"`
-	}
+	options, present := readConfigOptions(result)
 	out := sessionConfigAdvertisement{}
-	if json.Unmarshal(result, &response) != nil {
-		return out, false
-	}
-	var options []acpSessionConfigOption
-	if len(response.ConfigOptions) == 0 || json.Unmarshal(response.ConfigOptions, &options) != nil || options == nil {
-		return out, false
-	}
 	for _, option := range options {
-		id := option.ID
-		if id == "" {
-			id = option.ConfigID
-		}
-		if id != "" {
+		if id := option.key(); id != "" {
 			out[id] = normalizeConfigValue(option.CurrentValue)
 		}
 	}
-	return out, true
+	return out, present
+}
+
+func (o acpSessionConfigOption) key() string {
+	if o.ID != "" {
+		return o.ID
+	}
+	return o.ConfigID
+}
+
+func readConfigOptions(result json.RawMessage) ([]acpSessionConfigOption, bool) {
+	var response struct {
+		ConfigOptions json.RawMessage `json:"configOptions"`
+	}
+	if json.Unmarshal(result, &response) != nil {
+		return nil, false
+	}
+	var options []acpSessionConfigOption
+	if len(response.ConfigOptions) == 0 || json.Unmarshal(response.ConfigOptions, &options) != nil || options == nil {
+		return nil, false
+	}
+	return options, true
 }
 
 // normalizeConfigValue reduces a reported option value to the string vocabulary

@@ -87,6 +87,31 @@ func TestAntigravitySessionParamsAppendPromptWithoutTopLevelFields(t *testing.T)
 	}
 }
 
+func TestAntigravitySplitModelReadback(t *testing.T) {
+	// Trimmed session/set_config_option reply captured from agy 1.5.20
+	// and 1.6.6 for the exact ID returned by agy models.
+	const requested = "gemini-4-hydrogen-medium"
+	const family = `{"id":"model","currentValue":"gemini-4-hydrogen"}`
+	const level = `{"id":"thought_level","currentValue":"medium"}`
+	for _, tc := range []struct {
+		options string
+		want    bool
+	}{
+		{family + "," + level, true},
+		{family, false},
+		{level, false},
+		{family + `,{"id":"thought_level","currentValue":"high"}`, false},
+		{`{"id":"model","currentValue":"gemini-4-neon"},` + level, false},
+		{family + `,{"id":"thought_level","currentValue":"high"},` + level, false},
+		{family + "," + family + "," + level, false},
+	} {
+		ad := antigravityModelReply(json.RawMessage(`{"configOptions":[` + tc.options + `]}`))
+		if antigravityModelMatches(ad, requested) != tc.want {
+			t.Errorf("options %s: want confirmation %t", tc.options, tc.want)
+		}
+	}
+}
+
 func TestAntigravityStartPassesAddDirsAndConfirmsModel(t *testing.T) {
 	argsDump := filepath.Join(t.TempDir(), "args")
 	c, spec, configLog := newAntigravityTest(t, "FAKEACP_ARGS_DUMP="+argsDump)

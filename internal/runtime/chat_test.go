@@ -53,8 +53,11 @@ func TestNewSessionMetaAwarenessAlwaysEncodesResolvedChoice(t *testing.T) {
 // pre-seeded with an agent identity row (FK target for running/status).
 func newChatTest(t *testing.T, scenario string) (*ChatRuntime, LaunchSpec) {
 	t.Helper()
-	bin := buildFakeACP(t)
+	return newChatTestWithCommand(t, scenario, buildFakeACP(t))
+}
 
+func newChatTestWithCommand(t *testing.T, scenario, bin string) (*ChatRuntime, LaunchSpec) {
+	t.Helper()
 	st, err := state.Open(t.TempDir())
 	if err != nil {
 		t.Fatalf("state.Open: %v", err)

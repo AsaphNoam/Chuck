@@ -4717,14 +4717,14 @@ func applyAntigravityModel(ctx context.Context, as *agentState, spec LaunchSpec,
 	_, err := as.transport.callOnResponse(ctx, stage, map[string]any{
 		"sessionId": sessionID, "configId": id, "value": value,
 	}, func(result json.RawMessage) {
-		fresh, err := foldConfigReply(result, id, value, advertised, false)
-		// A mismatch against the old advertisement cannot explain a silent reply.
+		options := antigravityModelReply(result)
 		switch {
-		case err != nil && (fresh || !errors.Is(err, ErrSettingIgnored)):
-			readbackErr = err
-		case !fresh || advertised[id] != value:
+		case options[id] == "":
 			readbackErr = fmt.Errorf("%w: %s %q: the adapter did not report it applied; retry the start", ErrSettingUnconfirmed, id, value)
+		case !antigravityModelMatches(options, value):
+			readbackErr = fmt.Errorf("%w: %s %q: Antigravity did not confirm the requested model and thinking level", ErrSettingIgnored, id, value)
 		default:
+			advertised.replace(options)
 			modes, _ := decodeSessionModes(result)
 			as.replaceConfigModes(modes)
 		}

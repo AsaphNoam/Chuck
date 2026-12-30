@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os/exec"
 	"regexp"
@@ -69,12 +70,51 @@ func invalidAntigravityStart(message string) error {
 	return &APIError{Code: CodeSourceInvalid, Message: message}
 }
 
+// Only evidence from this reply can confirm the requested model. Repeated
+// selection fields are ambiguous, even if the last one would match.
+func antigravityModelReply(result json.RawMessage) sessionConfigAdvertisement {
+	options, _ := readConfigOptions(result)
+	ad := sessionConfigAdvertisement{}
+	for _, option := range options {
+		id := option.key()
+		if id == "model" || id == "thought_level" {
+			if _, duplicate := ad[id]; duplicate || (option.ConfigID != "" && option.ConfigID != id) {
+				return nil
+			}
+		}
+		if id != "" {
+			ad[id] = normalizeConfigValue(option.CurrentValue)
+		}
+	}
+	return ad
+}
+
+// agy lists variants as one ID, but can acknowledge the selection as two
+// options. Compare the complete pair without changing the peer's option map.
+func antigravityModelMatches(ad sessionConfigAdvertisement, requested string) bool {
+	model := ad["model"]
+	if model == "" {
+		return false
+	}
+	if model == requested {
+		return true
+	}
+	switch level := ad["thought_level"]; level {
+	case "low", "medium", "high", "xhigh":
+		return model+"-"+level == requested
+	}
+	return false
+}
+
 func (s *LaunchSpec) confirmAntigravityModel(ad sessionConfigAdvertisement) error {
 	p := s.AntigravityConfig
 	if p == nil {
 		return nil
 	}
 	model := ad["model"]
+	if s.ModelID != "" && antigravityModelMatches(ad, s.ModelID) {
+		model = s.ModelID
+	}
 	if !safeAntigravityModel.MatchString(model) || (p.ExpectedModel != "" && model != p.ExpectedModel) {
 		return invalidAntigravityStart("Antigravity did not confirm the expected model. Check native settings or choose a catalog model.")
 	}
