@@ -31,7 +31,11 @@ Follow the selected skill. Archives are not live queues.
 - **v0.33.0 tagged, publication blocked (2026-12-30).** Main and the annotated tag
   point to the published Git commit `c3870f84` on GitHub. Ubuntu assembly failed in
   [release CI](https://github.com/AsaphNoam/Chuck/actions/runs/52744112903).
-  Route RELEASE-033-PATCH-1 to /fix. See [attempt notes](../archive/state/RELEASE-v0.33.0-notes.md)
+  Local main closes RELEASE-033-PATCH-1 in `926b2b88` and `6846b5ad`. GNU patch
+  reproduced the old hunk failure and passed the repaired zero-fuzz sequence. The
+  macOS ARM64 assembly passed with the pinned adapter SHA-256. The release owner
+  still owns publication recovery and both Ubuntu release reruns. See
+  [attempt notes](../archive/state/RELEASE-v0.33.0-notes.md)
   and [settled preparation](../archive/state/HANDOFF-through-2026-12-30.md).
   v0.32.0 remains the latest installer release.
 - **Still owed.** None of these has been run. On 2026-12-30 the operator renewed the first two
@@ -1651,15 +1655,6 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
-
-### RELEASE-033-PATCH-1 — Ubuntu release assembly — **Fix model:** trivial/easy — cheapest advertised capable model.
-
-**Must fix** (TS-06.R14/R21/R49). At `c3870f84`, `scripts/release/assemble.sh` line 180
-rejects the hunk at 53389 in `codex-acp-2.13.0-installed-background-stop.patch` on both
-Ubuntu targets after the steering digest passes. ARM64 failed and x64 was canceled.
-No installer can publish. Check the asymmetric context (six lines before and three
-after) with GNU patch. Regenerate balanced context and verify both GNU and macOS
-patch with zero fuzz and unchanged pinned output. See the [logs and checks](../archive/state/RELEASE-v0.33.0-notes.md).
 
 ### ARCH-POST032 — combined v0.33.0 candidate at `a777b3e7` — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
