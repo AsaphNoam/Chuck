@@ -61,11 +61,17 @@ Follow the selected skill. Archives are not live queues.
 ## Active change
 
 - [Side Chat and parent status](../ready-changes/side-chat.md) — FS-25 and TS-17
-  checkpoints cover reservations, persistent launch and input recovery, shared parent
-  coverage and Status, desktop and paired-phone placement, annotation, and promotion
-  and archive ordering. Integration corrected repeated parent excerpts on Status and
-  exercises the actual provider payload after an intervening ordinary turn.
-  Evidence is in project resources under `side-chat-42a0c57f/`.
+  implementation awaits independent review at `7674fd65`. The four checkpoints cover
+  identity reservations, persistent launch and input recovery, shared parent coverage
+  and Status, and desktop and paired-phone journeys with annotation, promotion and
+  archive ordering. Integration corrected repeated parent excerpts on Status and added
+  a warning before dismissing uncertain creation.
+  The isolated plain and SQLite FTS5 package inventories are complete. The state
+  suites passed after repairing the historical migration fixtures and inventorying
+  the new receipt writers at `7674fd65`.
+  Scoped FTS5 race checks, all 2,072 UI tests, the embed and binary build, and Chrome
+  desktop and authenticated paired-phone journeys passed. Evidence and limits are in
+  `side-chat-42a0c57f/final-integration.md` in project resources.
   Signed-in provider and physical phone checks are listed in
   [acceptance gates](ACCEPTANCE-GATES.md#side-chat).
 
@@ -714,7 +720,13 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-No units awaiting review.
+- **SIDE-CHAT** — Review [Side Chat and parent status](../ready-changes/side-chat.md)
+  across `b91eb87e..7674fd65`, starting with reservation checkpoint `42a0c57f`.
+  Scope is FS-25.R1–R4/R8–R20, TS-17.R1–R14 and INV §§1–11, 13–24.
+  Review launch recovery and publication, shared coverage and Status settlement,
+  exact annotation recipients, membership and archive ordering, and desktop and
+  paired-phone placement and attention. Signed-in provider and physical phone
+  acceptance remain [open](ACCEPTANCE-GATES.md#side-chat).
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
