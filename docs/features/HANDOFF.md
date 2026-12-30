@@ -2396,9 +2396,10 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   phone run in the [Side Chat acceptance gates](ACCEPTANCE-GATES.md#side-chat).
   Full acceptance stays open pending those receipts.
 
-- **v0.33.0 recovery.** The tag is public. After repair the operator must approve
-  the replacement version and push scope. Keep the existing tag intact. Local main
-  includes unrelated work after the reviewed candidate.
+- **v0.34.0 release.** The operator authorized pushing main and v0.34.0 after
+  formal checks. Preserve the public v0.33.0 tag. Preparation is waiting for
+  Side Chat acceptance evidence or an explicit deferral, and for a decision on
+  renewing the Android keyboard and Ubuntu waivers for v0.34.0 only.
 
 
 The published `v0.11.0` release body remains empty; its notes are in
