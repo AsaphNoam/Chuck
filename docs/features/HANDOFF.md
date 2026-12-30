@@ -22,40 +22,35 @@ Units settled on 2026-12-22–24, before v0.31.0 preparation, are archived in
 [HANDOFF-through-2026-12-24](../archive/state/HANDOFF-through-2026-12-24.md).
 The v0.31.0 preparation state and earlier active units are archived in
 [HANDOFF-through-2026-12-25](../archive/state/HANDOFF-through-2026-12-25.md).
+The v0.32.0 preparation state and earlier active units are archived in
+[HANDOFF-through-2026-12-26](../archive/state/HANDOFF-through-2026-12-26.md).
 Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
-- **v0.31.0 is published (2026-12-25).** [Release](https://github.com/AsaphNoam/Chuck/releases/tag/v0.31.0)
-  from `ceefb78f`. The architecture receipt, [release run](https://github.com/AsaphNoam/Chuck/actions/runs/51675041580)
-  and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51675041462) passed on that commit.
-  The public Mac release installed over v0.30.0, rolled back and updated forward in isolated roots.
-  [Release notes](../archive/state/RELEASE-v0.31.0-notes.md) hold checksums, evidence and limits.
-- **Still owed.** The operator waived the first two items for v0.32.0 only.
-  [Release waiver record](../archive/state/RELEASE-v0.32.0-notes.md).
-  - SKILL-PICK-IME-1 on a physical Android phone. The finding stays open.
+- **v0.32.0 is published (2026-12-26).** [Release](https://github.com/AsaphNoam/Chuck/releases/tag/v0.32.0)
+  from `8782f11e`. The architecture receipt, [release run](https://github.com/AsaphNoam/Chuck/actions/runs/51963389412)
+  and [main CI](https://github.com/AsaphNoam/Chuck/actions/runs/51963414449) passed on that commit.
+  The public Mac release installed over v0.31.0, rolled back and updated forward in isolated roots.
+  [Release notes](../archive/state/RELEASE-v0.32.0-notes.md) hold checksums, evidence and limits.
+- **Still owed.** None of these has been run. The first two were resolved by waiver for v0.32.0 only:
+  - SKILL-PICK-IME-1 on a physical Android phone. The finding stays open for later releases.
   - Ubuntu desktop, SSH and signed-in provider [rows](ACCEPTANCE-GATES.md#ubuntu-lts-releases) on
     x64 and ARM64.
-  - The [Windows 11 with WSL 2 matrix](ACCEPTANCE-GATES.md#wsl-2). Ubuntu archives now exist for it.
+  - The [Windows 11 with WSL 2 matrix](ACCEPTANCE-GATES.md#wsl-2).
   - Physical Finder folder drag and live-provider ZIP extraction for folder attachments.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
-- **Open findings.** The SKILL-PICK-IME-1 gate exception applies only to v0.32.0 after v0.31.0.
+- **Open findings.** SKILL-PICK-IME-1 blocks the next release.
   See [Review findings](#review-findings). Older reports under
   **Investigations awaiting evidence** need incident evidence.
-- **Website** stays excluded. Its tracked files are unchanged since v0.30.0. The untracked
-  `website.zip` and `dist/` predate this release and were left alone.
+- **Website** stays excluded. The untracked `website.zip` and `dist/` in the main checkout
+  predate this release and were left alone.
 - **Ideas for discussion.** [Parallel supervision](../ideas.md#supervising-parallel-work): Catch me up
   is the first candidate; nothing is queued. Gemini CLI onboarding is deferred on the
   [ACP wait-list](../ideas.md#acp-wait-list).
 - **Checks.** Unset CHUCK_RUNTIME_ROOT; use GOFLAGS=-p=1 and a writable isolated GOCACHE.
   Full Go suites need loopback-capable execution.
-- **Combined R56, R80 and R82 verification.** Isolated `5a2014e0` passed spec
-  checks, both full Go variants sequentially, and `make build` with the default
-  macOS temporary path and the matching embedded UI. The pin covers
-  `e24c7c50..5a2014e0`, through the R56 Edit migration, and includes R80 terminal
-  evidence settlement and the R82 Revisit admission repairs. The receipt and logs
-  are in project resources under `combined-r56-r80-r82/5a2014e0/`.
 
 - **Combined R86 execution and Think Tank storage verification.** Isolated
   `f93d5429` plus the inventory repair `7edcd7ac` passed `make test` and
@@ -2619,8 +2614,8 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   Chromium with a Pixel profile verifies node replacement, focus, caret, the retained blue name,
   and canonical saved draft. Independent fix review found no material defects. Physical Android
   keyboard verification remains owed in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
-  The operator waived this check for v0.30.0 on 2026-12-22, v0.31.0 on 2026-12-24 and v0.32.0
-  on 2026-12-26. Each waiver covers that version only.
+  The operator waived this check for v0.30.0 on 2026-12-22, for v0.31.0 on 2026-12-24 and for
+  v0.32.0 on 2026-12-26. Each waiver covers that version only.
 
   **SKILL-PICK-PAINT-1 repaired.** The active-pick selector now overrides the phone's default
   textarea color. The rendered phone matrix verifies transparent native text under the blue layer
@@ -2635,8 +2630,8 @@ Editing that older release is separate publication work.
 
 ## Release record
 
-Latest published version is [v0.31.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.31.0)
-at `ceefb78f`. The annotated tag `Release v0.31.0` (`78e5991f`) and main (`395ac313..ceefb78f`,
-two commits) were pushed atomically on 2026-12-25. The
-[release notes](../archive/state/RELEASE-v0.31.0-notes.md) record publication, artifact and Mac
+Latest published version is [v0.32.0](https://github.com/AsaphNoam/Chuck/releases/tag/v0.32.0)
+at `8782f11e`. The annotated tag `Release v0.32.0` (`f197ba5b`) and main (`0c9e7530..8782f11e`,
+281 commits) were pushed atomically on 2026-12-26. The
+[release notes](../archive/state/RELEASE-v0.32.0-notes.md) record publication, artifact and Mac
 upgrade verification, the two waivers and the checks still owed.

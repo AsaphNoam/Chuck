@@ -1,6 +1,6 @@
 # Separate server composition from application decisions
 
-**State:** In progress. The [handoff](../features/HANDOFF.md#active-change) records review
+**State:** In progress. The [handoff archive](../archive/state/HANDOFF-through-2026-12-26.md#active-change) records review
 closure for the overnight R78 reads, R79 room progression, landed R80–R82 checkpoints,
 R83 submission commands and R84 pipeline and workspace checkpoints. R80 terminal
 evidence settlement passed independent review. R82 Revisit selection admission closed in
@@ -9,7 +9,7 @@ evidence settlement passed independent review. R82 Revisit selection admission c
 The combined R56, R80 and R82 verification passed on isolated `5a2014e0`.
 `make test` passed spec checks and both full Go variants sequentially, and
 `make build` passed with the matching embedded UI. See the
-[Handoff receipt](../features/HANDOFF.md#current-position) in `9dd5950b`.
+[archived receipt](../archive/state/HANDOFF-through-2026-12-26.md#current-position) in `9dd5950b`.
 
 The [TS-16.R12](../specs/tech/TS-16-follow-ups.md#6-verification) rendered desktop
 Follow-ups journeys passed with local fixtures on `81652887`. Provider qualification

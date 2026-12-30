@@ -115,7 +115,7 @@ Update provider CLIs independently using their own instructions, for example `cl
 New agent starts use the updated executable. `chuck update` and rollback manage Chuck releases.
 
 For the first upgrade from v0.29.0, run the new release's installer. After that, use the stable
-`chuck update` command, including after a rollback. v0.31.0 upgrades the
+`chuck update` command, including after a rollback. v0.32.0 upgrades the
 database, and older versions cannot open it afterwards. If you roll back and Chuck reports a newer
 database, use that command to return to a compatible release. See the
 [upgrade and rollback instructions](docs/operator-cli.md#first-upgrade-to-the-supporting-release-layout).

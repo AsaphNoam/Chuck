@@ -288,7 +288,7 @@ Keep each route unavailable until its own receipt qualifies it.
   tap **Work**, type `after`, and press Space. Verify the keyboard stays open, the blue `work`
   stays intact, and ordinary keyboard correction still works in the following text. The operator
   waived this physical Android check for v0.30.0 on 2026-12-22, for v0.31.0 on 2026-12-24 and
-  for v0.32.0 on 2026-12-26. Each waiver covers that version only.
+  for v0.32.0 on 2026-12-26. It is resolved by waiver for v0.32.0 and has not been run.
   Physical evidence remains owed. Also accept
   a real Codex `$` skill and a Claude command against live
   adapters. Rendered Chromium evidence with a stubbed API: `ui/scripts/skill-names-render.mjs`,
@@ -501,13 +501,13 @@ Antigravity distribution cancelled. Installed Antigravity qualification remains 
 <a id="ubuntu-lts-releases"></a>
 
 - **Ubuntu LTS releases (FS-10.A17–A19, TS-06.R41/R44).** On 2026-12-24 the operator
-  waived the desktop, SSH and signed-in provider rows for v0.31.0 only. On 2026-12-26 the
-  operator renewed the waiver for those rows on x64 and ARM64 for v0.32.0 only. The rows remain
-  owed and unverified. The v0.31.0 Mac row passed.
+  waived the desktop, SSH and signed-in provider rows for publishing v0.31.0 only. On 2026-12-26
+  the operator resolved the same rows by waiver for v0.32.0 only, on x64 and ARM64. Those rows
+  remain owed and unverified. The Mac row passed.
   ARM64 packaged install, adapter and provider start-up, full-text search, a headless dashboard and the fake-provider journey passed on disposable 24.04 and 26.04
   machines on 2026-12-24.
-  - **Hosted run: passed 2026-12-25** on the published v0.31.0 archives in the
-    [tagged run](https://github.com/AsaphNoam/Chuck/actions/runs/51675041580).
+  - **Hosted run: passed 2026-12-26** on the published v0.32.0 archives in the
+    [tagged run](https://github.com/AsaphNoam/Chuck/actions/runs/51963389412).
     Ubuntu 24.04 and 26.04 on x64 and ARM64 each installed the uploaded archive and completed the
     fake-provider journey. The Mac archive was assembled and installed fresh, and the complete
     asset set passed its check before publication.
@@ -519,9 +519,9 @@ Antigravity distribution cancelled. Installed Antigravity qualification remains 
     each CPU: sign-in and R31's whole smoke journey (fresh chat, native resume, model and effort,
     one approval and denial, cancellation, Steer where supported, a role or skill, an MCP action).
     **Claude Installed:** owed. **Codex Installed:** owed. TS-06.R51 replaces bundle rows.
-  - **Mac, after publication: passed 2026-12-25.** On an Apple-silicon Mac, published v0.31.0
-    installed over v0.30.0, rolled back, then updated forward, in isolated roots.
-    [Evidence](../archive/state/RELEASE-v0.31.0-notes.md#publication).
+  - **Mac, after publication: passed 2026-12-26.** On an Apple-silicon Mac, published v0.32.0
+    installed over v0.31.0, rolled back, then updated forward, in isolated roots.
+    [Evidence](../archive/state/RELEASE-v0.32.0-notes.md#publication).
 
 - **TS-06.R31/R51 / FS-09.A40/A42/A70–A72 / FS-10.A25:** current installed provider
   smoke, plus update → Refresh → model and missing → external install → retry → override journeys.
