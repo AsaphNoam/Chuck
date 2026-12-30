@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/AsaphNoam/Chuck/internal/backend/providerauth"
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
@@ -30,6 +32,10 @@ const (
 	// gate blocks the user harder than no gate.
 	nativeUnavailable
 )
+
+// nativeOutputCap bounds what one status probe keeps. Status answers are short,
+// so anything longer is not one.
+const nativeOutputCap = 64 << 10
 
 // selectedExecutable is the provider executable the shared resolver selects
 // for this backend/model — the same one launch and terminal use (TS-04.R71).
@@ -69,7 +75,10 @@ func probeNativeLogin(ctx context.Context, path string, p providerauth.Provider,
 	// The deadline kills only the CLI itself; WaitDelay bounds a grandchild
 	// holding the output pipes open.
 	cmd.WaitDelay = 250 * time.Millisecond
-	out, runErr := cmd.CombinedOutput()
+	capture := &providerexec.CappedBuffer{Limit: nativeOutputCap}
+	cmd.Stdout, cmd.Stderr = capture, capture
+	runErr := cmd.Run()
+	out := capture.Buf
 	if ctx.Err() != nil {
 		return nativeUnavailable, out, ctx.Err()
 	}
@@ -77,6 +86,10 @@ func probeNativeLogin(ctx context.Context, path string, p providerauth.Provider,
 		// The CLI exited zero and only a leftover child held its output, so
 		// this is not a status failure (INV §12).
 		runErr = nil
+	}
+	if capture.Truncated {
+		// A kept prefix proves nothing about the answer it was cut from.
+		return nativeUnavailable, nil, runErr
 	}
 	outcome := nativeUnavailable
 	trimmed := strings.TrimSpace(string(out))
@@ -88,33 +101,52 @@ func probeNativeLogin(ctx context.Context, path string, p providerauth.Provider,
 		}
 		if json.Unmarshal(out, &status) == nil && status.LoggedIn != nil {
 			if *status.LoggedIn || status.APIKeySource != "" || (status.APIProvider != "" && status.APIProvider != "firstParty") {
-				outcome = nativeReady
+				if runErr == nil {
+					outcome = nativeReady
+				}
 			} else {
 				outcome = nativeNotLoggedIn
 			}
 		}
 	} else {
-		outcome = classifyNativeOutput(out)
+		outcome = classifyNativeOutput(out, runErr == nil)
 	}
 	return outcome, out, runErr
 }
 
-// classifyNativeOutput reads a provider's status text with a substring
-// vocabulary rather than an exact format, so a wording or layout change
-// degrades to unavailable instead of a false verdict (INV §12).
-func classifyNativeOutput(out []byte) nativeOutcome {
+// classifyNativeOutput reads a provider's status text with a small vocabulary
+// rather than an exact format, so a wording or layout change degrades to
+// unavailable instead of a false verdict (INV §12). Only a command that
+// succeeded and states the sign-in establishes readiness: help and diagnostics
+// also mention being "logged in". Provider CLIs report signed-out with a
+// failing exit, so there the phrase alone is enough.
+func classifyNativeOutput(out []byte, succeeded bool) nativeOutcome {
 	text := strings.ToLower(string(out))
-	switch {
-	case strings.Contains(text, "not logged in"),
-		strings.Contains(text, "not authenticated"),
-		strings.Contains(text, "unauthenticated"),
-		strings.Contains(text, "not signed in"),
-		strings.Contains(text, "no credentials"):
-		return nativeNotLoggedIn
-	case strings.Contains(text, "logged in"),
-		strings.Contains(text, "authenticated"),
-		strings.Contains(text, "signed in"):
-		return nativeReady
+	if !succeeded {
+		if !rejectsArgument(out) && slices.ContainsFunc(signedOutPhrases, func(phrase string) bool { return strings.Contains(text, phrase) }) {
+			return nativeNotLoggedIn
+		}
+		return nativeUnavailable
 	}
-	return nativeUnavailable
+	if strings.Contains(text, "usage:") {
+		return nativeUnavailable
+	}
+	outcome := nativeUnavailable
+	for line := range strings.Lines(text) {
+		line = strings.TrimLeftFunc(line, func(r rune) bool { return !unicode.IsLetter(r) })
+		line = strings.TrimPrefix(line, "you are ")
+		states := func(phrase string) bool { return strings.HasPrefix(line, phrase) }
+		if slices.ContainsFunc(signedOutPhrases, states) {
+			return nativeNotLoggedIn
+		}
+		if slices.ContainsFunc(signedInPhrases, states) {
+			outcome = nativeReady
+		}
+	}
+	return outcome
 }
+
+var (
+	signedOutPhrases = []string{"not logged in", "not authenticated", "unauthenticated", "not signed in", "no credentials"}
+	signedInPhrases  = []string{"logged in", "authenticated", "signed in"}
+)

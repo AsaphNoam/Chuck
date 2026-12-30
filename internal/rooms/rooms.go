@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"sync"
 
 	"github.com/AsaphNoam/Chuck/internal/state"
@@ -15,11 +16,12 @@ const thinkTankProgressBatch = 4
 type Owner struct {
 	*roomTurnService
 	roomProgression
-	kick        func()
+	kick func()
+
 	roomMu      sync.Mutex
-	slots       chan struct{}
 	activeRooms map[string]struct{}
-	missed      bool
+	// pending holds rooms still owed a visit, oldest request first.
+	pending []string
 }
 
 type Dependencies struct {
@@ -40,7 +42,6 @@ func New(d Dependencies) *Owner {
 			openingSlots: make(chan struct{}, thinkTankOpeningStartsTotal),
 		},
 		kick:        d.Kick,
-		slots:       make(chan struct{}, thinkTankProgressBatch),
 		activeRooms: make(map[string]struct{}),
 	}
 }
@@ -52,9 +53,10 @@ func (s *Owner) DispatchInFlight() bool {
 	return len(s.activeRooms) != 0
 }
 
-// Dispatch starts progression for each active room not already in
-// flight, at most thinkTankProgressBatch at once. A room skipped because it
-// is in flight or no slot is free is retried when a slot is released.
+// Dispatch owes each active room one visit and runs at most
+// thinkTankProgressBatch workers at once. Workers drain the owed visits in
+// order, so rooms with nothing to do neither starve later ones nor cause
+// another pass. A room already in flight is visited again after its release.
 func (s *Owner) Dispatch(ctx context.Context) func() {
 	var wg sync.WaitGroup
 	s.RetryFailures()
@@ -63,50 +65,68 @@ func (s *Owner) Dispatch(ctx context.Context) func() {
 		s.roomProgression.log.Debug("list think tanks", "err", err)
 		return wg.Wait
 	}
-	for _, id := range ids {
-		if ctx.Err() != nil {
+	s.requestVisits(ids)
+	for ctx.Err() == nil {
+		id, ok := s.claimThinkTankRoom()
+		if !ok {
 			break
 		}
-		if !s.claimThinkTankRoom(id) {
-			continue
-		}
-		wg.Add(1)
-		go func(id string) {
-			defer wg.Done()
-			defer s.releaseThinkTankRoom(id)
-			s.ProgressRoom(ctx, id)
-		}(id)
+		wg.Go(func() {
+			for ok := true; ok; id, ok = s.claimThinkTankRoom() {
+				s.visitThinkTankRoom(ctx, id)
+				if ctx.Err() != nil {
+					return
+				}
+			}
+		})
 	}
 	return wg.Wait
 }
 
-func (s *Owner) claimThinkTankRoom(roomID string) bool {
+func (s *Owner) visitThinkTankRoom(ctx context.Context, id string) {
+	defer s.releaseThinkTankRoom(id)
+	s.ProgressRoom(ctx, id)
+}
+
+// requestVisits appends each room not already owed a visit.
+func (s *Owner) requestVisits(ids []string) {
 	s.roomMu.Lock()
 	defer s.roomMu.Unlock()
-	if _, busy := s.activeRooms[roomID]; busy {
-		s.missed = true
-		return false
+	owed := make(map[string]struct{}, len(s.pending)+len(ids))
+	for _, id := range s.pending {
+		owed[id] = struct{}{}
 	}
-	select {
-	case s.slots <- struct{}{}:
-	default:
-		s.missed = true
-		return false
+	for _, id := range ids {
+		if _, ok := owed[id]; !ok {
+			s.pending = append(s.pending, id)
+		}
 	}
-	s.activeRooms[roomID] = struct{}{}
-	return true
+}
+
+// claimThinkTankRoom takes the oldest owed room that is not in flight, while a
+// worker slot is free. The worker holding an in-flight room claims again after
+// releasing it, so a visit owed to that room is never left behind.
+func (s *Owner) claimThinkTankRoom() (string, bool) {
+	s.roomMu.Lock()
+	defer s.roomMu.Unlock()
+	if len(s.activeRooms) >= thinkTankProgressBatch {
+		return "", false
+	}
+	for i, id := range s.pending {
+		if _, busy := s.activeRooms[id]; busy {
+			continue
+		}
+		s.pending = slices.Delete(s.pending, i, i+1)
+		s.activeRooms[id] = struct{}{}
+		return id, true
+	}
+	return "", false
 }
 
 func (s *Owner) releaseThinkTankRoom(roomID string) {
 	s.roomMu.Lock()
+	defer s.roomMu.Unlock()
 	delete(s.activeRooms, roomID)
-	<-s.slots
-	missed := s.missed
-	s.missed = false
-	s.roomMu.Unlock()
-	if missed {
-		s.kick()
-	}
 }
 
 // ProgressRoom reads the latest room state and runs one progression pass.

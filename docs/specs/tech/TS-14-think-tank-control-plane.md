@@ -418,7 +418,8 @@ host activations, and REST/SSE for the UI. Shipped 2026-10-06; §5 lists the dev
 
 - **R36 (planned) — Command ownership.** Scope agent request IDs to durable caller ID
   and operation, disjoint from human and pipeline keys. Use a collision-safe internal
-  command key. Fingerprint normalized caller intent, including explicit selection,
+  command key. A key belongs to one retained room across receipts and launch claims.
+  Fingerprint normalized caller intent, including explicit selection,
   instructions, ordered files and digests, before resolving mutable sources or generating
   IDs. Check replay before consulting current source availability and again atomically
   with the effect. Reuse existing room input, template, limit and retry receipts where
@@ -487,6 +488,8 @@ host activations, and REST/SSE for the UI. Shipped 2026-10-06; §5 lists the dev
   or failed target with its ID for inspection. Exact retry may finish undelivered mail
   to the confirmed original target once. A missing target cannot silently be replaced.
   Release abandoned claims on recovery so eligible deletion can discard residual work.
+  Retry a refused release from the room loop without ending a later delivery claim, and
+  report delivery as pending meanwhile.
   Check expected revision for controls, plus existing target, attempt, limit, pipeline
   pin, setup, quota and judge guards. Deletion requires an explicit matching room ID
   acknowledgement at the inspected revision. Detail names pending work and synthesis

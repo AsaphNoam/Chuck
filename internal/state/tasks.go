@@ -2130,9 +2130,19 @@ ORDER BY `+due+`, task_id LIMIT ?`, formatTime(timeNow()), after.due, after.Task
 // result is untouched, which is what makes the stop that follows a report safe.
 // A wake that ends before its turn was confirmed is a failed start: the worker
 // holding that reservation spends the attempt (FS-16.R25).
-func (s *Store) InterruptTaskForAgent(agentID, generation, reason, recoveryKind string) (Task, bool, error) {
-	return s.interrupt(reason, recoveryKind, `assigned_agent_id = ? AND assigned_generation = ?
+//
+// The returned task ID reports the commit independently of any later detail
+// read, because a retry could not find the interrupted row again.
+func (s *Store) InterruptTaskForAgent(agentID, generation, reason, recoveryKind string) (string, bool, error) {
+	taskID, err := interruptTaskRow(s.db, reason, recoveryKind, `assigned_agent_id = ? AND assigned_generation = ?
   AND NOT (state = 'starting' AND runtime_claim = 'woke')`, agentID, generation)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("state: interrupt task for agent: %w", err)
+	}
+	return taskID, true, nil
 }
 
 // InterruptTask interrupts one task by id, for a recovery sweep that already

@@ -111,8 +111,10 @@ type Server struct {
 	antigravityQuotaSelection func(agentID, generation, route string) state.AntigravityQuotaSelection
 	// thinkTankKick nudges the Think Tank progression dispatcher.
 	thinkTankKick chan struct{}
-	rooms         *rooms.Owner
-	tasks         *tasks.Owner
+	// annotationReleases retries annotation launch claims left by a failed release.
+	annotationReleases annotationReleases
+	rooms              *rooms.Owner
+	tasks              *tasks.Owner
 	// Recovery can wake waiters and request immediate dispatch before
 	// the periodic dispatcher starts. Leave those rows ready until publication.
 	recovering     atomic.Bool

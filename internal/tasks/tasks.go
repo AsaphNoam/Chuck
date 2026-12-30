@@ -35,6 +35,7 @@ type Owner struct {
 	taskProgression
 	taskStartRecovery
 	taskCleanup
+	taskExits
 	store          *state.Store
 	log            *slog.Logger
 	effects        Effects
@@ -107,9 +108,12 @@ func New(d Dependencies) *Owner {
 	return s
 }
 
+// RetryStarts settles what earlier starts and exits still owe before the tick
+// admits new work against the capacity they hold.
 func (s *Owner) RetryStarts(ctx context.Context) {
 	s.taskStartRecovery.retry(ctx)
 	s.retryTaskStarts(ctx)
+	s.retryTaskExits(ctx)
 }
 
 func (s *Owner) WaitForStarts()       { s.workers.Wait() }

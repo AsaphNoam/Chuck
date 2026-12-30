@@ -441,34 +441,13 @@ func (s *Owner) publishRestartInterruption(taskID string) {
 // attention, with its claim and slot released — never converted into a result.
 // A task that already recorded one is untouched, which is what makes the stop
 // that follows a report safe.
+//
+// An exit whose interruption did not commit is retained for the task tick.
 func (s *Owner) InterruptTaskOnExit(agentID, generation, cause string) {
-	if task, err := s.store.AssignedTask(agentID); err == nil && task.AssignedGeneration == generation {
-		held, err := s.store.QuotaHoldsTask(task)
-		if err != nil {
-			s.log.Error("read quota-held assignment on exit", "agent", agentID, "err", err)
-			return
-		}
-		if held {
-			return
-		}
-	}
-	recoveryKind := "unexpected_exit"
-	if cause == "requested_stop" {
-		recoveryKind = "interrupted"
-	}
-	if task, ok, err := s.store.InterruptTaskForAgent(agentID, generation,
-		"the assigned agent went away before recording a result: "+cause, recoveryKind); err != nil {
-		s.log.Warn("interrupt task on agent exit", "agent_id", agentID, "err", err)
-	} else if ok {
-		s.effects.Publish(task)
-		s.NotifyTaskWaiters(task.TaskID)
-		if s.effects.HasPipeline() && cause == "requested_stop" {
-			// A person stopped this owner: recovery never restarts stopped work.
-			s.effects.PauseInterruptedOwner(task.TaskID, "interrupted")
-		} else {
-			s.effects.RecoverStage(task.TaskID, "interrupted", false)
-		}
-		s.log.Info("task interrupted by agent exit", "agent_id", agentID, "cause", cause)
+	exit := taskExit{agentID: agentID, generation: generation, cause: cause}
+	if err := s.settleTaskExit(exit); err != nil {
+		s.log.Warn("interrupt task on agent exit; will retry", "agent_id", agentID, "err", err)
+		s.taskExits.retain(exit)
 	}
 }
 

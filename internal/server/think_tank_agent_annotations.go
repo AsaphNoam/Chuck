@@ -26,9 +26,11 @@ func (s *Server) AnnotateAgentThinkTank(ctx context.Context, caller messaging.Se
 		detail, input, launch, err = s.stateStore.InspectAgentThinkTankAnnotation(command, private)
 		return err
 	}
+	s.retryAnnotationReleases()
 	if err := s.admitThinkTankWrite(caller, claim, inspect); err != nil {
 		return nil, err
 	}
+	launch = s.annotationReleases.current(launch)
 	if input.InputID != "" {
 		return thinkTankAnnotationResult(input, detail, launch), nil
 	}
@@ -77,12 +79,7 @@ func (s *Server) AnnotateAgentThinkTank(ctx context.Context, caller messaging.Se
 			return nil, err
 		}
 		if owned {
-			defer func() {
-				if err := s.stateStore.ReleaseThinkTankAnnotationLaunch(command, launch.Generation); err != nil {
-					s.log.Warn("release Think Tank annotation recipient", "room", command.RoomID, "err", err)
-				}
-				s.publishThinkTankAnnotationClaim(command.RoomID)
-			}()
+			defer s.releaseAnnotationLaunch(command, launch)
 		}
 		if !owned {
 			if err := s.admitThinkTankWrite(caller, claim, inspect); err != nil {
@@ -162,7 +159,7 @@ func (s *Server) claimAgentThinkTankAnnotationLaunch(ctx context.Context, caller
 	var owned bool
 	err := s.admitThinkTankWrite(caller, claim, func() error {
 		var commitErr error
-		launch, owned, commitErr = s.stateStore.ClaimThinkTankAnnotationLaunch(command, generation)
+		launch, owned, commitErr = s.claimAnnotationLaunch(command, generation)
 		return commitErr
 	})
 	if err != nil || !owned || launch.State != "launching" {
@@ -172,9 +169,7 @@ func (s *Server) claimAgentThinkTankAnnotationLaunch(ctx context.Context, caller
 	_, ae := s.launchClaimed(ctx, *request, launchOptions{AgentID: launch.AgentID, Generation: launch.Generation})
 	resolved, err := s.stateStore.ResolveThinkTankAnnotationLaunch(command, launch.Generation, ae != nil && ctx.Err() == nil)
 	if err != nil {
-		if releaseErr := s.stateStore.ReleaseThinkTankAnnotationLaunch(command, launch.Generation); releaseErr != nil {
-			s.log.Warn("release Think Tank annotation launch", "room", command.RoomID, "err", releaseErr)
-		}
+		s.releaseAnnotationLaunch(command, launch)
 		return launch, false, err
 	}
 	return resolved, true, nil

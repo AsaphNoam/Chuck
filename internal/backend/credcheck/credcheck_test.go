@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/AsaphNoam/Chuck/internal/backend/providerauth"
 	"github.com/AsaphNoam/Chuck/internal/backend/providerexec"
 	"github.com/AsaphNoam/Chuck/internal/config"
 )
@@ -421,21 +422,89 @@ func TestClaudeProberLeftoverChildIsNotAFailure(t *testing.T) {
 	}
 }
 
-// "not logged in" contains "logged in": a substring vocabulary read in the wrong
-// order would call an unsigned-in provider ready.
-func TestClassifyNativeOutputPrefersTheNegative(t *testing.T) {
+// Readiness needs a successful command that states the sign-in. Help and
+// diagnostics repeat the same words, and "not logged in" contains "logged in"
+// (TS-04.R15, INV §12).
+func TestClassifyNativeOutput(t *testing.T) {
 	for _, tc := range []struct {
-		out  string
-		want nativeOutcome
+		out       string
+		succeeded bool
+		want      nativeOutcome
 	}{
-		{"Not logged in", nativeNotLoggedIn},
-		{"not authenticated", nativeNotLoggedIn},
-		{"Logged in using ChatGPT", nativeReady},
-		{"totally unrecognized wording", nativeUnavailable},
+		{"Not logged in", true, nativeNotLoggedIn},
+		{"not authenticated", true, nativeNotLoggedIn},
+		{"Not logged in", false, nativeNotLoggedIn},
+		{"Error: You are not logged in. Run login.", false, nativeNotLoggedIn},
+		{"Logged in using ChatGPT", true, nativeReady},
+		{"warning: old config\n✓ You are logged in as someone", true, nativeReady},
+		{"Logged in using ChatGPT", false, nativeUnavailable},
+		{"Failed to determine whether you are logged in", false, nativeUnavailable},
+		{"Failed to determine whether you are logged in", true, nativeUnavailable},
+		{"Show whether you are logged in", true, nativeUnavailable},
+		{"Usage: codex login status\n  logged in state is printed", true, nativeUnavailable},
+		{"Prints a message when you are not logged in", true, nativeUnavailable},
+		{"unknown command 'status'; try login when not logged in", false, nativeUnavailable},
+		{"totally unrecognized wording", true, nativeUnavailable},
 	} {
-		if got := classifyNativeOutput([]byte(tc.out)); got != tc.want {
-			t.Errorf("classify(%q) = %v, want %v", tc.out, got, tc.want)
+		if got := classifyNativeOutput([]byte(tc.out), tc.succeeded); got != tc.want {
+			t.Errorf("classify(%q, %t) = %v, want %v", tc.out, tc.succeeded, got, tc.want)
 		}
+	}
+}
+
+// FS-09.R104: a Codex too old for `login status` needs an update, while its
+// configured API key remains an independent path.
+func TestCodexProberReportsIncompatibleCLI(t *testing.T) {
+	for _, out := range []string{"unknown command 'status'", "error: unrecognized subcommand 'status'"} {
+		fakeCodexCLI(t, out, 2)
+		if got := (codexProber{}).Check(t.Context(), config.Backend{}, config.Model{}, map[string]string{}); got != (CredResult{Status: "skipped", Detail: "cli_incompatible"}) {
+			t.Errorf("%q = %+v, want skipped/cli_incompatible", out, got)
+		}
+	}
+	accepts := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer accepts.Close()
+	env := map[string]string{"OPENAI_API_KEY": "sk-test", "OPENAI_BASE_URL": accepts.URL}
+	if got := (codexProber{}).Check(t.Context(), config.Backend{}, config.Model{}, env); got.Status != "ok" {
+		t.Errorf("accepted key with an old CLI = %+v, want ok", got)
+	}
+}
+
+func TestCodexSignedInTextNeedsASuccessfulExit(t *testing.T) {
+	fakeCodexCLI(t, "Logged in using ChatGPT", 1)
+	if got := (codexProber{}).Check(t.Context(), config.Backend{}, config.Model{}, map[string]string{}); got.Status != "skipped" {
+		t.Errorf("signed-in text with exit 1 = %+v, want skipped", got)
+	}
+}
+
+func TestClaudeSignedInJSONNeedsASuccessfulExit(t *testing.T) {
+	p, _ := providerauth.ForBackendType("claude-acp")
+	for _, tc := range []struct{ json, want string }{
+		{`{"loggedIn":true}`, "status_check_failed"},
+		{`{"loggedIn":false,"apiKeySource":"apiKeyHelper"}`, "status_check_failed"},
+		{`{"loggedIn":false}`, "not_logged_in"},
+	} {
+		path := filepath.Join(t.TempDir(), "claude")
+		if err := os.WriteFile(path, []byte("#!/bin/sh\necho '"+tc.json+"'\nexit 2\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if got := NativeSignIn(t.Context(), p, path, os.Environ()); got.Detail != tc.want {
+			t.Errorf("%s with exit 2 = %+v, want %s", tc.json, got, tc.want)
+		}
+	}
+}
+
+// INV §16: the deadline alone does not bound memory, and a positive prefix of
+// an oversized reply is not a status answer.
+func TestNativeStatusOutputIsBounded(t *testing.T) {
+	p, _ := providerauth.ForBackendType("codex-acp")
+	path := filepath.Join(t.TempDir(), "codex")
+	script := "#!/bin/sh\necho 'Logged in using ChatGPT'\n/usr/bin/head -c 4194304 /dev/zero\n"
+	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	outcome, out, err := probeNativeLogin(t.Context(), path, p, os.Environ())
+	if outcome != nativeUnavailable || err != nil || len(out) != 0 {
+		t.Fatalf("oversized status = %v, %d bytes kept, %v", outcome, len(out), err)
 	}
 }
 

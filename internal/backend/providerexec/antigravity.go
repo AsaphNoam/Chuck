@@ -316,23 +316,23 @@ func agyRead(ctx context.Context, sel Selection, env []string, limit int, args .
 	cmd := exec.CommandContext(ctx, sel.Path, args...)
 	cmd.Env = env
 	cmd.WaitDelay = 250 * time.Millisecond
-	out := &cappedBuffer{limit: limit}
+	out := &CappedBuffer{Limit: limit}
 	cmd.Stdout = out
 	// agy can print help on stderr. Keep streams separate so partial lines
 	// cannot form a token, and keep diagnostics out of structured results.
-	help := &cappedBuffer{limit: limit}
+	help := &CappedBuffer{Limit: limit}
 	if len(args) > 0 && args[len(args)-1] == "--help" {
 		cmd.Stderr = help
 	}
 	err := cmd.Run()
-	if ctx.Err() != nil || out.truncated || help.truncated || len(out.buf)+len(help.buf) > limit {
+	if ctx.Err() != nil || out.Truncated || help.Truncated || len(out.Buf)+len(help.Buf) > limit {
 		return nil, -1
 	}
 	if err == nil {
-		if len(help.buf) > 0 {
-			out.buf = append(append(out.buf, '\n'), help.buf...)
+		if len(help.Buf) > 0 {
+			out.Buf = append(append(out.Buf, '\n'), help.Buf...)
 		}
-		return out.buf, 0
+		return out.Buf, 0
 	}
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {

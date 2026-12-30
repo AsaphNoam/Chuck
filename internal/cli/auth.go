@@ -125,6 +125,9 @@ func selectAuthTarget(p authProvider, catalog config.BackendsConfig, haveCatalog
 		}
 		switch len(matches) {
 		case 0:
+			if modelID != "" {
+				return config.Backend{}, "", "", fmt.Errorf("no %s backend is configured, so --model %q names nothing; omit --model", p.Name, modelID)
+			}
 			return config.Backend{Type: p.BackendType}, "", "", nil
 		case 1:
 			backendID = matches[0]

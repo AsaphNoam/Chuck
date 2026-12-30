@@ -57,7 +57,7 @@ func (s *Server) runTaskDispatcher(ctx context.Context) {
 }
 
 func (s *Server) recoverStartingTasks(ctx context.Context) {
-	// The startup queue also retains failed interruptions of running tasks.
+	// This also retries refused interruptions, from startup and from live exits.
 	s.tasks.RetryStarts(ctx)
 }
 

@@ -119,8 +119,16 @@ verify a dashboard, follow [Recover a dashboard record](configuration.md#recover
 
 ## Update or roll back in Ubuntu
 
-Use the same user and distribution. Check the current selection before changing it.
-Choose update or rollback as needed.
+Use the same user and distribution. From v0.32.0 or earlier, first run the new release's
+installer once. Older updaters refuse releases without bundled provider CLIs.
+
+```bash
+curl -fsSLo install.sh https://github.com/AsaphNoam/Chuck/releases/latest/download/install.sh
+chmod u+x install.sh && ./install.sh
+```
+
+After that, or from v0.33.0 on, use the installed command. Check the current selection
+before changing it. Choose update or rollback as needed.
 
 ```bash
 "$HOME/.local/share/chuck/bin/chuck" update --check

@@ -22,15 +22,18 @@ import (
 type codexProber struct{}
 
 func (codexProber) Check(ctx context.Context, backend config.Backend, model config.Model, mergedEnv map[string]string) CredResult {
-	native := nativeUnavailable
+	native, incompatible := nativeUnavailable, false
 	if p, ok := providerauth.ForBackendType("codex-acp"); ok {
 		if path, unusable := selectedExecutable(p, backend, model); unusable == nil {
 			// Reserve a bounded portion of the overall deadline for the native
 			// probe so a hung CLI cannot exhaust the fallback API-key path
 			// (TS-04.R15, INV §12).
 			nativeCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			native, _, _ = probeNativeLogin(nativeCtx, path, p, buildEnv(personalCodexEnv(mergedEnv)))
+			var out []byte
+			var err error
+			native, out, err = probeNativeLogin(nativeCtx, path, p, buildEnv(personalCodexEnv(mergedEnv)))
 			cancel()
+			incompatible = native == nativeUnavailable && incompatibleStatusCommand(out, err)
 		}
 	}
 	if native == nativeReady {
@@ -44,6 +47,9 @@ func (codexProber) Check(ctx context.Context, backend config.Backend, model conf
 		// verdict about the user's credentials (INV §12).
 		if native == nativeNotLoggedIn {
 			return CredResult{Status: "failed", Detail: "not_logged_in"}
+		}
+		if incompatible {
+			return CredResult{Status: "skipped", Detail: "cli_incompatible"}
 		}
 		return CredResult{Status: "skipped", Detail: "no_api_key"}
 	}

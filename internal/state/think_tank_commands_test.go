@@ -192,3 +192,57 @@ func TestThinkTankAnnotationClaimRecoveryAndDeletion(t *testing.T) {
 		t.Fatalf("delete after recovery = %v", err)
 	}
 }
+
+// TS-14.R36/R39: concurrent rooms race for one caller key across the receipt
+// and launch-claim tables. One effect commits, and deleting its room frees it.
+func TestThinkTankCommandKeyBelongsToOneRoom(t *testing.T) {
+	for _, kind := range []string{"message", "launch", "launch and delivery"} {
+		t.Run(kind, func(t *testing.T) {
+			st, _ := newTestStore(t)
+			commit := func(c ThinkTankAgentCommand, launch bool) error {
+				if launch {
+					_, _, err := st.ClaimThinkTankAnnotationLaunch(c, "generation")
+					return err
+				}
+				_, _, err := st.CommitAgentThinkTankMessage(c, "note", nil)
+				return err
+			}
+			var commands []ThinkTankAgentCommand
+			for i := range 2 {
+				d, _, err := st.CommitThinkTankCreate(ThinkTankCreate{CommandID: string(rune('x' + i)), Goal: "Choose", OriginProject: "p",
+					Members: []ThinkTankMember{ttMember("a", 2), ttMember("b", 2)}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				commands = append(commands, ThinkTankAgentCommand{RoomID: d.Room.RoomID, RequestID: "note", Operation: "annotation", Intent: []byte("note"),
+					Actor: ThinkTankActor{Kind: ThinkTankActorAgent, ID: "outside", Name: "Analyst"}})
+			}
+			launches := []bool{kind != "message", kind == "launch"}
+			errs := make([]error, 2)
+			var ready sync.WaitGroup
+			for i, c := range commands {
+				ready.Go(func() { errs[i] = commit(c, launches[i]) })
+			}
+			ready.Wait()
+			won := 0
+			if errs[0] != nil {
+				won = 1
+			}
+			if errs[won] != nil || !errors.Is(errs[1-won], ErrThinkTankConflict) {
+				t.Fatalf("concurrent claims = %v", errs)
+			}
+			if err := commit(commands[won], launches[won]); err != nil {
+				t.Fatalf("exact replay = %v", err)
+			}
+			if err := st.RecoverThinkTanks(); err != nil {
+				t.Fatal(err)
+			}
+			if err := st.DeleteThinkTank(commands[won].RoomID); err != nil {
+				t.Fatal(err)
+			}
+			if err := commit(commands[1-won], launches[1-won]); err != nil {
+				t.Fatalf("key of a deleted room = %v", err)
+			}
+		})
+	}
+}

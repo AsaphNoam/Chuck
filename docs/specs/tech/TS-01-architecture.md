@@ -1630,7 +1630,8 @@ runtime process and turn machinery in runtime, and workspace consent and Git und
 **R87 (implemented 2026-12-29) — Extract room turns and progression.** Move R79 capture, redaction,
 settlement and failure retry, opening slots, opportunity and attempt decisions, setup,
 judge progression and room-owned teardown. Keep per-room serialization, the concurrency
-limit and missed-work tracking together in the package. Use the existing reserved launch, activation,
+limit and missed-work tracking together in the package. A dispatch owes each active room
+one visit in request order, so idle rooms neither starve later ones nor cause another pass. Use the existing reserved launch, activation,
 exact-turn cancellation and owned-stop effects. Pass the judge identity inputs needed
 for reservation without importing a server request type. Keep ordinary and quota admission
 on the same room operation. Preserve synchronous sealing, hidden opening order, generation
@@ -1645,7 +1646,8 @@ the current guard, request versus server lifetime, and the locked ordering again
 changes and shutdown. Keep the dispatch tick in server. Supply execution, publication and
 pipeline effects at their existing points. A failed settlement retries only the exact attempt.
 Preserve the distinction between borrowed and owned executions and between a deferral and
-a spent attempt.
+a spent attempt. Retain a live exit whose interruption did not commit and retry it on
+the task tick for its exact agent, generation and cause, rechecking quota ownership.
 
 **R89 (implemented 2026-12-29) — Extract quota policy and episode handling.** Move R80 due selection,
 action-key exclusion, manual snapshot and cancellation decisions, eligibility, check and

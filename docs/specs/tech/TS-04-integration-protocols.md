@@ -96,8 +96,11 @@ configured `OPENAI_API_KEY` is checked through the existing models endpoint. Raw
 account identity, and credential values never cross the process/log/API boundary.
 Claude requires native status content in addition to process exit. It accepts the pinned adapter's
 validated `loggedIn` JSON status, including its API-key and external-provider distinction, or
-recognized legacy status text. Unknown or empty successful output is unavailable; Claude reports
+recognized legacy status text. Readiness requires a successful exit whose output states the
+sign-in. Help or diagnostics that mention it are unavailable. Capture is capped at the
+writer and an oversized reply is unavailable. Unknown or empty successful output is unavailable; Claude reports
 `skipped`/`status_check_unavailable`, while Codex retains its configured API-key fallback.
+Without a key, a Codex that rejects the status command reports `skipped`/`cli_incompatible`.
 Antigravity uses the documented sign-in exit codes only after detecting the standalone status
 command (R130).
 

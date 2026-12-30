@@ -2,6 +2,8 @@ package credcheck
 
 import (
 	"context"
+	"errors"
+	"os/exec"
 	"strings"
 
 	"github.com/AsaphNoam/Chuck/internal/backend/providerauth"
@@ -50,7 +52,7 @@ func NativeSignIn(ctx context.Context, p providerauth.Provider, path string, env
 		// tool that cannot be interrogated reports skipped, never failed,
 		// because a wrongly failed gate sends the operator to repair
 		// credentials that are fine (FS-04.R34/A14).
-		if rejectsArgument(out) {
+		if incompatibleStatusCommand(out, err) {
 			return CredResult{Status: "skipped", Detail: "cli_incompatible"}
 		}
 		// Return only a bounded vocabulary; raw CLI output and account
@@ -67,6 +69,13 @@ func rejectsNoColorFlag(out []byte) bool {
 	return strings.Contains(strings.ToLower(string(out)), "-no-color") && rejectsArgument(out)
 }
 
+// incompatibleStatusCommand reports whether the CLI ran and refused the status
+// command itself, which only updating that CLI repairs (FS-09.R104).
+func incompatibleStatusCommand(out []byte, err error) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && rejectsArgument(out)
+}
+
 // rejectsArgument reports whether output is a CLI parser refusing one of the
 // arguments Chuck passed, rather than a status answer. The vocabulary is
 // substring-based so a wording change degrades to the caller's fallback
@@ -80,6 +89,8 @@ func rejectsArgument(out []byte) bool {
 		"unrecognized option",
 		"unrecognized flag",
 		"unrecognized command",
+		"unknown subcommand",
+		"unrecognized subcommand",
 		"unsupported option",
 		"unsupported flag",
 		"invalid option",

@@ -266,6 +266,7 @@ func TestSelectAuthTarget(t *testing.T) {
 		"home":  {Type: "claude-acp", DefaultModel: "opus", Models: models},
 		"codex": {Type: "codex-acp", DefaultModel: "g", Models: map[string]config.Model{"g": {Model: "g"}}},
 	}}
+	codexOnly := config.BackendsConfig{Backends: map[string]config.Backend{"codex": catalog.Backends["codex"]}}
 	for _, tc := range []struct {
 		name                   string
 		catalog                config.BackendsConfig
@@ -288,6 +289,8 @@ func TestSelectAuthTarget(t *testing.T) {
 			"a": {Type: "claude-acp", DefaultModel: "opus", Models: models},
 			"c": {Type: "codex-acp", Default: true, DefaultModel: "g", Models: map[string]config.Model{"g": {}}},
 		}}, have: true, wantBackend: "a", wantModel: "opus"},
+		{name: "no matching backend is ambient", catalog: codexOnly, have: true},
+		{name: "no matching backend rejects --model", catalog: codexOnly, have: true, model: "work-only", wantErr: "omit --model"},
 		{name: "missing catalog is ambient"},
 		{name: "missing catalog rejects --backend", backend: "work", wantErr: "no backend catalog"},
 	} {
@@ -303,6 +306,29 @@ func TestSelectAuthTarget(t *testing.T) {
 				t.Fatalf("got %s/%s %v (%s)", backendID, modelID, err, be.Type)
 			}
 		})
+	}
+}
+
+// FS-10.R21: a model no backend offers is refused before any provider starts,
+// for sign-in and for its check.
+func TestAuthUnmatchedModelStartsNoProvider(t *testing.T) {
+	paths := hermeticProviders(t)
+	readAuthCatalog = func() (config.BackendsConfig, bool, error) {
+		return config.BackendsConfig{Backends: map[string]config.Backend{"codex": {
+			Type: "codex-acp", Default: true, DefaultModel: "g", Models: map[string]config.Model{"g": {Model: "g"}},
+		}}}, true, nil
+	}
+	for _, args := range [][]string{{"claude", "--model", "work-only"}, {"claude", "--check", "--model", "work-only"}} {
+		out, err := runAuthCmd(t, args...)
+		if !errors.Is(err, errAuthFailed) || !strings.Contains(out, "work-only") {
+			t.Errorf("auth %v = %v, %s", args, err, out)
+		}
+		if argv, err := os.ReadFile(paths["claude"] + ".argv"); err == nil {
+			t.Errorf("auth %v started a provider: %s", args, argv)
+		}
+	}
+	if out, err := runAuthCmd(t, "claude"); err != nil {
+		t.Errorf("ambient sign-in = %v, %s", err, out)
 	}
 }
 

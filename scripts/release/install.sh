@@ -4,12 +4,12 @@
 # Ubuntu 24.04/26.04 LTS (x64 or ARM64).
 #
 # This bootstrap downloads a pre-built, self-contained release (the Chuck
-# binary, a private Node runtime, the official Claude/Codex ACP adapters, and
-# one bundled Claude Code/Codex a backend may explicitly choose; by default
-# backends use the user's own installed providers, FS-10.R23),
-# verifies its SHA-256, and hands off to the bundled binary's own verified,
-# atomic install transaction (`chuck release install`). It never compiles Go,
-# runs npm, builds the UI, or installs anything globally (FS-10.R1–R3, TS-06.R17).
+# binary, a private Node runtime and the official Claude/Codex ACP adapters).
+# Provider CLIs are not included: backends use the ones the user installs
+# (FS-10.R41). It verifies the archive's SHA-256 and hands off to that binary's
+# own verified, atomic install transaction (`chuck release install`). It never
+# compiles Go, runs npm, builds the UI, or installs anything globally
+# (FS-10.R1–R3, TS-06.R17).
 #
 # Requirements: bash, curl, tar, gzip and the system's own checksum and locking
 # tools (shasum and lockf on macOS; coreutils and util-linux on Ubuntu). Go,

@@ -213,7 +213,7 @@ func readThinkTankCommand(q thinkTankQueryer, c ThinkTankAgentCommand) (string, 
 	err = q.QueryRow(`SELECT intent, result FROM think_tank_room_commands WHERE room_id = ? AND command_key = ?`,
 		c.RoomID, key).Scan(&savedIntent, &result)
 	if errors.Is(err, sql.ErrNoRows) {
-		return "", false, nil
+		return "", false, requireThinkTankCommandKeyFree(q, c.RoomID, key)
 	}
 	if err != nil {
 		return "", false, fmt.Errorf("state: read room command: %w", err)
@@ -222,6 +222,24 @@ func readThinkTankCommand(q thinkTankQueryer, c ThinkTankAgentCommand) (string, 
 		return "", false, thinkTankConflict("request id reused with different room command intent")
 	}
 	return result, true, nil
+}
+
+// requireThinkTankCommandKeyFree refuses a caller's request ID that another
+// retained room already owns, through either its receipt or its annotation
+// launch claim. A room holding its own launch claim keeps its replay. Writers
+// reach this in the transaction that commits their effect (TS-14.R36/R39).
+func requireThinkTankCommandKeyFree(q thinkTankQueryer, roomID, key string) error {
+	var taken bool
+	if err := q.QueryRow(`SELECT NOT EXISTS(SELECT 1 FROM think_tank_annotation_launches WHERE room_id = ?1 AND command_key = ?2)
+AND (EXISTS(SELECT 1 FROM think_tank_room_commands WHERE command_key = ?2 AND room_id <> ?1)
+  OR EXISTS(SELECT 1 FROM think_tank_annotation_launches WHERE command_key = ?2 AND room_id <> ?1))`,
+		roomID, key).Scan(&taken); err != nil {
+		return fmt.Errorf("state: read room command owner: %w", err)
+	}
+	if taken {
+		return thinkTankConflict("request id already used in another room")
+	}
+	return nil
 }
 
 func insertThinkTankCommand(tx *sql.Tx, c ThinkTankAgentCommand, result string) error {

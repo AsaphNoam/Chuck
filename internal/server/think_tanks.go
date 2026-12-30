@@ -50,6 +50,7 @@ func (s *Server) startThinkTanks(ctx context.Context) {
 			case <-ticker.C:
 			case <-s.thinkTankKick:
 			}
+			s.retryAnnotationReleases()
 			s.rooms.Dispatch(ctx)
 			if s.pipelineMgr != nil {
 				s.syncPipelineRoomPhases(ctx)
@@ -79,6 +80,7 @@ func (s *Server) syncPipelineRoomPhases(ctx context.Context) {
 
 // progressThinkTanks runs one dispatch pass and waits for it.
 func (s *Server) progressThinkTanks(ctx context.Context) {
+	s.retryAnnotationReleases()
 	s.rooms.Dispatch(ctx)()
 }
 

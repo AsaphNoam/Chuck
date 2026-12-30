@@ -314,10 +314,12 @@ func (s *Server) thinkTankDetailWire(d state.ThinkTankDetail) thinkTankDetailWir
 	out := thinkTankDetailWire{
 		thinkTankSummaryWire: thinkTankSummaryFor(d), Openings: r.Openings,
 		Members: []thinkTankMemberWire{}, Pending: []thinkTankInputWire{}, Failed: []thinkTankAttemptWire{}, RecentControls: d.Controls,
-		AnnotationTargets: d.AnnotationLaunches,
 		Judge: thinkTankJudgeWire{Enabled: r.JudgeConfig != "", Status: r.JudgeStatus, AgentID: r.JudgeAgentID,
 			Error: r.JudgeError, Config: rawJSONOrNil(r.JudgeConfig), Instructions: r.JudgeInstructions, BriefActor: r.JudgeBriefActor},
 		Attachments: []thinkTankAttachmentWire{},
+	}
+	for _, launch := range d.AnnotationLaunches {
+		out.AnnotationTargets = append(out.AnnotationTargets, s.annotationReleases.current(launch))
 	}
 	for _, f := range r.Attachments {
 		out.Attachments = append(out.Attachments, thinkTankAttachmentWire{Name: f.Name, MIMEType: f.MIMEType, Size: f.Size})
