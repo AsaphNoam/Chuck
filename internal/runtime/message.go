@@ -25,6 +25,8 @@ type Message struct {
 	// claimTurn is the exact receipt claim this message runs under; empty for
 	// input on the legacy transition path (TS-01.R54).
 	claimTurn string
+	// supplemental is set when queued input accompanies an assignment.
+	supplemental bool
 	// A question answer is plain provider input without inline Chuck context.
 	questionAnswer *asyncAnswerDispatch
 	// steerFallback carries an adapter's explicit no-consumption response.
@@ -39,7 +41,7 @@ func (m Message) copy() Message {
 	return m
 }
 func (m Message) promptData() UserPromptData {
-	return UserPromptData{Text: m.Text, Attachments: m.Attachments, RequestID: m.RequestID}
+	return UserPromptData{Text: m.Text, Attachments: m.Attachments, RequestID: m.RequestID, Supplemental: m.supplemental}
 }
 
 func hold(m Message, seq int64) heldMessage {
@@ -135,6 +137,7 @@ func (c *ChatRuntime) appendQueuedAssignmentInput(as *agentState, turnID string,
 		_ = c.messageTransition(as.agentID, message.RequestID, "released")
 		return prompt, nil, Message{}, true
 	}
+	message.supplemental = true
 	if _, err := c.recordClaimedPrompt(as, message); err != nil {
 		c.settleUnwrittenClaim(as, turnID, message.RequestID, turnID, "journal_failed")
 		return prompt, nil, Message{}, true

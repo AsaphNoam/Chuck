@@ -128,6 +128,10 @@ type UserPromptData struct {
 	Text         string                  `json:"text"`
 	Attachments  []attachment.Descriptor `json:"attachments,omitempty"`
 	RequestID    string                  `json:"request_id,omitempty"`
+	// Steered marks an accepted injection into an existing turn.
+	Steered bool `json:"steered,omitempty"`
+	// Supplemental marks queued human input delivered with an assignment.
+	Supplemental bool `json:"supplemental,omitempty"`
 	// QuestionID binds an idle answer's provider prompt to its visible card.
 	QuestionID string `json:"question_id,omitempty"`
 	// Delivery is "pending_write" for a claimed receipt's prompt: readers
@@ -308,6 +312,9 @@ type MailNotice struct {
 	Messages  []MailDetail `json:"messages"`
 	Error     *MailError   `json:"error,omitempty"`
 	Truncated bool         `json:"truncated"`
+	// StartsTurn distinguishes a mail wake from mail accompanying another
+	// turn. Older notices record only the messages' wake preferences.
+	StartsTurn *bool `json:"starts_turn,omitempty"`
 }
 
 // MailDetail is one message as the person sees it.

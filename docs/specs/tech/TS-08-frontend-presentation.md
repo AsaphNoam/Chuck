@@ -2962,11 +2962,15 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   the reorder. This supersedes R145's desktop Move buttons and instant selection.
 
 - **R199 — Message times derive from the turn projection.** For FS-03.R147 `messageTimes.ts` reads
-  R100's turns and the recorded event times. The turn's input is the last person message before
-  the agent's first output, or else the last notice or annotation there. It is absent when a
-  window opens mid-turn. TranscriptView passes each time to R171's action row and the day labels,
-  keyed by turn, to TurnList. Other TurnList callers pass none. No server field, stored state or
-  preference is added.
+  R100's turns and the recorded event times. It uses the initiating input before the first
+  output. A delivered annotation uses its paired prompt's time and position. Live settlement
+  and transcript replay retain the `steered` flag on a confirmed Steer. Steer and queued input
+  carried into an assignment (`supplemental`) cannot start timing. A received mail record with
+  `starts_turn` identifies a mail wake. For older received mail with a waking message, use its
+  receipt only if no initiating prompt is present. Advisory notices and unpaired annotation
+  records provide no duration. A turn with no known initiating input has no duration and uses
+  its first dated visible event for the day line. TranscriptView passes each time to R171's
+  action row and the day labels, keyed by turn, to TurnList. Other TurnList callers pass none.
 
 ## 3. Interfaces & data shapes
 

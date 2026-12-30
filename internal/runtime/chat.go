@@ -986,6 +986,7 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 	settlement := SteerResolutionData{PromptSeq: recorded.Seq, Outcome: resolution}
 	if resolution == "accepted" {
 		prompt.SteerPending = false
+		prompt.Steered = true
 		settlement.Prompt = &prompt
 	}
 	_, settled := c.emitChecked(as, activityScope{TurnID: recorded.TurnID}, EvSteerResolution, settlement, true)
@@ -1779,13 +1780,13 @@ func (c *ChatRuntime) prepareTurnPrompt(agentID, primary string, wakingFirst boo
 		c.clearInlineMail(agentID, batch.DeliveryTurnKey)
 		return "", "", false, nil, errors.New("runtime: inline mail section exceeds 64 KiB")
 	}
-	return primary + section, batch.DeliveryTurnKey, hasWakingMail, inlineMailNotice(batch.Messages), nil
+	return primary + section, batch.DeliveryTurnKey, hasWakingMail, inlineMailNotice(batch.Messages, wakingFirst && hasWakingMail), nil
 }
 
 // inlineMailNotice names each supplied message's sender and subject so the
 // person supervising the recipient can see why a mail-triggered turn started,
 // and keeps a display-only copy of exactly the supplied messages (TS-04.R108).
-func inlineMailNotice(messages []state.Message) *NoticeData {
+func inlineMailNotice(messages []state.Message, startsTurn bool) *NoticeData {
 	senders := make([]string, 0, len(messages))
 	seen := map[string]bool{}
 	lines := make([]string, 0, len(messages))
@@ -1803,7 +1804,7 @@ func inlineMailNotice(messages []state.Message) *NoticeData {
 		lines = append(lines, sender+": "+message.Subject)
 	}
 	data := MailNoticeData("Mail from "+strings.Join(senders, ", "), strings.Join(lines, "\n"),
-		MailNotice{Direction: "received", Messages: details})
+		MailNotice{Direction: "received", Messages: details, StartsTurn: &startsTurn})
 	return &data
 }
 

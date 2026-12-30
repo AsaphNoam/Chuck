@@ -424,6 +424,7 @@ export interface MailRecord {
   messages: MailDetail[];
   error?: { code: string; message: string };
   truncated: boolean;
+  starts_turn?: boolean;
 }
 
 /** One subscription window; each field is individually optional (TS-03.R85). */

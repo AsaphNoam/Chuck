@@ -49,6 +49,9 @@ func TestSteerSettlementFoldsBeforeSinceFilter(t *testing.T) {
 		if err := json.Unmarshal(events[i].Data, &prompt); err != nil || prompt.SteerPending != pending {
 			t.Fatalf("seq %d prompt: %+v, %v", events[i].Seq, prompt, err)
 		}
+		if !pending && !prompt.Steered {
+			t.Fatalf("accepted legacy Steer lost its identity: %+v", prompt)
+		}
 	}
 }
 

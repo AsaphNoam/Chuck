@@ -1567,7 +1567,7 @@ func TestPromptFailureLogsBoundedDiagnostic(t *testing.T) {
 	defer unsub()
 	if _, err := c.store.InsertMessage(state.Message{
 		FromAgent: "a_sender", FromAddress: "reviewer@test", FromName: "Nova",
-		ToAgent: h.AgentID, Subject: "Review", Body: "Please review.",
+		ToAgent: h.AgentID, Subject: "Review", Body: "Please review.", Wake: true,
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -1576,7 +1576,13 @@ func TestPromptFailureLogsBoundedDiagnostic(t *testing.T) {
 		t.Fatalf("SendPrompt: %v", err)
 	}
 	// The mail was supplied inline with this prompt, so its receipt is at stake.
-	waitForEvent(t, ch, EvNotice)
+	var notice NoticeData
+	if err := json.Unmarshal(waitForEvent(t, ch, EvNotice).Data, &notice); err != nil {
+		t.Fatal(err)
+	}
+	if m := notice.Mail; m == nil || m.StartsTurn == nil || *m.StartsTurn {
+		t.Fatalf("mail notice = %+v, want mail accompanying a prompt", notice)
+	}
 	var ed ErrorData
 	_ = json.Unmarshal(waitForEvent(t, ch, EvError).Data, &ed)
 	if ed.Message != "Internal error: prompt_marker" || ed.Fatal {
@@ -2016,7 +2022,7 @@ func TestStartActivationInjectsInlineMailTurn(t *testing.T) {
 		t.Fatalf("mail notice = %+v, want sender and subject without body", notice)
 	}
 	// FS-06.R45 — the notice keeps a display-only copy of exactly what the turn received.
-	if m := notice.Mail; m == nil || m.Direction != "received" || len(m.Messages) != 1 ||
+	if m := notice.Mail; m == nil || m.Direction != "received" || m.StartsTurn == nil || !*m.StartsTurn || len(m.Messages) != 1 ||
 		m.Messages[0].Body != "Please review the durable result." || m.Messages[0].FromName != "Nova" ||
 		m.Messages[0].FromAddress != "reviewer@test" || !m.Messages[0].Wake || m.Messages[0].MessageID == "" || m.Truncated {
 		t.Fatalf("mail detail = %+v, want the received message", notice.Mail)

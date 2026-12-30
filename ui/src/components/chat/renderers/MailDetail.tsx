@@ -10,7 +10,7 @@ export function mailOf(event: TranscriptEvent): MailRecord | undefined {
   if (mail == null || typeof mail !== "object") return undefined;
   const record = mail as Partial<MailRecord>;
   if (record.direction !== "received" && record.direction !== "sent" && record.direction !== "read") return undefined;
-  return { direction: record.direction, messages: record.messages ?? [], error: record.error, truncated: Boolean(record.truncated) };
+  return { direction: record.direction, messages: record.messages ?? [], error: record.error, truncated: Boolean(record.truncated), starts_turn: record.starts_turn };
 }
 
 // A sent or read record belongs with the call that produced it; received mail

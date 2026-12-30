@@ -173,7 +173,11 @@ function suppressedAnnotationPrompt(events: TranscriptEvent[], event: Transcript
     if (kindOf(candidate) !== "annotation" || candidate.prompt_paired) continue;
     if ((candidate.target as { kind?: string } | undefined)?.kind !== "self") continue;
     // prompt_seq lets the held-message tail see a quieted delivery.
-    events[i] = { ...candidate, prompt_paired: true, prompt_seq: event.seq, prompt_text: textOf(event), prompt_request_id: event.request_id };
+    events[i] = {
+      ...candidate, prompt_paired: true, prompt_seq: event.seq, prompt_ts: event.ts,
+      prompt_text: textOf(event), prompt_request_id: event.request_id,
+      prompt_supplemental: Boolean(event.steered || event.steer_pending || event.supplemental),
+    };
     return true;
   }
   return false;
@@ -195,7 +199,7 @@ export function appendRenderedEvent(events: TranscriptEvent[], event: Transcript
         events.splice(index - 1, 2, ...replies);
       }
     }
-    if (index >= 0 && event.outcome === "accepted") events[index] = { ...events[index], steer_pending: false };
+    if (index >= 0 && event.outcome === "accepted") events[index] = { ...events[index], steer_pending: false, steered: true };
     return;
   }
   if (kindOf(event) === "assistant_text" && event.seq != null && !event.search_sources) {

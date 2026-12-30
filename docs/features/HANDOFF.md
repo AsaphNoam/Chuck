@@ -1685,25 +1685,6 @@ Review on isolated `1f754273` passed focused launch, load and refusal tests,
 verified agy 1.6.6, listed 25 models and confirmed gemini-3.6-flash / medium on
 launch and native resume with a placeholder key.
 
-### MESSAGE-TIMES — desktop message times `855be338` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** MESSAGE-TIMES-1 (FS-03.R50/R147/A116, TS-08.R199, INV §§1/17).
-  In `ui/src/components/chat/messageTimes.ts`, `turnInput` lets later rows replace the
-  turn opener. After resume, start at 23:58, Steer at 00:01 before visible output,
-  finish at 00:03. Chromium showed **Took 2 min** and **Today** above yesterday's
-  prompt. Received waking mail at 23:58 followed by a provider warning at 00:01
-  produced the same error. Both should take five minutes and begin yesterday.
-  R199's last-message/last-notice rule conflicts with R147. Reconcile it and
-  preserve the initiating input across live and replay projections. Accepted Steer
-  loses its pending flag in `conversation.ts` and `internal/transcript/reader.go`.
-  Distinguish stale notices before a genuine input and keep unknown starts untimed.
-  Add both sequences to the regression checks. The existing lone notice fixture
-  cannot distinguish a wake from an unrelated warning.
-  Review passed six focused tests and 345 Chromium checks across four appearances,
-  1024/1440 px and dashboard. Native copied selection excluded labels and times.
-  Stubbed browser evidence in project resources `message-times-review/` includes
-  `probe.mjs`, `steer.png` and `mail.png`. Next owner is `/fix MESSAGE-TIMES`.
-
 ### ARCH-POST032 — combined v0.33.0 candidate at `a777b3e7` — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
 `bd69a877` repaired ARCH-POST032-1 through -8. The [original receipt](../archive/reviews/architecture/v0.32.0-next.json)

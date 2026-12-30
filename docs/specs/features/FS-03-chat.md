@@ -1367,8 +1367,9 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   desktop chat's message action row (FS-01.R60), a clock time leads the icons and appears with
   them on hover or keyboard focus. A person's message shows when it reached the agent. The last
   reply of a finished turn shows when the turn ended and **Took** with the time since the message,
-  mail or task that began it, including any wait for approval. Other replies show when they began
-  and no duration. A turn whose beginning is unknown claims no duration, and a message without a
+  mail or task that began it, including any wait for approval. Steer and later notices leave the
+  start time and day intact. Other replies show when they began and no duration.
+  A turn whose beginning is unknown claims no duration, and a message without a
   recorded time shows none. Pointing at the time gives the full date. Times use the browser's
   locale and add no height.
   A quiet line names the day above the first turn of each new day: **Today**, **Yesterday**, or the
@@ -2537,8 +2538,11 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   a last reply. Each shows its time beside the icons, the last reply adds its duration, and the
   transcript does not move. Finish a live turn and confirm its reply gains the duration. Day lines
   sit above the right turns and change at midnight. Copy across several messages and confirm no
-  times or day names are included. Repeat at 1024 and 1440 px, in the dashboard pane and in all
-  four appearances. *Verify:* `messageTimes.test.tsx` and `ui/scripts/message-actions-render.mjs`.
+  times or day names are included. Check across midnight after resume with an accepted Steer
+  before the first reply, then with waking mail followed by a provider warning. The duration
+  and day come from the opener in both cases, including after reload. Repeat at 1024 and 1440 px,
+  in the dashboard pane and in all four appearances. *Verify:* `messageTimes.test.tsx` and
+  `ui/scripts/message-actions-render.mjs`.
 
 ## 6. Deviations & open decisions
 

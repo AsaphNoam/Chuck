@@ -481,6 +481,7 @@ func forEachBuffered(br *bufio.Reader, opts ReadOptions, hidden historyFold, vis
 						var prompt runtime.UserPromptData
 						if json.Unmarshal(ev.Data, &prompt) == nil {
 							prompt.SteerPending = false
+							prompt.Steered = true
 							ev.Data, _ = json.Marshal(prompt)
 						}
 					}
