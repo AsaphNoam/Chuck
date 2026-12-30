@@ -14,40 +14,8 @@ import (
 // FS-18.A16: legacy snapshots keep awareness on after the additive migration.
 func TestMigrationFromV47PreservesLegacyAwarenessAndGuardsBoolean(t *testing.T) {
 	home := t.TempDir()
-	db, err := sql.Open("sqlite3", filepath.Join(home, "state.db"))
-	if err != nil {
-		t.Fatalf("open legacy db: %v", err)
-	}
-	_, err = db.Exec(`
-CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
-CREATE TABLE sessions (
- agent_id TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL, project TEXT NOT NULL,
- backend TEXT NOT NULL, model TEXT NOT NULL, effort TEXT NOT NULL DEFAULT '', fast INTEGER NOT NULL DEFAULT 0,
- interface TEXT NOT NULL, grp TEXT NOT NULL DEFAULT '', cwd TEXT NOT NULL, system_prompt TEXT NOT NULL,
- env_keys TEXT NOT NULL DEFAULT '[]', skip_permissions INTEGER NOT NULL DEFAULT 0,
- add_dirs TEXT NOT NULL DEFAULT '[]', launch_config_json TEXT NOT NULL DEFAULT '{}',
- last_session_id TEXT NOT NULL DEFAULT '', last_seq INTEGER NOT NULL DEFAULT 0,
- last_context_pct REAL NOT NULL DEFAULT 0, last_context_used INTEGER, last_context_size INTEGER,
- created_at TEXT NOT NULL, updated_at TEXT NOT NULL, turn_count INTEGER NOT NULL DEFAULT 0,
- event_count INTEGER NOT NULL DEFAULT 0, files_touched INTEGER NOT NULL DEFAULT 0,
- commands_run INTEGER NOT NULL DEFAULT 0, runtime_capabilities_json TEXT NOT NULL DEFAULT '{}',
- forked_from_agent_id TEXT, forked_from_seq INTEGER
-);
--- The v47 room schema already has the pipeline run ID added by migration 45.
--- Migration 111 reads it when restoring creator attribution.
-CREATE TABLE think_tanks (room_id TEXT PRIMARY KEY, pipeline_run_id TEXT NOT NULL DEFAULT '', revision INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL DEFAULT '');
-CREATE TABLE think_tank_members (room_id TEXT NOT NULL, agent_id TEXT NOT NULL);
-CREATE TABLE think_tank_entries (room_id TEXT NOT NULL, seq INTEGER NOT NULL);
-CREATE TABLE think_tank_inputs (room_id TEXT NOT NULL, input_id TEXT PRIMARY KEY);
-CREATE TABLE tasks (task_id TEXT PRIMARY KEY, state TEXT NOT NULL, ready_at TEXT, assigned_agent_id TEXT, target_agent_id TEXT NOT NULL DEFAULT '', runtime_claim TEXT NOT NULL DEFAULT '');
-CREATE INDEX idx_tasks_ready ON tasks(state, ready_at, task_id);
--- Every real database has running rows (migration 1).
-CREATE TABLE running (agent_id TEXT PRIMARY KEY, interface TEXT NOT NULL DEFAULT 'chat', started_at TEXT NOT NULL DEFAULT '');
--- Every real database has the agents table (migration 1); quota_intents
--- references it, and rebuilding that table checks the reference.
-CREATE TABLE agents (agent_id TEXT PRIMARY KEY);
-INSERT INTO schema_migrations(version, applied_at)
-SELECT value, '2026-01-01T00:00:00Z' FROM (SELECT 1 value UNION ALL SELECT 2 UNION ALL SELECT 3 UNION ALL SELECT 4 UNION ALL SELECT 5 UNION ALL SELECT 6 UNION ALL SELECT 7 UNION ALL SELECT 8 UNION ALL SELECT 9 UNION ALL SELECT 10 UNION ALL SELECT 11 UNION ALL SELECT 12 UNION ALL SELECT 13 UNION ALL SELECT 14 UNION ALL SELECT 15 UNION ALL SELECT 16 UNION ALL SELECT 17 UNION ALL SELECT 18 UNION ALL SELECT 19 UNION ALL SELECT 20 UNION ALL SELECT 21 UNION ALL SELECT 22 UNION ALL SELECT 23 UNION ALL SELECT 24 UNION ALL SELECT 25 UNION ALL SELECT 26 UNION ALL SELECT 27 UNION ALL SELECT 28 UNION ALL SELECT 29 UNION ALL SELECT 30 UNION ALL SELECT 31 UNION ALL SELECT 32 UNION ALL SELECT 33 UNION ALL SELECT 34 UNION ALL SELECT 35 UNION ALL SELECT 36 UNION ALL SELECT 37 UNION ALL SELECT 38 UNION ALL SELECT 39 UNION ALL SELECT 40 UNION ALL SELECT 41 UNION ALL SELECT 42 UNION ALL SELECT 43 UNION ALL SELECT 44 UNION ALL SELECT 45 UNION ALL SELECT 46 UNION ALL SELECT 47);
+	db := openMigrationCheckpoint(t, home, 47)
+	_, err := db.Exec(`
 INSERT INTO sessions(agent_id, name, role, project, backend, model, interface, cwd, system_prompt, created_at, updated_at)
 VALUES ('legacy', 'Legacy', 'r', 'p', 'b', 'm', 'chat', '/tmp', '', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');`)
 	if err != nil {
@@ -72,6 +40,45 @@ VALUES ('legacy', 'Legacy', 'r', 'p', 'b', 'm', 'chat', '/tmp', '', '2026-01-01T
 	if _, err := st.DB().Exec(`UPDATE sessions SET chuck_aware = 2 WHERE agent_id = 'legacy'`); err == nil {
 		t.Fatal("boolean CHECK accepted invalid awareness value")
 	}
+}
+
+// openMigrationCheckpoint applies only the migrations an older installation
+// would have run. The caller adds historical records before reopening via Open.
+func openMigrationCheckpoint(t *testing.T, home string, version int) *sql.DB {
+	t.Helper()
+	db, err := sql.Open("sqlite3", filepath.Join(home, "state.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	tx, err := db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range migrations {
+		if m.version > version {
+			break
+		}
+		if m.apply != nil {
+			err = m.apply(tx)
+		} else {
+			_, err = tx.Exec(m.sql)
+		}
+		if err != nil {
+			t.Fatalf("migration %d: %v", m.version, err)
+		}
+		if _, err := tx.Exec(`INSERT INTO schema_migrations VALUES (?, '2026-01-01T00:00:00Z')`, m.version); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatal(err)
+	}
+	return db
 }
 
 func newTestStore(t *testing.T) (*Store, string) {

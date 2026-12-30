@@ -244,35 +244,20 @@ func TestDeleteAgentKeepsOwnershipUntilAttachmentCleanupSucceeds(t *testing.T) {
 
 func TestAttachmentReceiptForwardMigrationPreservesCheckpointDatabase(t *testing.T) {
 	home := t.TempDir()
-	s, err := Open(home)
-	if err != nil {
+	db := openMigrationCheckpoint(t, home, 50)
+	if _, err := db.Exec(`INSERT INTO agents(agent_id,name,role,project,backend,model,interface,created_at)
+VALUES('a_migrate','Legacy','r','p','b','m','chat','2026-10-12T00:00:00Z');
+INSERT INTO attachment_receipts(agent_id,request_id,payload_hash,message_json,action,delivery,outcome,dismissed,updated_at)
+VALUES('a_migrate','old','hash','{}','steer','unknown','steered',1,'2026-10-12T00:00:00Z')`); err != nil {
 		t.Fatal(err)
 	}
-	if err = s.WriteAgent(testAgent("a_migrate", timeNow())); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = s.db.Exec(`DROP TABLE attachment_receipts; DELETE FROM schema_migrations WHERE version IN (51, 65, 69, 76, 79, 81, 83, 90, 91, 107)`); err != nil {
-		t.Fatal(err)
-	}
-	var priorSchema string
-	for _, migration := range migrations {
-		if migration.version == 50 {
-			priorSchema = migration.sql
-		}
-	}
-	if _, err = s.db.Exec(priorSchema); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = s.db.Exec(`INSERT INTO attachment_receipts(agent_id,request_id,payload_hash,message_json,action,delivery,outcome,dismissed,updated_at) VALUES('a_migrate','old','hash','{}','steer','unknown','steered',1,'2026-10-12T00:00:00Z')`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err = s.db.Exec(`UPDATE attachment_receipts SET delivery='prepared' WHERE request_id='old'`); err == nil {
+	if _, err := db.Exec(`UPDATE attachment_receipts SET delivery='prepared' WHERE request_id='old'`); err == nil {
 		t.Fatal("checkpoint schema was rewritten in place")
 	}
-	if err = s.Close(); err != nil {
+	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	s, err = Open(home)
+	s, err := Open(home)
 	if err != nil {
 		t.Fatal(err)
 	}

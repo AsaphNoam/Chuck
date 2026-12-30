@@ -1,9 +1,7 @@
 package state
 
 import (
-	"database/sql"
 	"errors"
-	"path/filepath"
 	"sync"
 	"testing"
 )
@@ -175,36 +173,8 @@ func TestThinkTankAgentTemplateReplayAfterSourceDeletion(t *testing.T) {
 
 func TestThinkTankActorMigrationFromV110(t *testing.T) {
 	home := t.TempDir()
-	db, err := sql.Open("sqlite3", filepath.Join(home, "state.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	tx, err := db.Begin()
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(`CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL)`); err != nil {
-		t.Fatal(err)
-	}
-	for _, m := range migrations {
-		if m.version > 110 {
-			break
-		}
-		if m.apply != nil {
-			err = m.apply(tx)
-		} else {
-			_, err = tx.Exec(m.sql)
-		}
-		if err != nil {
-			t.Fatalf("v%d: %v", m.version, err)
-		}
-		if _, err := tx.Exec(`INSERT INTO schema_migrations VALUES (?, '2026-10-01')`, m.version); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := tx.Exec(`
+	db := openMigrationCheckpoint(t, home, 110)
+	if _, err := db.Exec(`
 INSERT INTO think_tanks(room_id, command_id, goal, origin_project, openings, phase, control, title, created_at, updated_at, pipeline_run_id)
 VALUES ('tt_old', 'old', 'Decide', 'p', 0, 'discussion', 'running', 'Decide', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', ''),
        ('tt_pipeline', 'stage', 'Decide', 'p', 0, 'discussion', 'running', 'Decide', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', 'plr_old');
@@ -213,9 +183,6 @@ VALUES ('tt_old', 'a', 'a', 'p', 'participant', 0, 1, 0, 'active', 'ready', ''),
        ('tt_old', 'b', 'b', 'p', 'participant', 1, 1, 0, 'active', 'ready', '');
 INSERT INTO think_tank_templates(template_id, command_id, name, intent, setup, created_at)
 VALUES ('ttt_old', 'old-save', 'Original setup', 'old fingerprint', '{"participants":[]}', '2026-10-01T00:00:00Z')`); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.Close(); err != nil {
