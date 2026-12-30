@@ -1,4 +1,6 @@
-# Chuck v0.33.0 release candidate
+# Chuck v0.33.0 publication attempt
+
+**Blocked on Ubuntu assembly.** No v0.33.0 installer was published. v0.32.0 remains current.
 
 ## Upgrading from v0.32.0 or earlier
 
@@ -40,5 +42,24 @@ for SKILL-PICK-IME-1 and Ubuntu desktop, SSH and signed-in checks on both CPU fa
 for v0.33.0 only. The finding stays open. See [outstanding acceptance checks](../../features/ACCEPTANCE-GATES.md)
 for WSL 2, physical devices, installed providers and other manual checks.
 
-Architecture review, the release gate, hosted archive verification and publication
-remain separate steps. No tag or push is part of preparation.
+## Publication attempt on 2026-12-30
+
+Combined review at `a777b3e7` closed all eight findings through `bd69a877` and
+the [verified receipt](../reviews/architecture/v0.32.0-next.json). The release gate passed
+under the Android waiver. On clean `c3870f84`, both Go variants in `make test` and
+`make dist VERSION=0.33.0` passed with unchanged embedded assets. The unchanged UI
+reused 2,062 passing tests from `9a63406d`. The built binary reported 0.33.0 at `c3870f84`.
+
+The atomic push advanced main by 110 commits from `70488dcd` to
+`c3870f84b266511b5aafeda0cb4722f5b1f25dfe` and created the annotated tag
+`Release v0.33.0` (`179f846fb9eadcea6943188b063ffa074962821a`). Remote refs verified.
+
+[ARM64](https://github.com/AsaphNoam/Chuck/actions/runs/52744112903/job/163244418149)
+failed and [x64](https://github.com/AsaphNoam/Chuck/actions/runs/52744112903/job/163244417987)
+was canceled after the same rejected Codex background Stop hunk. Ubuntu install
+verification was skipped. Local macOS patch applied steering and Stop to a copy of the
+published v0.32.0 adapter with all three SHA-256 pins matching, including final
+`337b29b2d3664cfc87a3902a62eb779d47d9f707b9cf6a63a1ebf5de968e157c`.
+The isolated v0.32.0 dashboard passed at migration 110. Public v0.33.0 archives,
+checksums, manifests, upgrade and rollback remain unverified. Logs are in project
+resources under `release-v0.33.0/publication-c3870f84/`.
