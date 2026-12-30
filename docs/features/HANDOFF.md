@@ -696,15 +696,7 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-- **MESSAGE-TIMES, desktop message times on hover** — review the commit titled “Show message
-  times and reply durations on hover” for FS-03.R147/A116 and TS-08.R199. It landed after the
-  v0.33.0 combined review and is not part of that reviewed candidate. Cover the choice of a
-  turn's input when mail, notices or steering precede output, day lines across resumes, and
-  copied selections. Checks: 2,068 UI tests, spec checks and `make embed`.
-  `message-actions-render.mjs` had two stale spots, now repaired, and passed 87 checks in each
-  of four appearances at 1024 and 1440 px and in the dashboard pane. An isolated real server
-  with the fake provider passed for live turns and a stored two-day chat. No signed-in provider
-  was used. Evidence is in project resources under `message-timestamps/`.
+No units awaiting review.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
@@ -1664,6 +1656,25 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### MESSAGE-TIMES — desktop message times `855be338` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** MESSAGE-TIMES-1 (FS-03.R50/R147/A116, TS-08.R199, INV §§1/17).
+  In `ui/src/components/chat/messageTimes.ts`, `turnInput` lets later rows replace the
+  turn opener. After resume, start at 23:58, Steer at 00:01 before visible output,
+  finish at 00:03. Chromium showed **Took 2 min** and **Today** above yesterday's
+  prompt. Received waking mail at 23:58 followed by a provider warning at 00:01
+  produced the same error. Both should take five minutes and begin yesterday.
+  R199's last-message/last-notice rule conflicts with R147. Reconcile it and
+  preserve the initiating input across live and replay projections. Accepted Steer
+  loses its pending flag in `conversation.ts` and `internal/transcript/reader.go`.
+  Distinguish stale notices before a genuine input and keep unknown starts untimed.
+  Add both sequences to the regression checks. The existing lone notice fixture
+  cannot distinguish a wake from an unrelated warning.
+  Review passed six focused tests and 345 Chromium checks across four appearances,
+  1024/1440 px and dashboard. Native copied selection excluded labels and times.
+  Stubbed browser evidence in project resources `message-times-review/` includes
+  `probe.mjs`, `steer.png` and `mail.png`. Next owner is `/fix MESSAGE-TIMES`.
 
 ### ARCH-POST032 — combined v0.33.0 candidate at `a777b3e7` — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
