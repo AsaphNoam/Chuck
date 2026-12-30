@@ -68,8 +68,14 @@ Follow the selected skill. Archives are not live queues.
   launch and native resume on 1.6.6 with a placeholder key. The release script
   passed after separating first execution from the timed version probe.
   Both Go variants, spec checks and the build passed on isolated `1f754273`.
-  Review reproduced conflicting selections and a skipped release check. See
-  AGY-READBACK in [Review findings](#review-findings) for `/fix`.
+  `d0f8c43a` closes AGY-READBACK-1 and AGY-READBACK-2. The runtime rejects
+  ambiguous selection replies before prompting, and the release gate requires
+  a pass from the named test. The 12 launch and resume refusals, 50 captured
+  selections, 50 missing-level refusals, skip and no-match probes, and
+  independent fix check passed. The signed agy 1.6.6 release check listed 25
+  models and confirmed gemini-3.6-flash / medium on launch and native resume.
+  Both Go variants, spec checks and the build passed on isolated `4156c74d`
+  plus the repair. Evidence is in shared resources `agy-readback-review/`.
   Signed-in Mac, WSL2 and hosted release acceptance remain open.
 
 - Combined architectural review of `99d93c93` completed on 2026-12-26.
@@ -1659,31 +1665,6 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
-
-### AGY-READBACK — Antigravity `1f754273` and handoff `82c8747c` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** AGY-READBACK-1 (FS-09.R109/A75, TS-04.R152, INV §§11/17/20).
-  In `internal/runtime/antigravity_config.go`, `antigravityModelReply` checks
-  ambiguity after `readConfigOptions` in `acpmap.go` has lost duplicate JSON keys.
-  With the correct family and requested medium, both Start and Resume admitted
-  `{"id":"thought_level","currentValue":"high","currentValue":"medium"}`.
-  Both also admitted a wrapped `{"id":"medium","value":"high"}` and a high
-  option with `id:"other", configId:"thought_level"` alongside a medium option.
-  Validate selection evidence before normalization, including conflicting aliases,
-  while preserving other providers' decoding and the actual option map. Require
-  refusal before any prompt on both paths. Project resources `agy-readback-review/`
-  contain the isolated fake peer and `TestReviewAgyAmbiguity` for reproduction.
-- **Must fix** AGY-READBACK-2 (TS-06.R52, INV §§10/17).
-  `scripts/release/check-antigravity.sh` trusts the Go exit code. With
-  `GOFLAGS=-skip=TestInstalledAntigravityModel` the final command returned 0 and
-  PASS with no tests, even with a nonexistent CLI path. Renaming the test would
-  have the same effect in CI. Require an explicit pass for the named test as
-  well as command success. Verify skip and no-match fail.
-
-Review on isolated `1f754273` passed focused launch, load and refusal tests,
-50 recorded split pairs and 50 missing-level refusals. The Mac release script
-verified agy 1.6.6, listed 25 models and confirmed gemini-3.6-flash / medium on
-launch and native resume with a placeholder key.
 
 ### ARCH-POST032 — combined v0.33.0 candidate at `a777b3e7` — closed — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
