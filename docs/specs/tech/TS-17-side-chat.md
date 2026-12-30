@@ -17,6 +17,10 @@ No new backend, worker, background model, global event log or adapter extension 
 an immutable origin, parent identity, project, creation command, start route and source
 point. Use stored agent IDs at both ends, independent of launch generation. Include R4's
 unpublished child reservations in the shared NewAgentID collision check.
+The reservation is keyed by parent and command, with a unique child ID and an explicit
+publication marker. Offline reindex excludes unpublished reservations independently of
+whether a journal or rebuildable session row exists. A dismissed reservation remains
+unpublished and continues to reserve its child ID.
 Index by parent and live membership. Enforce one active parent, no self, nesting or cycles,
 matching project and eligible chat interfaces in the transaction, including concurrent
 opposite links. Keep promoted origin separate from active membership. Absence of a row

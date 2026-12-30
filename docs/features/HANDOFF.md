@@ -60,6 +60,18 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
+- [Side Chat and parent status](../ready-changes/side-chat.md) — FS-25 and TS-17
+  implementation started with durable child reservation and offline reindex
+  protection. For v0.34.0, FS-25 remains open. Next, connect parent preflight,
+  recoverable first input and atomic linked publication to the existing launch
+  owner. Then wire parent context, Follow Parent, Status, annotation, promotion
+  and archive ordering on desktop and paired phone. Packaged native cuts need
+  per-provider proof, with operator approval if only metadata works. The
+  design-review Claude SDK probe used a synthetic transcript, and Codex
+  evidence is source-only. Rendered, paired-device and signed-in acceptance
+  remain outstanding. The reservation does not own first input or provider
+  allocation yet.
+
 - [Antigravity model import](../ready-changes/antigravity-model-import.md) — AGY-READBACK
   confirms the model family and thinking level together. Before repair, all 25
   variants captured on each of agy 1.5.20 and 1.6.6 failed. All 50 now pass and

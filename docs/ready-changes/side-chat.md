@@ -1,6 +1,6 @@
 # Side Chat and parent status
 
-**State:** Waiting to start
+**State:** In progress
 **Why:** Operator approval of persistent, full-capability side chats on 2026-12-30.
 **Relevant requirements:** [FS-25](../specs/features/FS-25-side-chat.md) R1–R4, R8–R20
 and [TS-17](../specs/tech/TS-17-side-chat.md) R1–R14. INV §§1–11, 13–24.
@@ -15,6 +15,17 @@ then promote the same conversation into its project group when needed.
 Desktop and paired phone, ordinary persistent launch, explicit transcript fallback,
 scoped context delivery, Status reuse, linked visibility, annotation, promotion and retention.
 No background summaries, recap checkpoint, new provider protocol or automatic intervention.
+
+## Implementation checkpoints
+
+1. Reserve command and child identity in SQLite before allocation. Prove that retry
+   returns the same reservation and offline reindex keeps provisional journals private.
+2. Connect preflight, exact-attempt recovery and atomic publication to persistent launch.
+   Qualify the packaged native cut per provider. Keep explicit transcript start available
+   wherever persistent New is supported.
+3. Implement parent evidence selection and delivery, Follow Parent, and typed Status.
+4. Wire desktop and paired-phone journeys, annotation targeting, promotion, group and
+   archive ordering. Run integration, rendered and signed-in acceptance.
 
 ## State and ownership
 

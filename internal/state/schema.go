@@ -1508,6 +1508,19 @@ WHEN NEW.interface = 'chat' BEGIN
     WHERE agent_id = NEW.agent_id AND generation = NEW.generation AND active = 1 AND state = 'launching';
 END;`,
 	},
+	{
+		version: 114,
+		sql: `
+CREATE TABLE side_chat_creations (
+  parent_agent_id TEXT NOT NULL REFERENCES agents(agent_id),
+  command_id TEXT NOT NULL CHECK(length(CAST(command_id AS BLOB)) BETWEEN 1 AND 128),
+  child_agent_id TEXT NOT NULL UNIQUE CHECK(child_agent_id <> parent_agent_id),
+  payload_hash TEXT NOT NULL CHECK(length(payload_hash) = 64),
+  created_at TEXT NOT NULL,
+  published INTEGER NOT NULL DEFAULT 0 CHECK(published IN (0,1)),
+  PRIMARY KEY(parent_agent_id, command_id)
+);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

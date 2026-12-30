@@ -16,7 +16,7 @@ import (
 var randRead = rand.Read
 
 // NewAgentID generates "a_" + 6 lowercase hex chars and retries collisions
-// against existing agents and identities reserved by rooms or Revisit.
+// against existing agents and identities reserved by other commands.
 func (s *Store) NewAgentID() (string, error) {
 	return newAgentID(s.db)
 }
@@ -34,7 +34,8 @@ func newAgentID(q thinkTankQueryer) (string, error) {
  UNION ALL SELECT 1 FROM think_tank_annotation_launches WHERE agent_id = ?
  UNION ALL SELECT 1 FROM follow_up_revisits WHERE target_agent_id = ?
    AND target_kind = 'new' AND state NOT IN ('delivered','discarded')
- LIMIT 1`, id, id, id, id).Scan(&exists)
+ UNION ALL SELECT 1 FROM side_chat_creations WHERE child_agent_id = ?
+ LIMIT 1`, id, id, id, id, id).Scan(&exists)
 		if errors.Is(err, sql.ErrNoRows) {
 			return id, nil
 		}

@@ -241,7 +241,9 @@ func isFatalReindexError(err error) bool {
 
 func reindexInventory(root string, db *sql.DB) ([]string, error) {
 	seen := map[string]bool{}
-	rows, err := db.Query(`SELECT agent_id, 0 FROM sessions UNION ALL SELECT candidate_agent, 1 FROM antigravity_fork_attempts`)
+	rows, err := db.Query(`SELECT agent_id, 0 FROM sessions
+ UNION ALL SELECT candidate_agent, 1 FROM antigravity_fork_attempts
+ UNION ALL SELECT child_agent_id, 1 FROM side_chat_creations WHERE published = 0`)
 	if err != nil {
 		return nil, fmt.Errorf("index: inventory sessions: %w", err)
 	}
@@ -252,7 +254,9 @@ func reindexInventory(root string, db *sql.DB) ([]string, error) {
 			rows.Close()
 			return nil, fmt.Errorf("index: inventory sessions: %w", err)
 		}
-		seen[id] = !pending
+		// An unpublished reservation takes precedence over a projection row.
+		visible, known := seen[id]
+		seen[id] = (!known || visible) && !pending
 	}
 	if err := rows.Err(); err != nil {
 		rows.Close()

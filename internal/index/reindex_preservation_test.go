@@ -85,6 +85,43 @@ func retainRepairAuthority(t *testing.T, db *sql.DB) {
 	}
 }
 
+func TestReindexUsesSideChatPublicationAuthority(t *testing.T) {
+	st, home := openTestDB(t)
+	parent := state.Agent{
+		AgentID: "a_000001", Name: "Parent", Project: "my-app",
+		Backend: "claude", Model: "sonnet-4-6", Interface: "chat", CreatedAt: time.Now(),
+	}
+	if err := st.WriteAgent(parent); err != nil {
+		t.Fatal(err)
+	}
+	child, err := st.ReserveSideChatChild(parent.AgentID, "first", strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRepairSource(t, home)
+	root := filepath.Join(home, "sessions")
+	if err := os.Rename(filepath.Join(root, "a_index"), filepath.Join(root, child)); err != nil {
+		t.Fatal(err)
+	}
+	if err := Reindex(home, st.DB()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ReadSession(child); err != state.ErrNotFound {
+		t.Fatalf("reindex exposed a provisional child: %v", err)
+	}
+
+	// Simulate completed publication followed by loss of the rebuildable row.
+	if _, err := st.DB().Exec(`UPDATE side_chat_creations SET published = 1 WHERE child_agent_id = ?`, child); err != nil {
+		t.Fatal(err)
+	}
+	if err := Reindex(home, st.DB()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ReadSession(child); err != nil {
+		t.Fatalf("reindex failed to restore a published child: %v", err)
+	}
+}
+
 // FS-05.A27: missing and unusable sources must preserve every prior projection.
 // Late malformed metadata distinguishes rollback from preflight validation only.
 func TestReindexPreservesCompleteFailedProjection(t *testing.T) {
