@@ -6,12 +6,13 @@ import { changeSideChat, readSideChat, type SideChatContext, type SideChatStatus
 
 type Decision = "resume" | "revision" | "promote";
 
-export function SideChatControls({ agent, parentName, parentPath, offline, reveal }: {
+export function SideChatControls({ agent, parentName, parentPath, offline, reveal, onPromoted }: {
   agent: AgentState;
   parentName?: string;
   parentPath: (id: string) => string;
   offline?: boolean;
   reveal: (seq: number) => void;
+  onPromoted?: () => void;
 }) {
   const client = useQueryClient();
   const key = ["side-chat-link", agent.agent_id];
@@ -20,7 +21,7 @@ export function SideChatControls({ agent, parentName, parentPath, offline, revea
     queryFn: ({ signal }) => readSideChat(agent.agent_id, signal),
     enabled: Boolean(agent.side_chat) && !offline,
     retry: false,
-    refetchInterval: agent.side_chat?.active && !offline ? 4_000 : false,
+    refetchInterval: (query) => !offline && (agent.side_chat?.active || query.state.data?.status?.phase === "running") ? 4_000 : false,
   });
   const link: SideChatContext | undefined = read.data && read.data.link_version >= (agent.side_chat?.link_version ?? 0) ? read.data : agent.side_chat;
   const [decision, setDecision] = useState<Decision>();
@@ -48,6 +49,7 @@ export function SideChatControls({ agent, parentName, parentPath, offline, revea
         const next = await act<typeof link>(action, options?.enabled === undefined ? {} : { enabled: options.enabled });
         client.setQueryData(key, next);
         setOutcome(undefined);
+        if (action === "promote") onPromoted?.();
         void client.invalidateQueries({ queryKey: ["side-chats", link.parent_agent_id] });
         if (options?.check) {
           setOutcome(await changeSideChat<SideChatStatus>(next, "status", crypto.randomUUID()));
@@ -71,6 +73,7 @@ export function SideChatControls({ agent, parentName, parentPath, offline, revea
       ? outcome : link.status ?? outcome;
   const suspended = link.follow_state === "revision_changed";
   const unavailable = link.follow_state === "unavailable";
+  const continuityChanged = link.continuity_changed || link.follow_state === "continuity_changed";
   const checked = link.follow_enabled && !suspended;
   const evidence = link.context;
   return <section className="side-chat-controls" aria-label="Parent context">
@@ -86,6 +89,8 @@ export function SideChatControls({ agent, parentName, parentPath, offline, revea
         <button type="button" className="ad-button-secondary" disabled={disabled || suspended || unavailable || Boolean(pending)} onClick={() => checked ? void run("status") : setDecision("resume")}>Status</button>
       </div>
       <p>{evidence?.observed_at ? `Parent evidence checked ${new Date(evidence.observed_at).toLocaleString()}` : link.covered_seq ? `Parent evidence through event ${link.covered_seq}` : "No verified parent evidence delivered yet."}{link.newer_activity && " · Newer activity available"}</p>
+      {continuityChanged && <p role="status">{link.continuity_reason || link.reason}</p>}
+      {link.context_pending && <p role="status">Parent context is pending. Coverage updates when the turn completes successfully.</p>}
       {evidence?.gap_from && <p>Parent evidence has a gap from event {evidence.gap_from} through {evidence.gap_through}.</p>}
       {unavailable && <p role="status">Current parent evidence is unavailable. <button type="button" className="ad-button-secondary" onClick={() => void read.refetch()}>Check again</button></p>}
       {suspended && <div>
@@ -95,12 +100,13 @@ export function SideChatControls({ agent, parentName, parentPath, offline, revea
           <button type="button" className="ad-button-secondary" disabled={disabled} onClick={() => void run("follow", { enabled: false })}>Keep following off</button>
         </div>
       </div>}
-      {status && <div className="side-chat-actions" role="status">
+    </>}
+    {status && ((link.active && !agent.archived) || ["cancelled", "running", "completed"].includes(status.phase)) &&
+      <div className="side-chat-actions" role="status">
         <span>{status.reason || (pending ? "Status check pending" : status.phase === "reused" ? "Previous Status reused" : `Status check ${status.phase}`)}{status.evidence_at && ` · Evidence ${new Date(status.evidence_at).toLocaleString()}`}</span>
         {status.answer_seq && <button type="button" className="ad-button-secondary" onClick={() => reveal(status.answer_seq!)}>Show answer{status.answered_at && ` from ${new Date(status.answered_at).toLocaleString()}`}</button>}
         {pending && status.request_id && <button type="button" className="ad-button-secondary" disabled={disabled} onClick={() => void run("cancel-status")}>Cancel Status</button>}
       </div>}
-    </>}
     {link.active && <button type="button" className="ad-button-secondary" disabled={disabled} onClick={() => setDecision("promote")}>Promote to agent</button>}
     {read.isError && <p role="alert">Parent context could not be refreshed. <button type="button" className="ad-button-secondary" onClick={() => void read.refetch()}>Retry</button></p>}
     {error && <p role="alert" className="form-error">{error}</p>}

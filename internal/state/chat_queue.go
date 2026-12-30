@@ -1,6 +1,7 @@
 package state
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"errors"
@@ -374,8 +375,12 @@ func (s *Store) ClearChatIndexPending(agentID, requestID string) error {
 // visible only once the receipt reached writing, submitted or unknown
 // (TS-01.R54). known is false when no receipt exists for the request.
 func (s *Store) ChatPromptVisible(agentID, requestID string) (visible, known bool, err error) {
+	return s.chatPromptVisible(context.Background(), agentID, requestID)
+}
+
+func (s *Store) chatPromptVisible(ctx context.Context, agentID, requestID string) (visible, known bool, err error) {
 	var delivery string
-	err = s.receipts.QueryRow(`SELECT delivery FROM attachment_receipts WHERE agent_id=? AND request_id=?`, agentID, requestID).Scan(&delivery)
+	err = s.receipts.QueryRowContext(ctx, `SELECT delivery FROM attachment_receipts WHERE agent_id=? AND request_id=?`, agentID, requestID).Scan(&delivery)
 	if errors.Is(err, sql.ErrNoRows) {
 		return false, false, nil
 	}
@@ -389,8 +394,8 @@ func (s *Store) ChatPromptVisible(agentID, requestID string) (visible, known boo
 // pending_write prompts (TS-01.R54). An exact receipt decides; with no
 // receipt the reader falls back to the synced marker. A receipt that cannot
 // be read hides the prompt: an unavailable store is never visibility proof.
-func (s *Store) ChatPromptVisibility(agentID, requestID string) (visible, decided bool) {
-	visible, known, err := s.ChatPromptVisible(agentID, requestID)
+func (s *Store) ChatPromptVisibility(ctx context.Context, agentID, requestID string) (visible, decided bool) {
+	visible, known, err := s.chatPromptVisible(ctx, agentID, requestID)
 	if err != nil {
 		return false, true
 	}

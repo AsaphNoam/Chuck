@@ -11,7 +11,11 @@ export interface SideChatLink {
   link_version: number;
   parent_revision: number;
   covered_seq: number;
-  follow_state?: "following" | "off" | "revision_changed" | "unavailable";
+  follow_state?: "following" | "off" | "revision_changed" | "continuity_changed" | "unavailable";
+  reason?: string;
+  continuity_changed?: boolean;
+  continuity_reason?: string;
+  context_pending?: boolean;
   context?: { observed_at?: string; examined_seq: number; gap_from?: number; gap_through?: number };
   newer_activity?: boolean;
   pending_status_request_id?: string;
@@ -40,6 +44,7 @@ type Route = { available: boolean; reason?: string };
 export interface StartPlan {
   parent_agent_id: string;
   plan_id: string;
+  native_plan_id?: string;
   project: string;
   group: string;
   cwd: string;

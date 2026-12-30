@@ -68,6 +68,10 @@ A changed plan requires renewed selection. Refuse unavailable inherited configur
 While a following root turn is still running, take its fork-capable cursor from
 the current runtime's turn state, bound to the exact prompt sequence and
 native session. After the turn settles, use its durable cursor.
+Bound native discovery and prefix verification to 16 MiB, 20,000 retained events
+and a two-second history read. Stop can cancel an active native scan. A history
+outside those limits leaves explicit transcript start available. Transcript
+submit validates the frozen parent plan without reading the native prefix.
 
 **R4 (planned) — Creation and recovery.** Use a caller command ID, canonical payload
 hash, reserved child identity and durable launch phase before allocating. Exact replay
@@ -89,6 +93,8 @@ directories. Register the reservation before writing files. Keep the exclusion u
 publication or proven cleanup. Follow TS-02.R55 for bounded command records, retaining
 unpublished attempt outcomes under the originating parent through archive and reload.
 Never reuse reserved identities or infer publication from an on-disk journal.
+An explicit pre-reservation refusal restores the editable input and refreshes the
+route choices. A missing lookup alone leaves the saved command available for exact replay.
 
 **R5 (planned) — One context position.** Store follow preference, monotonically versioned
 link, parent history revision, examined sequence, disclosed omissions and destination
@@ -142,6 +148,8 @@ child rewind, history replacement or native continuity loss, invalidate unsuppor
 coverage and re-establish bounded current context with explicit gap disclosure at the
 next eligible turn. Rehydrate only from proven durable facts on restart. Never treat a
 stale generation, id reuse, failed read or empty replacement provider session as continuity.
+Show the reset and any pending preparation on both clients. Show rebuilt coverage
+after a matching successful settlement.
 
 **R10 (planned) — Status.** Use a typed, standalone child prompt with a fixed request for
 current activity, reason, need for intervention and evidence when useful. Ask only for
@@ -164,6 +172,8 @@ Leave unrelated inline mail pending and eligible for its own activation. Only ma
 unmodified completed output qualifies for reuse. Before the write claim, cancel pending
 Status on promotion or follow-off. Divergence requires a fresh decision. A claimed check
 may finish with its captured timestamp but cannot reinstate invalidated reuse.
+Expose cancellation after the link change, including after reload and on the
+promoted agent's own conversation. Show a completed claimed check as history.
 
 ## 3. Interfaces and data shapes
 
@@ -182,6 +192,8 @@ peer authority or provider protocol. Bound private traces to IDs, phase and safe
 
 Parent-scoped reads and creation use `/api/sessions/{id}/side-chats`, with
 `/preflight` and `/commands/{command}` for route selection and replay.
+Preflight returns `plan_id` for transcript start and `native_plan_id` when a native
+cut is available. Creation sends the selected route's token as `plan_id`.
 The same POST command can continue adoption of a retained annotation after
 publication. A creation selects exactly one first input: a message, the Status
 shortcut, or a normalized annotation batch. Child-scoped link operations use

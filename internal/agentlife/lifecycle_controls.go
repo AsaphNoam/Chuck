@@ -141,7 +141,7 @@ func (l *Owner) InterruptFork(ctx context.Context, id, generation string) (bool,
 	case <-ctl.done:
 		return cancelled, nil
 	case <-ctx.Done():
-		return cancelled, runtime.NewAPIError(runtime.CodeTransitionInProgress, "The Antigravity fork is still settling.")
+		return cancelled, runtime.NewAPIError(runtime.CodeTransitionInProgress, "The fork is still settling.")
 	}
 }
 
@@ -278,6 +278,17 @@ func (l *Owner) AttachFork(id, generation string, cancel context.CancelFunc) *Fo
 	l.forkControls[id] = ctl
 	l.lifecycleMu.Unlock()
 	return ctl
+}
+
+// ClaimFork installs the Stop interruption owner atomically with the lifecycle claim.
+func (l *Owner) ClaimFork(id, generation string, cancel context.CancelFunc) bool {
+	l.lifecycleMu.Lock()
+	defer l.lifecycleMu.Unlock()
+	if !l.claimLifecycleLocked(id) {
+		return false
+	}
+	l.forkControls[id] = &ForkControl{cancel: cancel, done: make(chan struct{}), generation: generation}
+	return true
 }
 
 func (l *Owner) ReleaseFork(id string) {

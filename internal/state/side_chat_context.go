@@ -320,8 +320,16 @@ AND json_extract(result,'$.phase')='pending'`, string(out), child, request); err
 
 func (s *Store) LatestSideChatStatus(child, version string) (result SideChatStatusResult, err error) {
 	var raw string
-	err = s.db.QueryRow(`SELECT result FROM side_chat_context_commands
-WHERE child_agent_id=? AND operation='status' AND payload=? ORDER BY rowid DESC LIMIT 1`, child, version).Scan(&raw)
+	err = s.db.QueryRow(`SELECT CASE
+  WHEN c.payload=? OR json_extract(c.result,'$.phase') IN ('cancelled','completed') THEN c.result
+  WHEN json_extract(c.result,'$.phase')='pending' AND EXISTS(
+    SELECT 1 FROM side_chat_context_turns p
+    WHERE p.child_agent_id=c.child_agent_id AND p.claimed=1 AND p.request_id=json_extract(c.result,'$.request_id')
+  ) THEN json_set(c.result,'$.phase','running')
+  ELSE '{}' END
+FROM side_chat_context_commands c
+WHERE c.child_agent_id=? AND c.operation='status' AND CAST(c.payload AS INTEGER)<=CAST(? AS INTEGER)
+ORDER BY c.rowid DESC LIMIT 1`, version, child, version).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return result, nil
 	}

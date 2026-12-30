@@ -42,7 +42,8 @@ export function DashboardChatPane({ agent, sideChatParent }: { agent: AgentState
     <div ref={pane} className="dashboard-chat-pane" data-slot="chat-pane" data-agent-pane={agent.agent_id}>
       {sideChatParent && <>
         <p><strong>{agent.name}</strong> · {agentStatus(agent).label}</p>
-        <SideChatControls agent={agent} parentName={sideChatParent.name} parentPath={sideChatDesktopPath} offline={offline} reveal={(seq) => {
+        <SideChatControls agent={agent} parentName={sideChatParent.name} parentPath={sideChatDesktopPath} offline={offline}
+          onPromoted={() => navigate(`/agent/${encodeURIComponent(agent.agent_id)}`)} reveal={(seq) => {
           setReveal({ seq });
           requestAnimationFrame(() => pane.current?.querySelector(`[data-seq="${seq}"]`)?.scrollIntoView?.({ block: "nearest" }));
         }} />

@@ -22,14 +22,14 @@ export function StartSideChat({ parent, annotation, onCreated, disabled }: {
   const dismissWarningId = useId();
   const key = `chuck:side-chat-start:${id}:${annotation ? "annotation" : "chat"}`;
   const [draft, setDraft] = useState(() => readDraft(key));
-  const [route, setRoute] = useState<StartRoute | null>(null);
-  const [startsWithStatus, setStartsWithStatus] = useState(false);
+  const [route, setRoute] = useState<StartRoute | null | undefined>();
+  const [startsWithStatus, setStartsWithStatus] = useState(Boolean(draft.command?.start_with_status));
   const [phase, setPhase] = useState<Creation["phase"] | undefined>(() => draft.publishedChild ? "published" : undefined);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const preflight = useQuery({ queryKey: ["side-chat-preflight", id], queryFn: () => readPreflight(id), enabled: !draft.command && !disabled, retry: false });
   const plan = preflight.data;
-  const chosenRoute = route ?? (plan?.native.available ? "native_fork" : null);
+  const chosenRoute = route === undefined ? (plan?.native.available ? "native_fork" : null) : route;
   const save = (next: StartDraft) => {
     localStorage.setItem(key, JSON.stringify(next));
     setDraft(next);
@@ -56,10 +56,11 @@ export function StartSideChat({ parent, annotation, onCreated, disabled }: {
         setError(result.reason ?? "");
       }
     } catch (failure) {
-      const requestError = failure as Error & { status?: number };
+      const requestError = failure as Error & { code?: string; details?: Record<string, unknown> };
       setError(failure instanceof Error ? failure.message : "The creation result could not be read.");
-      if (requestError.status && [400, 409, 422].includes(requestError.status) && !draft.command) {
+      if ((requestError.details?.creation_not_accepted === true || requestError.code === "remote_body_too_large") && !draft.publishedChild) {
         save({ text: draft.text ?? "" });
+        setPhase(undefined);
         setRoute(null);
         void preflight.refetch();
       }
@@ -68,9 +69,11 @@ export function StartSideChat({ parent, annotation, onCreated, disabled }: {
     }
   };
   const submit = () => {
-    if (!plan || !chosenRoute || busy || draft.command || disabled) return;
+    if (!plan || !chosenRoute || busy || preflight.isFetching || preflight.isError || draft.command || disabled) return;
+    const planId = chosenRoute === "native_fork" ? plan.native_plan_id : plan.plan_id;
+    if (!planId) return;
     const command: CreationCommand = {
-      command_id: crypto.randomUUID(), plan_id: plan.plan_id, route: chosenRoute,
+      command_id: crypto.randomUUID(), plan_id: planId, route: chosenRoute,
       ...(!startsWithStatus && !annotation ? { message: draft.text ?? "" } : {}),
       ...(startsWithStatus ? { start_with_status: true } : {}),
       ...(annotation ? { annotation: {
@@ -79,6 +82,10 @@ export function StartSideChat({ parent, annotation, onCreated, disabled }: {
         omit_source_record: annotation.omit_source_record ?? false,
       } } : {}),
     };
+    if (new TextEncoder().encode(JSON.stringify(command)).length > 128 * 1024) {
+      setError("The first Side Chat input is too large.");
+      return;
+    }
     try { save({ ...draft, command }); }
     catch { setError("Chuck could not save the creation command for recovery."); return; }
     void run(command, () => createSideChat(id, command));
@@ -121,7 +128,7 @@ export function StartSideChat({ parent, annotation, onCreated, disabled }: {
             catch { setDraft({ text: event.target.value }); setError("This draft could not be saved in the browser."); }
           }} />
         </label>}
-        <button type="button" className="ad-button-primary" disabled={disabled || busy || !chosenRoute || !(chosenRoute === "native_fork" ? plan.native.available : plan.transcript.available) || !(annotation || startsWithStatus || draft.text?.trim())} onClick={submit}>{annotation ? "Create and send annotations" : "Create Side Chat"}</button>
+        <button type="button" className="ad-button-primary" disabled={disabled || busy || preflight.isFetching || preflight.isError || !chosenRoute || !(chosenRoute === "native_fork" ? plan.native.available : plan.transcript.available) || !(annotation || startsWithStatus || draft.text?.trim())} onClick={submit}>{annotation ? "Create and send annotations" : "Create Side Chat"}</button>
       </>}
     </>}
     {error && <p className="form-error" role="alert">{error}</p>}

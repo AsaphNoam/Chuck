@@ -1,6 +1,7 @@
 package transcript
 
 import (
+	"context"
 	"encoding/json"
 	"testing"
 
@@ -65,7 +66,7 @@ func TestPendingWritePromptFollowsReceipt(t *testing.T) {
 
 	// The receipt is the authority: a claimed receipt hides even a marked
 	// prompt, and a written receipt shows one whose marker is missing.
-	SetPromptVisibility(func(_, requestID string) (bool, bool) {
+	SetPromptVisibility(func(_ context.Context, _, requestID string) (bool, bool) {
 		switch requestID {
 		case "written":
 			return false, true

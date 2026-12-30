@@ -69,7 +69,7 @@ type historyFold struct {
 	pendingVisible map[string]bool
 }
 
-var promptVisibility atomic.Pointer[func(agentID, requestID string) (visible, decided bool)]
+var promptVisibility atomic.Pointer[func(ctx context.Context, agentID, requestID string) (visible, decided bool)]
 
 // SetPromptVisibility installs the receipt resolver for pending_write user
 // events (TS-01.R54): the receipt, not the transcript, decides visibility.
@@ -78,7 +78,7 @@ var promptVisibility atomic.Pointer[func(agentID, requestID string) (visible, de
 // or for a request with no receipt, a prompt is visible once its synced
 // marker is present and no prompt_unsent settlement follows. Every process
 // that rebuilds history or search from transcripts installs the resolver.
-func SetPromptVisibility(fn func(agentID, requestID string) (visible, decided bool)) {
+func SetPromptVisibility(fn func(ctx context.Context, agentID, requestID string) (visible, decided bool)) {
 	if fn == nil {
 		promptVisibility.Store(nil)
 		return
@@ -141,7 +141,7 @@ var revisionMarker = []byte(`"` + runtime.EvConversationRevision + `"`)
 // fold applies before any since-seq filter, including to a reader starting
 // after the boundary it needs. Only records naming the revision type are
 // decoded.
-func scanHistoryFold(rd io.Reader, beforeSeq int64) (historyFold, error) {
+func scanHistoryFold(ctx context.Context, rd io.Reader, beforeSeq int64) (historyFold, error) {
 	out := historyFold{steers: make(map[int64]string)}
 	prompts, written, unsent := map[string]string{}, map[string]bool{}, map[string]bool{}
 	br := bufio.NewReaderSize(rd, 64*1024)
@@ -183,8 +183,8 @@ func scanHistoryFold(rd io.Reader, beforeSeq int64) (historyFold, error) {
 			}
 		}
 		if err == io.EOF {
-			out.pendingVisible = resolvePendingPrompts(prompts, written, unsent)
-			return out, nil
+			out.pendingVisible = resolvePendingPrompts(ctx, prompts, written, unsent)
+			return out, ctx.Err()
 		}
 		if err != nil {
 			return historyFold{}, fmt.Errorf("transcript: scan history controls: %w", err)
@@ -192,15 +192,18 @@ func scanHistoryFold(rd io.Reader, beforeSeq int64) (historyFold, error) {
 	}
 }
 
-func resolvePendingPrompts(prompts map[string]string, written, unsent map[string]bool) map[string]bool {
+func resolvePendingPrompts(ctx context.Context, prompts map[string]string, written, unsent map[string]bool) map[string]bool {
 	if len(prompts) == 0 {
 		return nil
 	}
 	resolve := promptVisibility.Load()
 	visible := make(map[string]bool, len(prompts))
 	for requestID, agentID := range prompts {
+		if ctx.Err() != nil {
+			break
+		}
 		if resolve != nil {
-			if v, known := (*resolve)(agentID, requestID); known {
+			if v, known := (*resolve)(ctx, agentID, requestID); known {
 				visible[requestID] = v
 				continue
 			}
@@ -220,7 +223,7 @@ func forEachActive(ctx context.Context, f *os.File, limit int64, opts ReadOption
 	if opts.Raw {
 		return forEachFrom(prefix(), opts, historyFold{}, visit)
 	}
-	hidden, err := scanHistoryFold(prefix(), opts.beforeSeq)
+	hidden, err := scanHistoryFold(ctx, prefix(), opts.beforeSeq)
 	if err != nil {
 		return err
 	}
@@ -374,7 +377,7 @@ func forEachFilePrefixContext(ctx context.Context, home, agentID string, limit, 
 	}
 	var hidden historyFold
 	if !opts.Raw {
-		if hidden, err = scanHistoryFold(prefix(), 0); err != nil {
+		if hidden, err = scanHistoryFold(ctx, prefix(), 0); err != nil {
 			return err
 		}
 	}

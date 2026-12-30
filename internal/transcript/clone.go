@@ -19,6 +19,12 @@ func CloneCompletedPrefix(home, sourceAgentID string, throughSeq int64) ([]runti
 	if err != nil {
 		return nil, runtime.Event{}, err
 	}
+	prefix, boundary := CompletedPrefix(events, throughSeq)
+	return prefix, boundary, nil
+}
+
+// CompletedPrefix copies the cloneable events from an already folded snapshot.
+func CompletedPrefix(events []runtime.Event, throughSeq int64) ([]runtime.Event, runtime.Event) {
 	var boundary runtime.Event
 	for _, ev := range events {
 		if ev.Type == runtime.EvTurnEnd && ev.ActivityID == "" && (throughSeq == 0 || ev.Seq == throughSeq) {
@@ -26,7 +32,7 @@ func CloneCompletedPrefix(home, sourceAgentID string, throughSeq int64) ([]runti
 		}
 	}
 	if boundary.Seq == 0 {
-		return nil, runtime.Event{}, nil
+		return nil, runtime.Event{}
 	}
 	prefix := make([]runtime.Event, 0, len(events))
 	for _, ev := range events {
@@ -41,7 +47,7 @@ func CloneCompletedPrefix(home, sourceAgentID string, throughSeq int64) ([]runti
 		}
 		prefix = append(prefix, ev)
 	}
-	return prefix, boundary, nil
+	return prefix, boundary
 }
 
 // Discard closes the log and removes it. It is the rollback for a clone whose

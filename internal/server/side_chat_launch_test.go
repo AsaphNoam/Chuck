@@ -1,23 +1,42 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
 func TestSideChatTranscriptPublicationAndReplay(t *testing.T) {
-	srv, ts, parent := cloneServer(t, nil)
+	srv, ts, parent := cloneServer(t, map[string]string{"FAKEACP_CAPS": "1"})
 	base := ts.URL + "/api/sessions/" + parent + "/side-chats"
+	before := readSideChatTestPlan(t, base)
+	writer, err := transcript.Open(srv.configStore.Home(), parent, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, _ := json.Marshal(strings.Repeat("x", 1<<20))
+	for range 17 {
+		if err := writer.Append(runtime.Event{AgentID: parent, Seq: writer.NextSeq(), Type: "fixture_padding", Data: payload}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatal(err)
+	}
 	plan := readSideChatTestPlan(t, base)
-	var err error
+	if plan.Native.Available || !strings.Contains(plan.Native.Reason, "budget") || plan.ID != before.ID {
+		t.Fatalf("long history should only affect the native route: %+v", plan)
+	}
 	t.Setenv("FAKEACP_SESSION_ID", "fixture-side-child")
 	fence := filepath.Join(t.TempDir(), "release")
 	t.Setenv("FAKEACP_NEW_HOLD_FILE", fence)
@@ -115,6 +134,50 @@ func readSideChatTestPlan(t *testing.T, base string) sideChatPlan {
 	return plan
 }
 
+func TestSideChatStopInterruptsNativePreflightFold(t *testing.T) {
+	srv, ts, parent := cloneServer(t, map[string]string{"FAKEACP_CAPS": "1"})
+	entered := make(chan struct{}, 1)
+	cancelled := make(chan struct{}, 1)
+	transcript.SetPromptVisibility(func(ctx context.Context, agent, request string) (bool, bool) {
+		if agent == parent && ctx.Done() != nil {
+			entered <- struct{}{}
+			<-ctx.Done()
+			if errors.Is(ctx.Err(), context.Canceled) {
+				cancelled <- struct{}{}
+			}
+		}
+		return srv.stateStore.ChatPromptVisibility(ctx, agent, request)
+	})
+	t.Cleanup(func() { transcript.SetPromptVisibility(nil) })
+	preflight := make(chan int, 1)
+	go func() {
+		response, err := http.Get(ts.URL + "/api/sessions/" + parent + "/side-chats/preflight")
+		if err != nil {
+			preflight <- 0
+			return
+		}
+		_ = response.Body.Close()
+		preflight <- response.StatusCode
+	}()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("native planning did not reach receipt resolution")
+	}
+	stop, raw := post(t, ts.URL+"/api/sessions/"+parent+"/stop", map[string]string{})
+	if stop.StatusCode != http.StatusOK {
+		t.Fatalf("concurrent parent Stop = %d %s", stop.StatusCode, raw)
+	}
+	select {
+	case <-cancelled:
+	default:
+		t.Fatal("Stop did not cancel the native fold")
+	}
+	if status := <-preflight; status != http.StatusConflict {
+		t.Fatalf("interrupted native preflight = %d", status)
+	}
+}
+
 func TestSideChatLostNewReplyKeepsOneUncertainCommand(t *testing.T) {
 	srv, ts, parent := cloneServer(t, nil)
 	base := ts.URL + "/api/sessions/" + parent + "/side-chats"
@@ -201,7 +264,7 @@ func testBusySideChatCut(t *testing.T, wrongReplay bool) {
 	var plan sideChatPlan
 	for time.Now().Before(deadline) {
 		var err error
-		plan, err = srv.planSideChat(parent)
+		plan, err = srv.planSideChat(context.Background(), parent, true)
 		if err == nil && plan.Native.Available {
 			break
 		}
@@ -214,7 +277,7 @@ func testBusySideChatCut(t *testing.T, wrongReplay bool) {
 		t.Setenv("FAKEACP_FORK_WRONG_CUT", "1")
 	}
 	res, raw := post(t, base+"/api/sessions/"+parent+"/side-chats", sideChatCreateRequest{
-		CommandID: "busy-cut", PlanID: plan.ID, Route: "native_fork", Message: "my separate question",
+		CommandID: "busy-cut", PlanID: plan.NativeID, Route: "native_fork", Message: "my separate question",
 	})
 	var out sideChatCreationResponse
 	if err := json.Unmarshal(raw, &out); err != nil || res.StatusCode != http.StatusOK {

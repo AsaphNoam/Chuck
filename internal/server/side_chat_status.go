@@ -131,20 +131,27 @@ func (s *Server) handleSideChatFollowCommand(w http.ResponseWriter, r *http.Requ
 
 type sideChatContextProjection struct {
 	state.SideChatLink
-	Position       *state.SideChatPosition     `json:"context,omitempty"`
-	FollowState    string                      `json:"follow_state"`
-	NewerActivity  bool                        `json:"newer_activity,omitempty"`
-	PendingStatus  string                      `json:"pending_status_request_id,omitempty"`
-	PendingContext bool                        `json:"context_pending,omitempty"`
-	Status         *state.SideChatStatusResult `json:"status,omitempty"`
-	Suspended      bool                        `json:"suspended,omitempty"`
-	CoveredAt      string                      `json:"covered_at,omitempty"`
-	Reason         string                      `json:"reason,omitempty"`
-	Gaps           []string                    `json:"gaps,omitempty"`
+	Position          *state.SideChatPosition     `json:"context,omitempty"`
+	FollowState       string                      `json:"follow_state"`
+	NewerActivity     bool                        `json:"newer_activity,omitempty"`
+	PendingStatus     string                      `json:"pending_status_request_id,omitempty"`
+	PendingContext    bool                        `json:"context_pending,omitempty"`
+	ContinuityChanged bool                        `json:"continuity_changed,omitempty"`
+	ContinuityReason  string                      `json:"continuity_reason,omitempty"`
+	Status            *state.SideChatStatusResult `json:"status,omitempty"`
+	Suspended         bool                        `json:"suspended,omitempty"`
+	CoveredAt         string                      `json:"covered_at,omitempty"`
+	Reason            string                      `json:"reason,omitempty"`
+	Gaps              []string                    `json:"gaps,omitempty"`
 }
 
 func (s *Server) sideChatContextProjection(link state.SideChatLink) sideChatContextProjection {
 	out := sideChatContextProjection{SideChatLink: link, FollowState: "off"}
+	out.PendingStatus, _ = s.stateStore.SideChatStatusPending(link.ChildAgentID)
+	if status, err := s.stateStore.LatestSideChatStatus(link.ChildAgentID, strconv.FormatInt(link.LinkVersion, 10)); err == nil && status.Phase != "" {
+		status = s.projectSideChatStatus(link.ChildAgentID, status)
+		out.Status = &status
+	}
 	if !link.Active {
 		return out
 	}
@@ -156,16 +163,29 @@ func (s *Server) sideChatContextProjection(link state.SideChatLink) sideChatCont
 			out.Gaps = append(out.Gaps, "Some parent evidence was omitted between events "+strconv.FormatInt(pos.GapFrom, 10)+" and "+strconv.FormatInt(pos.GapThrough, 10)+".")
 		}
 	}
-	out.PendingStatus, _ = s.stateStore.SideChatStatusPending(link.ChildAgentID)
 	out.PendingContext, _ = s.stateStore.HasPendingSideChatContext(link.ChildAgentID)
-	if status, err := s.stateStore.LatestSideChatStatus(link.ChildAgentID, strconv.FormatInt(link.LinkVersion, 10)); err == nil && status.Phase != "" {
-		status = s.projectSideChatStatus(link.ChildAgentID, status)
-		out.Status = &status
+	continuityChanged := false
+	if out.Position != nil {
+		child, sessionErr := s.stateStore.ReadSession(link.ChildAgentID)
+		childRevision, revisionErr := s.stateStore.SettledHistoryRevision(link.ChildAgentID)
+		continuityChanged = sessionErr == nil && revisionErr == nil &&
+			(child.LastSessionID != pos.NativeSession || childRevision != pos.ChildRevision)
+		if continuityChanged {
+			out.Position, out.CoveredAt, out.Gaps, out.CoveredSeq = nil, "", nil, 0
+		}
+	}
+	if continuityChanged {
+		out.ContinuityChanged = true
+		out.ContinuityReason = "The child conversation changed. Parent context will rebuild on the next eligible turn with following enabled."
+		out.Reason = out.ContinuityReason
+		out.FollowState = "continuity_changed"
 	}
 	if !link.FollowEnabled {
 		return out
 	}
-	out.FollowState = "following"
+	if !continuityChanged {
+		out.FollowState = "following"
+	}
 	revision, err := s.stateStore.SettledHistoryRevision(link.ParentAgentID)
 	switch {
 	case err != nil:
@@ -178,14 +198,6 @@ func (s *Server) sideChatContextProjection(link state.SideChatLink) sideChatCont
 	default:
 		if parent, err := s.stateStore.ReadSession(link.ParentAgentID); err == nil {
 			out.NewerActivity = parent.LastSeq > link.CoveredSeq
-		}
-		if out.Position != nil {
-			child, sessionErr := s.stateStore.ReadSession(link.ChildAgentID)
-			childRevision, revisionErr := s.stateStore.SettledHistoryRevision(link.ChildAgentID)
-			if sessionErr == nil && revisionErr == nil && (child.LastSessionID != pos.NativeSession || childRevision != pos.ChildRevision) {
-				out.FollowState = "continuity_changed"
-				out.Reason = "The child conversation changed. Its next eligible turn will rebuild parent context."
-			}
 		}
 	}
 	return out
