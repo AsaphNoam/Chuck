@@ -1518,6 +1518,7 @@ a.agent-mini-card:focus-visible {
 }
 
 .message-actions {
+  align-items: center;
   display: flex;
   gap: var(--ad-space-1);
   opacity: 0;
@@ -1529,6 +1530,45 @@ a.agent-mini-card:focus-visible {
 
 .transcript-item:is(:hover, :focus-within) > .message-actions {
   opacity: 1;
+}
+
+/* The message's time leads its actions. Neither it nor a day label is part of
+   the conversation, so selecting and copying text skips both (FS-03.R147). */
+.message-time,
+.transcript-day {
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+}
+
+.message-time {
+  color: var(--ad-text-muted);
+  margin-right: var(--ad-space-1);
+  white-space: nowrap;
+}
+
+.transcript-day {
+  align-items: center;
+  color: var(--ad-text-secondary);
+  display: flex;
+  font-weight: 500;
+  gap: var(--ad-space-3);
+  margin-bottom: var(--ad-space-4);
+}
+
+.transcript-day::before,
+.transcript-day::after {
+  background: var(--ad-border-default);
+  content: "";
+  flex: 1;
+  height: var(--ad-border-thin);
+}
+
+/* The day line replaces the line that ends the turn above it. */
+.chat-panel [data-turn]:has(+ .transcript-day) .turn-end,
+.dashboard-chat-pane [data-turn]:has(+ .transcript-day) .turn-end {
+  border-color: transparent;
+  margin-bottom: 0;
 }
 
 .message-action-slot {
@@ -3720,7 +3760,7 @@ a.agent-mini-card:focus-visible {
   padding: var(--ad-space-6) var(--ad-conversation-inset) var(--ad-space-8);
 }
 
-.chat-panel .transcript-view :is(.transcript-item, .tool-run, .runtime-child, .turn-activity-toggle, .turn-activity-content, .turn-outcome, .transcript-pending, .transcript-held, .turn-end, .chat-queue) {
+.chat-panel .transcript-view :is(.transcript-day, .transcript-item, .tool-run, .runtime-child, .turn-activity-toggle, .turn-activity-content, .turn-outcome, .transcript-pending, .transcript-held, .turn-end, .chat-queue) {
   margin-inline: auto;
   max-width: var(--ad-reading-measure);
 }

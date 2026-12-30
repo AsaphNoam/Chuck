@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 import { copyText } from "../../lib/copyText";
 import { useUiStore } from "../../store/uiStore";
 import { CheckIcon, CopyIcon, ForkIcon, PencilIcon } from "../ui/icons";
+import { formatClockTime, formatFullTime, formatTook, type MessageTime } from "./messageTimes";
 import type { EditAction, ForkAction, MessageActions } from "./forkActions";
 
 const COPIED_MS = 1500;
@@ -10,9 +11,10 @@ const COPIED_MS = 1500;
  * MessageActionRow is the desktop message's top-right Copy, Edit and Fork icons,
  * revealed on hover or focus within the message (FS-01.R60, R62, TS-08.R171).
  * An unavailable action stays focusable and shows its reason on hover or
- * focus without opening confirmation.
+ * focus without opening confirmation. The message's time leads the row
+ * (FS-03.R147).
  */
-export function MessageActionRow({ actions, onFork, onEdit }: { actions: MessageActions; onFork: (action: ForkAction) => void; onEdit: (action: EditAction) => void }) {
+export function MessageActionRow({ actions, time, onFork, onEdit }: { actions: MessageActions; time?: MessageTime; onFork: (action: ForkAction) => void; onEdit: (action: EditAction) => void }) {
   const pushError = useUiStore((state) => state.pushError);
   const [copied, setCopied] = useState(false);
   useEffect(() => {
@@ -24,6 +26,12 @@ export function MessageActionRow({ actions, onFork, onEdit }: { actions: Message
   const edit = actions.edit;
   return (
     <div className="message-actions">
+      {time && (
+        <span className="message-time">
+          {time.tookMs !== undefined && <>Took {formatTook(time.tookMs)} · </>}
+          <time dateTime={new Date(time.at).toISOString()} title={formatFullTime(time.at)}>{formatClockTime(time.at)}</time>
+        </span>
+      )}
       <MessageAction
         label={copied ? "Copied" : "Copy"}
         icon={copied ? <CheckIcon /> : <CopyIcon />}

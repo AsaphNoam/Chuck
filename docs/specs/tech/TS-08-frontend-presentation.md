@@ -2961,6 +2961,13 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   existing path menu. Menu and shortcut moves restore roving focus and reveal by tab ID after
   the reorder. This supersedes R145's desktop Move buttons and instant selection.
 
+- **R199 — Message times derive from the turn projection.** For FS-03.R147 `messageTimes.ts` reads
+  R100's turns and the recorded event times. The turn's input is the last person message before
+  the agent's first output, or else the last notice or annotation there. It is absent when a
+  window opens mid-turn. TranscriptView passes each time to R171's action row and the day labels,
+  keyed by turn, to TurnList. Other TurnList callers pass none. No server field, stored state or
+  preference is added.
+
 ## 3. Interfaces & data shapes
 
 ### 3.1 Cascade and file contract

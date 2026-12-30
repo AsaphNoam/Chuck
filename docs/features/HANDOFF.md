@@ -996,7 +996,15 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-No pending reviews.
+- **MESSAGE-TIMES, desktop message times on hover** — review the commit titled “Show message
+  times and reply durations on hover” for FS-03.R147/A116 and TS-08.R199. It landed after the
+  v0.33.0 combined review and is not part of that reviewed candidate. Cover the choice of a
+  turn's input when mail, notices or steering precede output, day lines across resumes, and
+  copied selections. Checks: 2,068 UI tests, spec checks and `make embed`.
+  `message-actions-render.mjs` had two stale spots, now repaired, and passed 87 checks in each
+  of four appearances at 1024 and 1440 px and in the dashboard pane. An isolated real server
+  with the fake provider passed for live turns and a stored two-day chat. No signed-in provider
+  was used. Evidence is in project resources under `message-timestamps/`.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

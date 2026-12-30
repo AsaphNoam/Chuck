@@ -1363,6 +1363,19 @@ available for recovery and never creates a sent bubble. Send now acts on the exa
   Alt or Option with Shift and an arrow key on the focused tab. Rooms use the same strip without
   the pinned tabs. This supersedes the strip's visible Move buttons (R102) on desktop. The phone
   keeps its Move buttons and always-visible close controls.
+- **R147 (implemented 2026-12-30) — Message times on hover, with how long the reply took.** In the
+  desktop chat's message action row (FS-01.R60), a clock time leads the icons and appears with
+  them on hover or keyboard focus. A person's message shows when it reached the agent. The last
+  reply of a finished turn shows when the turn ended and **Took** with the time since the message,
+  mail or task that began it, including any wait for approval. Other replies show when they began
+  and no duration. A turn whose beginning is unknown claims no duration, and a message without a
+  recorded time shows none. Pointing at the time gives the full date. Times use the browser's
+  locale and add no height.
+  A quiet line names the day above the first turn of each new day: **Today**, **Yesterday**, or the
+  date. It replaces the line ending the turn above. A chat that began today has no line above its
+  first turn, and labels follow midnight while the chat is open. Read-only transcripts show the
+  day lines without message times. Selecting conversation text includes neither. The phone is
+  unchanged (operator choice 2026-12-30).
 
 ## 3. States & transitions
 
@@ -2519,6 +2532,13 @@ later cannot restore it, and unrelated older uncertain input remains recoverable
   from hover and Delete. Mark an unsaved edit. Repeat in Focus file and a room, in all four
   appearances, with reduced motion, and confirm the phone keeps its Move buttons.
   *Verify:* `FileTabs.test.tsx`, `ChatPanel.test.tsx` and a rendered browser pass.
+
+- **A116** (R147) — In a chat spanning two days, point at and focus a message, an earlier reply and
+  a last reply. Each shows its time beside the icons, the last reply adds its duration, and the
+  transcript does not move. Finish a live turn and confirm its reply gains the duration. Day lines
+  sit above the right turns and change at midnight. Copy across several messages and confirm no
+  times or day names are included. Repeat at 1024 and 1440 px, in the dashboard pane and in all
+  four appearances. *Verify:* `messageTimes.test.tsx` and `ui/scripts/message-actions-render.mjs`.
 
 ## 6. Deviations & open decisions
 

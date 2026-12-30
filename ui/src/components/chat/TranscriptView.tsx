@@ -31,6 +31,7 @@ import { hideFileChanges, markBackgrounded, nestActivities, withReasoning, type 
 import { useReasoningStore } from "../../store/reasoningStore";
 import { undeliveredQueued } from "../../lib/conversation";
 import { useTranscriptStore } from "../../store/transcriptStore";
+import { dayDividers, messageTimes, useToday } from "./messageTimes";
 import { projectTurns } from "./turnActivity";
 import { RevealTaskContext, TurnList, useFocusReturn, useTurnChoices } from "./TurnList";
 import { AnnotationContextMenu, type AnnotationMenuState } from "./AnnotationContextMenu";
@@ -164,7 +165,7 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
   const renderActions = forkActionsEnabled ? (event: TranscriptEvent) => {
     const actions = messageActionsFor(events, event, cloneAffordance, editAgent);
     if (!actions || (actions.edit && actions.edit.seq === editingSeq)) return null;
-    return <MessageActionRow actions={actions} onFork={setForkConfirm} onEdit={(edit) => openEdit(edit.seq)} />;
+    return <MessageActionRow actions={actions} time={times.get(event.seq as number)} onFork={setForkConfirm} onEdit={(edit) => openEdit(edit.seq)} />;
   } : undefined;
 
   // Only a move toward older content leaves the bottom. A row whose height
@@ -213,6 +214,9 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
   }, scrollRef);
   // A view without a Files tab keeps diffs inline (FS-03.R87).
   const nested = nestActivities(inlineDiffs ? merged : hideFileChanges(merged, reveal?.seq, annotation.jump?.seq));
+  const turns = projectTurns(nested);
+  const times = messageTimes(turns);
+  const days = dayDividers(turns, useToday());
   const renderEvents = eventRenderer({
     agentId,
     results: resultsByCall(nested),
@@ -294,7 +298,7 @@ export function TranscriptView({ agentId, events, sourceActive = false, annotati
           <AnnotationLinkContext.Provider value={annotation.link}>
             <AnnotationJumpContext.Provider value={annotation.jump}>
               <RevealTaskContext.Provider value={taskReveal}>
-                <TurnList agentId={agentId} events={nested} choices={choices} renderEvents={(list) => renderEvents(list, [], 1)} />
+                <TurnList agentId={agentId} events={nested} days={days} choices={choices} renderEvents={(list) => renderEvents(list, [], 1)} />
               </RevealTaskContext.Provider>
             </AnnotationJumpContext.Provider>
           </AnnotationLinkContext.Provider>

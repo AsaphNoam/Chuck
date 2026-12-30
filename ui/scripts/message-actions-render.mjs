@@ -3,7 +3,8 @@
 // dashboard chat pane, in every appearance, the Copy/Fork icons stay hidden at
 // rest, appear at the hovered or focused message's top right without covering
 // its text or moving the transcript, show unavailable reasons by pointer and
-// keyboard, and Copy writes the full Markdown source. Every /api call and the
+// keyboard, and Copy writes the full Markdown source. Message times, durations
+// and day lines (FS-03.R147/A116) are checked on the same rows. Every /api call and the
 // event stream are stubbed; no Chuck server is needed.
 //
 //   node scripts/message-actions-render.mjs [outDir]
@@ -18,12 +19,15 @@ import { chromium } from "playwright";
 const [outDir = join(tmpdir(), `message-actions-render-${Date.now()}`)] = process.argv.slice(2);
 mkdirSync(outDir, { recursive: true });
 
-const PORT = 5197;
+const PORT = Number(process.env.PORT ?? 5197);
 const BASE = `http://localhost:${PORT}`;
 const AT = "2026-11-20T09:00:00Z";
 const LONG = `A deliberately long request ${"that keeps wrapping across the full reading measure ".repeat(6)}to the end.`;
 const MARKDOWN = "## Plan\n\n- read the **config**\n- run `make test`\n\n```go\nfmt.Println(\"done\")\n```";
-const event = (seq, type, data, extra = {}) => ({ agent_id: "a1", seq, type, ts: AT, data, ...extra });
+// The first turn ran yesterday; the second ran today, taking 17 minutes.
+const today = (hour, minute, back = 0) => { const d = new Date(); d.setDate(d.getDate() - back); d.setHours(hour, minute, 0, 0); return d.toISOString(); };
+const TIMES = { 1: today(17, 48, 1), 2: today(17, 50, 1), 3: today(17, 52, 1), 4: today(9, 14), 5: today(9, 20), 6: today(9, 31) };
+const event = (seq, type, data, extra = {}) => ({ agent_id: "a1", seq, type, ts: TIMES[seq] ?? AT, data, ...extra });
 const TRANSCRIPT = [
   event(1, "user_text", { text: "First question" }),
   event(2, "assistant_text", { text: "First answer." }),
@@ -54,6 +58,7 @@ function api(skin, transcript = TRANSCRIPT) {
     if (path === "/api/projects") return route.fulfill({ json: { demo: { title: "Demo", archived: false, color: [90, 130, 210] } } });
     if (path === "/api/layout") return route.fulfill({ json: { order: [], density: { perRow: 3, gap: 16 }, expanded: ["a1"] } });
     if (path === "/api/tasks") return route.fulfill({ json: { tasks: [] } });
+    if (path.endsWith("/follow-ups")) return route.fulfill({ json: { collection: { collection_id: "c1", project: "demo", title: "Demo" }, open_total: 0, open_counts: {}, items: [] } });
     if (path === "/api/think-tanks") return route.fulfill({ json: { rooms: [], clipped: false } });
     if (path === "/api/sessions/a1/transcript") return route.fulfill({ json: { agent_id: "a1", has_more: false, events: transcript } });
     if (path === "/api/sessions/a1/prompt") return route.fulfill({ status: 404, json: { error: { code: "not_found", message: "none" } } });
@@ -122,6 +127,24 @@ async function checkSurface(page, label, root) {
     await fork.hover();
     record(`${label} #${seq}: stays visible over its controls`, (await geometry(item)).opacity === 1);
   }
+  // Times lead the icons, inside the message's own column (FS-03.R147).
+  const times = await Promise.all([1, 2, 4, 5].map((seq) => root.locator(`[data-seq="${seq}"] .message-time`).innerText()));
+  record(`${label}: replies show how long they took`, /^\d/.test(times[0]) && /^Took 4 min · /.test(times[1]) && /^\d/.test(times[2]) && /^Took 17 min · /.test(times[3]), JSON.stringify(times));
+  const fits = await root.locator(".message-actions").evaluateAll((rows) => rows.every((row) => {
+    const item = row.closest(".transcript-item").getBoundingClientRect();
+    const time = row.querySelector(".message-time").getBoundingClientRect();
+    const icon = row.querySelector("button").getBoundingClientRect();
+    return time.left >= item.left && time.right <= icon.left && time.height <= icon.height;
+  }));
+  record(`${label}: time sits left of the icons on one line`, fits);
+  const days = await root.locator(".transcript-day").evaluateAll((els) => els.map((el) => [el.textContent, el.nextElementSibling.querySelector("[data-seq]").dataset.seq]));
+  record(`${label}: day lines above the right turns`, JSON.stringify(days) === JSON.stringify([["Yesterday", "1"], ["Today", "4"]]), JSON.stringify(days));
+  const copied = await page.evaluate((el) => {
+    const range = document.createRange(); range.selectNodeContents(el);
+    const selection = getSelection(); selection.removeAllRanges(); selection.addRange(range);
+    const text = selection.toString(); selection.removeAllRanges(); return text;
+  }, await root.locator("[data-turn]").first().locator("..").elementHandle());
+  record(`${label}: selected text leaves out times and day names`, copied.includes("First answer.") && !/Took|Yesterday|Today/.test(copied), JSON.stringify(copied.slice(0, 80)));
   // Edit sits only on the latest sent message (FS-01.R60).
   const editCounts = await Promise.all([1, 2, 4, 5].map((seq) => root.locator(`[data-seq="${seq}"]`).getByRole("button", { name: "Edit" }).count()));
   record(`${label}: Edit only on the latest sent message`, JSON.stringify(editCounts) === JSON.stringify([0, 0, 1, 0]), JSON.stringify(editCounts));
@@ -132,7 +155,7 @@ async function checkSurface(page, label, root) {
   const tip = first.locator(".message-action-tip", { hasText: "unavailable" });
   record(`${label}: pointer shows the unavailable reason`, await tip.isVisible(), await tip.innerText().catch(() => ""));
   await page.mouse.move(0, 0);
-  await first.getByRole("button", { name: "Copy" }).focus();
+  await first.getByRole("button", { name: "Copy", exact: true }).focus();
   await page.keyboard.press("Tab");
   await page.waitForTimeout(200);
   record(`${label}: keyboard focus reveals the row`, (await geometry(first)).opacity === 1);
@@ -142,7 +165,7 @@ async function checkSurface(page, label, root) {
   // Copy writes the complete Markdown source.
   const reply = root.locator('[data-seq="5"]');
   await reply.hover();
-  await reply.getByRole("button", { name: "Copy" }).click();
+  await reply.getByRole("button", { name: "Copy", exact: true }).click();
   const clip = await page.evaluate(() => navigator.clipboard.readText());
   record(`${label}: Copy writes the full Markdown source`, clip === MARKDOWN, JSON.stringify(clip));
   record(`${label}: Copy shows copied feedback`, await reply.getByRole("button", { name: "Copied" }).isVisible());
@@ -152,7 +175,7 @@ const server = await createServer({ server: { port: PORT, strictPort: true }, lo
 await server.listen();
 const browser = await chromium.launch();
 try {
-  for (const skin of ["", "sky-grove", "studio"]) {
+  for (const skin of ["", "sky-grove", "studio", "boring-night"].slice(...(process.env.SKIN ? [Number(process.env.SKIN), Number(process.env.SKIN) + 1] : []))) {
     const name = skin || "core";
     for (const width of [1024, 1440]) {
       const { context, page, errors } = await open(browser, skin, width, "/agent/a1");

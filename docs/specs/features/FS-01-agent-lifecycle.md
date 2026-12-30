@@ -207,7 +207,7 @@ orphaned processes.
 - **R60 (implemented 2026-11-20) — Message actions at the top right on hover.** On the agent page and in
   the dashboard chat pane, hovering a user or assistant text message reveals a compact action
   row at its top right. Every message offers **Copy** (R62) and **Fork from here**.
-  The last sent message additionally offers **Edit**.
+  The last sent message additionally offers **Edit**. The message's time leads the row (FS-03.R147).
   The controls use small, muted, borderless icons with transparent resting backgrounds.
   Accessible names and tooltips identify each action; hover and keyboard focus provide quiet,
   legible feedback. The message text keeps visual priority.
