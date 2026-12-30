@@ -220,6 +220,13 @@ export function ProjectArchiveDialog({ id, title, ownsCheckout, error, pending, 
   children: React.ReactNode;
 }) {
   const [deleteCheckout, setDeleteCheckout] = useState(false);
+  const [scope] = useState(() => {
+    const snapshot = useAgentStore.getState();
+    return confirmLabel === "Archive project" && snapshot.hydrated
+      ? Object.values(snapshot.agents).filter((agent) => agent.project === id)
+      : undefined;
+  });
+  const linked = scope?.filter((agent) => agent.side_chat?.active && !agent.archived) ?? [];
   const status = useQuery({
     queryKey: ["worktree", id],
     queryFn: () => getWorktreeStatus(id),
@@ -241,13 +248,19 @@ export function ProjectArchiveDialog({ id, title, ownsCheckout, error, pending, 
       confirmLabel={confirmLabel}
       destructive
       onCancel={onCancel}
-      onConfirm={() => onConfirm(deleteCheckout
-        ? { deleteCheckout: true, dirtyKnown: status.data?.dirty_known ?? false, dirty: status.data?.dirty ?? false }
-        : { deleteCheckout: false })}
+      onConfirm={() => onConfirm({
+        deleteCheckout,
+        ...(deleteCheckout ? { dirtyKnown: status.data?.dirty_known ?? false, dirty: status.data?.dirty ?? false } : {}),
+        ...(scope ? { expectedAgentIds: scope.map((agent) => agent.agent_id) } : {}),
+      })}
       pending={pending}
       confirmDisabled={checkingStatus}
     >
       {children}
+      {linked.length > 0 && <>
+        <p>Linked Side Chats included</p>
+        <ul>{linked.map((child) => <li key={child.agent_id}>{child.name}</li>)}</ul>
+      </>}
       {ownsCheckout && (
         <div className="form-field">
           <label>

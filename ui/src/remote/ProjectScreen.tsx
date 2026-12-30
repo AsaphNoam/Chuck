@@ -11,6 +11,7 @@ import { PhoneIcon } from "./PhoneIcon";
 import { PhoneSheet } from "./PhoneSheet";
 import { useGroupActions } from "../components/groups/GroupActions";
 import { groupAgents, mostRecentMessageFirst } from "../lib/groups";
+import { placeSideChats } from "../features/sideChat/placement";
 import { personaLabel } from "../lib/personas";
 import { agentStateSummary, countNoun } from "../lib/agentStateCounts";
 import { agentStatus } from "../lib/agentStatus";
@@ -136,6 +137,7 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
         {groups.map((group) => {
           const isCollapsed = !choices[JSON.stringify([projectID, group.key])];
           const running = group.agents.filter((agent) => agent.running).length;
+          const { roots, children } = placeSideChats(group.agents);
           return <section className="phone-agent-group" key={group.key} aria-label={`${group.label} group`}>
             <header className="phone-agent-group-header">
               <button type="button" aria-expanded={!isCollapsed} onClick={() => toggleGroup(projectID, group.key)}>
@@ -154,7 +156,7 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
               </span>
             </header>
             {!isCollapsed && <ul className="phone-list phone-agent-list">
-              {group.agents.map((agent: AgentState) => <AgentPress key={agent.agent_id} onOpen={() => setActionAgent(agent.agent_id)}>
+              {roots.map((agent: AgentState) => <AgentPress key={agent.agent_id} onOpen={() => setActionAgent(agent.agent_id)}>
                 <button type="button" data-tone={agentStatus(agent).state} className={`phone-row phone-agent-row${agent.running ? "" : " phone-row-stopped"}`} onClick={() => navigate(`/agent/${encodeURIComponent(agent.agent_id)}`)}>
                   <span className="phone-avatar"><PhoneIcon name="agent" /></span>
                   <span className="phone-row-text">
@@ -167,6 +169,13 @@ export function ProjectScreen({ projectID }: { projectID: string }) {
                     <PhoneIcon name="arrow" size={16} />
                   </span>
                 </button>
+                {!!children.get(agent.agent_id)?.length && <ul className="side-chat-child-list" aria-label="Linked Side Chats"
+                  onTouchStart={(event) => event.stopPropagation()} onContextMenu={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>
+                  {children.get(agent.agent_id)?.map((child) => <AgentPress key={child.agent_id} onOpen={() => setActionAgent(child.agent_id)}>
+                    <button type="button" className="ad-button-secondary" onClick={() => navigate(`/agent/${encodeURIComponent(child.agent_id)}`)}>{child.name}</button>
+                    <span>{agentStatus(child).label}{child.unread_messages ? ` · Mail ${child.unread_messages}` : ""}</span>
+                  </AgentPress>)}
+                </ul>}
               </AgentPress>)}
             </ul>}
           </section>;

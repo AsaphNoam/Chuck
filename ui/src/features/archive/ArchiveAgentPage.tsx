@@ -15,6 +15,8 @@ import { ownerKey } from "../fileTabs/model";
 import { CONVERSATION_FILE_KEYS, useFileTabRoute } from "../fileTabs/useFileTabRoute";
 import { useSearchReference } from "../dashboard/searchReference";
 import { useFollowUpSource } from "../followUps/useFollowUpSource";
+import { SideChatControls } from "../sideChat/SideChatControls";
+import { useUiStore } from "../../store/uiStore";
 
 export function ArchiveAgentPage() {
   const { id = "" } = useParams();
@@ -25,6 +27,8 @@ export function ArchiveAgentPage() {
   const setTranscript = useTranscriptStore((state) => state.setTranscript);
   const settle = useTranscriptStore((state) => state.settle);
   const agent = useAgentStore((state) => state.agents[id]);
+  const parent = useAgentStore((state) => state.agents[agent?.side_chat?.parent_agent_id ?? ""]);
+  const offline = useUiStore((state) => state.connection !== "open");
   const [resuming, setResuming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [panelSlots, setPanelSlots] = useState<PanelSlots | undefined>(undefined);
@@ -85,6 +89,7 @@ export function ArchiveAgentPage() {
   }, [id, attempt, setTranscript, settle]);
   const unknown = load.state === "unknown";
   const resumeBlocked = !!resumeReason || (!agent && load.state === "loading");
+  const restoreBlocked = !!(agent?.side_chat?.active && parent?.archived);
 
   const doResume = async () => {
     if (resuming || resumeBlocked) return;
@@ -100,6 +105,7 @@ export function ArchiveAgentPage() {
   };
 
   const doRestore = async () => {
+    if (restoreBlocked) return;
     setResuming(true);
     setError(null);
     try {
@@ -131,7 +137,7 @@ export function ArchiveAgentPage() {
           <button
             type="button"
             className="resume-btn ad-button-primary"
-            disabled={resuming || resumeBlocked}
+            disabled={resuming || resumeBlocked || restoreBlocked}
             title={resumeReason}
             onClick={() => void (agent?.archived ? doRestore() : doResume())}
           >
@@ -139,6 +145,9 @@ export function ArchiveAgentPage() {
           </button>
         )}
       </header>
+      {agent?.side_chat && <SideChatControls agent={agent} parentName={parent?.name} offline={offline}
+        parentPath={(id) => `/${parent?.archived ? "archive" : "agent"}/${encodeURIComponent(id)}`} reveal={() => {}} />}
+      {restoreBlocked && <p>Restore the parent first, then restore this Side Chat.</p>}
       {resumeReason && <p className="form-hint">{resumeReason}</p>}
       {error ? <p className="archive-error">{error}</p> : <LoadNotice load={load} onRetry={() => setAttempt((n) => n + 1)} />}
       <div data-slot="content">{search.notice}{followUpSource.notice}{!unknown && <TranscriptView agentId={id} events={events} sharedRoot={(project && projects?.[project]?.resource_dir) || ""} sourceActive={false} annotationsEnabled={agent?.interface !== "terminal"} fileTabs={fileTabs} onOpenFile={openFileInViewer} reveal={followUpSource.reveal} searchReveal={search.reveal} readingSearch={search.requested} inlineDiffs panelSlots={panelSlots} />}</div>

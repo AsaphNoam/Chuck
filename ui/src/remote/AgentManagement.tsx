@@ -5,17 +5,20 @@ import { archiveAgent, cloneAgent, renameAgent, setSessionConfig, switchRuntime,
 import type { AgentState } from "../api/types";
 import { useConnection } from "./connection";
 import { getRuntimeOptions } from "./api";
-import { navigationFromHere } from "./router";
+import { navigate, navigationFromHere } from "./router";
 import { GroupPicker, groupNameError, projectGroupLabels } from "../components/ui/GroupPicker";
 import { useRoles } from "../api/config";
 import { personaIdentityLabel } from "../lib/personas";
 import { hostNoun } from "../lib/host";
+import { linkedChildren } from "../features/sideChat/placement";
+import { ArchiveLinkedChats } from "../features/sideChat/ArchiveLinkedChats";
 
 export function AgentManagement({ agent, offline, busy, act, rename, setRename, error, action }: { agent: AgentState; offline: boolean; busy: boolean; act: (fn: () => Promise<unknown>, after?: (result: unknown) => void) => void; rename: string; setRename: (value: string) => void; error: string | null; action?: "rename" | "group" | "runtime" }) {
   const { data: roles } = useRoles();
   const options = useQuery({ queryKey: ["runtime-options"], queryFn: getRuntimeOptions });
   const [runtime, setRuntime] = useState({ backend: agent.backend, model: agent.model, effort: agent.effort ?? "" });
   const allAgents = useConnection((state) => state.agents);
+  const children = linkedChildren(allAgents, agent.agent_id);
   const groups = useMemo(() => projectGroupLabels(allAgents, agent.project), [allAgents, agent.project]);
   const [group, setGroup] = useState(agent.group ?? "");
   const groupInvalid = !!groupNameError(group);
@@ -40,7 +43,8 @@ export function AgentManagement({ agent, offline, busy, act, rename, setRename, 
         <label className="phone-field">Name<input value={rename} placeholder={agent.name || personaIdentityLabel(agent.role, roles?.[agent.role])} onChange={(event) => setRename(event.target.value)} /></label>
         <button type="submit" disabled={offline || busy || !rename.trim()}>Rename</button>
       </form>}
-      {(!action || action === "group") && <form className="phone-card phone-form phone-manage-group" onSubmit={(event) => { event.preventDefault(); if (groupInvalid) return; act(() => updateAgentIdentity(agent.agent_id, { group: group.trim() }), () => setGroup(group.trim())); }}>
+      {(!action || action === "group") && agent.side_chat?.active && <p>Group follows the parent while this Side Chat is linked.</p>}
+      {(!action || action === "group") && !agent.side_chat?.active && <form className="phone-card phone-form phone-manage-group" onSubmit={(event) => { event.preventDefault(); if (groupInvalid) return; act(() => updateAgentIdentity(agent.agent_id, { group: group.trim() }), () => setGroup(group.trim())); }}>
         <label className="phone-field">Group<GroupPicker id="phone-manage-group" value={group} groups={groups} onChange={setGroup} disabled={offline || busy} /></label>
         <button type="submit" disabled={offline || busy || groupInvalid}>Save group</button>
       </form>}
@@ -68,12 +72,12 @@ export function AgentManagement({ agent, offline, busy, act, rename, setRename, 
         confirmLabel="Archive agent"
         destructive
         pending={busy}
-        confirmDisabled={offline}
-        confirmDisabledReason={`Reconnect to the ${hostNoun()} to archive this agent.`}
+        confirmDisabled={offline || children.length > 0}
+        confirmDisabledReason={offline ? `Reconnect to the ${hostNoun()} to archive this agent.` : undefined}
         onCancel={() => setArchiveConfirm(false)}
         onConfirm={() => { const go = navigationFromHere(); act(() => archiveAgent(agent.agent_id), () => go(`/project/${encodeURIComponent(agent.project)}`)); }}
       >
-        <p>Restore is available on the desktop.</p>
+        {children.length ? <ArchiveLinkedChats children={children} onOpen={(id) => navigate(`/agent/${encodeURIComponent(id)}`)} /> : <p>Restore is available on the desktop.</p>}
         {error && <p className="phone-error" role="alert">{error}</p>}
       </ConfirmDialog>
     </section>

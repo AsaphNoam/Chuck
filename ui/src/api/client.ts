@@ -205,10 +205,10 @@ export function renameGroup(project: string, group: string, to: string) {
 
 export type GroupActionResult = { project: string; group: string; results: Array<{ agent_id: string; ok: boolean; error?: { code: string; message: string } }> };
 
-export function actOnGroup(project: string, group: string, action: "stop" | "archive") {
+export function actOnGroup(project: string, group: string, action: "stop" | "archive", expectedAgentIds?: string[]) {
   return json<GroupActionResult>(
     `/api/projects/${encodeURIComponent(project)}/groups/${action}`,
-    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group }) },
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ group, expected_agent_ids: expectedAgentIds }) },
   );
 }
 
@@ -496,10 +496,13 @@ export type CheckoutConsent = {
   deleteCheckout: boolean;
   dirtyKnown?: boolean;
   dirty?: boolean;
+  expectedAgentIds?: string[];
 };
 
 export function archiveProject(project: string, consent: CheckoutConsent = { deleteCheckout: false }) {
-  const body: Record<string, boolean> = { delete_checkout: consent.deleteCheckout };
+  const body: { delete_checkout: boolean; dirty_known?: boolean; dirty?: boolean; expected_agent_ids?: string[] } = {
+    delete_checkout: consent.deleteCheckout, expected_agent_ids: consent.expectedAgentIds,
+  };
   if (consent.deleteCheckout) {
     body.dirty_known = consent.dirtyKnown ?? false;
     body.dirty = consent.dirty ?? false;

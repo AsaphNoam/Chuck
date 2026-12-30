@@ -6,6 +6,7 @@ export function AssistantText({ event, onOpenFile, agentId, onOpenInBrowser }: {
   const text = String(event.text ?? event.delta ?? "");
   return (
     <article className="message assistant-message" data-ui="transcript" data-variant="assistant">
+      {event.status_request_id && <small>Parent status</small>}
       <SanitizedMarkdown text={text} onOpenFile={onOpenFile} agentId={agentId} onOpenInBrowser={onOpenInBrowser} />
     </article>
   );

@@ -10,11 +10,13 @@ import { IconButton } from "../ui";
 import { CollapseIcon, ExpandIcon, GripIcon } from "../ui/icons";
 import { QuotaBanner } from "../agent/QuotaBanner";
 import { agentStatus } from "../../lib/agentStatus";
+import { sideChatDesktopPath } from "../../features/sideChat/SideChatPicker";
+import { eligibleSideChatParent } from "../../features/sideChat/placement";
 
 // The Figma session-card composition (FS-12.R65, TS-08.R116): one head region carrying
 // state, identity, runtime, context, preview and footer, with the chat pane below it
 // once expanded. The head is the expanded card's activation target (FS-02.R52).
-export function AgentCard({ agent, lastLine, projectTitle, roleLabel = agent.role, showProject = true, expanded = false, onToggle, onUse, children }: { agent: AgentState; lastLine?: string; projectTitle?: string; roleLabel?: string; showProject?: boolean; expanded?: boolean; onToggle?: () => void; onUse?: () => void; children?: ReactNode }) {
+export function AgentCard({ agent, lastLine, projectTitle, roleLabel = agent.role, showProject = true, expanded = false, onToggle, onUse, children, sideChats = [] }: { agent: AgentState; lastLine?: string; projectTitle?: string; roleLabel?: string; showProject?: boolean; expanded?: boolean; onToggle?: () => void; onUse?: () => void; children?: ReactNode; sideChats?: AgentState[] }) {
   const navigate = useNavigate();
   const openContextMenu = useUiStore((state) => state.openContextMenu);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: agent.agent_id, disabled: expanded });
@@ -105,6 +107,17 @@ export function AgentCard({ agent, lastLine, projectTitle, roleLabel = agent.rol
             {agent.last_sent_at ? <span className="sent-pulse">Sent</span> : null}
           </span>
         </div>
+        {eligibleSideChatParent(agent) && <Link className="side-chat-card-link" to={sideChatDesktopPath(agent.agent_id)} onClick={stop}>Side Chat</Link>}
+        {sideChats.length > 0 && <ul className="side-chat-child-list" aria-label="Linked Side Chats">
+          {sideChats.map((child) => <li key={child.agent_id}>
+            <Link to={`/agent/${encodeURIComponent(child.agent_id)}`} onClick={stop} onContextMenu={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              openContextMenu(child.agent_id, event.clientX, event.clientY, event.currentTarget);
+            }}>{child.name}</Link>
+            <span>{agentStatus(child).label}{child.unread_messages ? ` · Mail ${child.unread_messages}` : ""}</span>
+          </li>)}
+        </ul>}
       </div>
       {expanded && children}
     </article>

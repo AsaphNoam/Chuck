@@ -21,7 +21,8 @@ export function useGroupActions({ project, projectTitle, disabled = false }: { p
     setPending(true);
     setError("");
     try {
-      const data = await actOnGroup(project, selection.group, selection.action);
+      const expected = selection.action === "archive" ? selection.agents.map((agent) => agent.agent_id) : undefined;
+      const data = await actOnGroup(project, selection.group, selection.action, expected);
       setOutcome({ action: selection.action, label: selection.label, data, names: Object.fromEntries(selection.agents.map((agent) => [agent.agent_id, agentName(agent.name)])) });
       setSelection(null);
     } catch (err) {
@@ -51,6 +52,10 @@ export function useGroupActions({ project, projectTitle, disabled = false }: { p
         <p>{projectTitle ? `Project: ${projectTitle}. ` : ""}Group: {selection.group ? selection.label : `${selection.label}, agents with no group`}.</p>
         <p>{selection.agents.length} members · {selection.agents.filter((agent) => agent.running).length} running.</p>
         <p>{selection.action === "archive" ? "Stop running members and archive all members. Conversations are retained; restore agents individually from Archive." : "Stop running members. The group and conversations remain available to resume."}</p>
+        {selection.agents.some((agent) => agent.side_chat?.active) && <>
+          <p>Linked Side Chats in this group</p>
+          <ul>{selection.agents.filter((agent) => agent.side_chat?.active).map((child) => <li key={child.agent_id}>{child.name}</li>)}</ul>
+        </>}
         {error && <p className="form-error" role="alert">{error}</p>}
       </ConfirmDialog>}
     </>,

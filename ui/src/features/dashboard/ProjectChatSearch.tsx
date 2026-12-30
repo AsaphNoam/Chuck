@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { searchArchiveProject } from "../../api/client";
 import type { ArchiveResult } from "../../api/types";
 import { Button } from "../../components/ui";
+import { useAgentStore } from "../../store/agentStore";
 
 export function searchResultPath(row: ArchiveResult) {
   const path = `/${row.archived ? "archive" : "agent"}/${encodeURIComponent(row.agent_id)}`;
@@ -57,6 +58,7 @@ export function ProjectChatSearch({ project, projectTitle, open, onOpenChange, r
  *  under the field and Escape belongs to the dialog; elsewhere they drop down. */
 export function ProjectChatSearchField({ project, inDialog = false, initialQuery = "", onQueryChange, onChoose }: { project: string; inDialog?: boolean; initialQuery?: string; onQueryChange?: (query: string) => void; onChoose?: () => void }) {
   const navigate = useNavigate();
+  const agents = useAgentStore((state) => state.agents);
   const [query, setQueryState] = useState(initialQuery);
   const setQuery = (value: string) => { setQueryState(value); onQueryChange?.(value); };
   const [openState, setOpen] = useState(false);
@@ -139,7 +141,7 @@ export function ProjectChatSearchField({ project, inDialog = false, initialQuery
       <ul id="project-chat-results" role="listbox" aria-label="Matching chats">
         {rows.map((row, index) => <li key={row.agent_id} id={`project-chat-result-${index}`} role="option" aria-selected={selected === index}>
           <button type="button" className="project-chat-result" onFocus={() => setSelected(index)} onClick={() => choose(row)}>
-            <strong>{row.name}</strong><span>{row.archived ? "Archived" : row.active ? "Running" : "Stopped"}</span>
+            <strong>{row.name}{agents[row.agent_id]?.side_chat?.active && " · Side Chat"}</strong><span>{row.archived ? "Archived" : row.active ? "Running" : "Stopped"}</span>
             {row.snippet && <span className="project-chat-excerpt">{row.snippet}</span>}
             {row.location_status === "metadata_only" && <span className="project-chat-excerpt">Metadata match</span>}
             {row.location_status === "unavailable" && <span className="project-chat-excerpt">Matching passage unavailable · Open chat</span>}

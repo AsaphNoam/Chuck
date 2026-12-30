@@ -13,6 +13,8 @@ import { projectTitle } from "../../lib/labels";
 import { personaIdentityLabel } from "../../lib/personas";
 import { useAnnotationDelivery, type AnnotationDelivery } from "./annotationDelivery";
 import { handleAnnotationShortcut } from "./annotationShortcut";
+import { AnnotationSideChat } from "../../features/sideChat/AnnotationSideChat";
+import { eligibleSideChatParent } from "../../features/sideChat/placement";
 
 export type { AnnotationDelivery } from "./annotationDelivery";
 
@@ -24,7 +26,8 @@ export function AnnotationTray({ sourceId, sourceActive }: { sourceId: string; s
 export function useDesktopAnnotationDelivery(sourceId: string, sourceActive: boolean) {
   const agents = useAgentStore((state) => state.agents);
   const recipients = Object.values(agents).filter((agent) => agent.agent_id !== sourceId && agent.running && agent.interface === "chat");
-  return useAnnotationDelivery({ sourceId, sourceActive, source: agents[sourceId], recipients, onNotice: (text) => useUiStore.getState().pushNotice(text, undefined, undefined, OUTCOME_TOAST_MS) });
+  const sideChats = Object.values(agents).filter((agent) => agent.side_chat?.active && agent.side_chat.parent_agent_id === sourceId && !agent.archived);
+  return useAnnotationDelivery({ sourceId, sourceActive, source: agents[sourceId], recipients, sideChats, onNotice: (text) => useUiStore.getState().pushNotice(text, undefined, undefined, OUTCOME_TOAST_MS) });
 }
 
 /** Opens the pointer menu for a pending draft's source without consuming it. */
@@ -45,7 +48,7 @@ export function AnnotationTrayView({ delivery, onDraftMenu }: { delivery: Annota
   const setOverall = useAnnotationStore((state) => state.setOverall);
   const collapsed = useAnnotationStore((state) => state.collapsedBySource[sourceId] ?? false);
   const setCollapsed = useAnnotationStore((state) => state.setCollapsed);
-  const choices = useProjectFirst({ items: recipients, project: source?.project, selected: recipientId, clearSelected: () => setRecipientId(""), resetKey: JSON.stringify([sourceId, drafts.length > 0]) });
+  const choices = useProjectFirst({ items: recipients, project: source?.project, selected: target === "agent" ? recipientId : "", clearSelected: () => setRecipientId(""), resetKey: JSON.stringify([sourceId, drafts.length > 0]) });
 
   if (drafts.length === 0) return null;
 
@@ -93,7 +96,9 @@ export function AnnotationTrayView({ delivery, onDraftMenu }: { delivery: Annota
           <label><input type="radio" name={`${id}-target`} checked={target === "self"} disabled={!sourceActive || sending} onChange={() => setTarget("self")} /><span>Current agent</span></label>
           <label><input type="radio" name={`${id}-target`} checked={target === "agent"} disabled={sending} onChange={() => setTarget("agent")} /><span>Another agent</span></label>
           <label><input type="radio" name={`${id}-target`} checked={target === "new"} disabled={!source || sending} onChange={() => setTarget("new")} /><span>New agent</span></label>
+          {source && eligibleSideChatParent(source) && <label><input type="radio" name={`${id}-target`} checked={target === "side-chat"} disabled={sending} onChange={() => setTarget("side-chat")} /><span>Side Chat</span></label>}
         </div></fieldset>
+          {target === "side-chat" && <AnnotationSideChat delivery={delivery} />}
           {target === "agent" && <div className="annotation-agent-heading"><span>Choose an agent</span><label className="annotation-switch"><span>Include other projects</span><input type="checkbox" checked={choices.includeOthers} onChange={(event) => choices.setIncludeOthers(event.target.checked)} disabled={sending} /><span className="annotation-switch-track" aria-hidden="true" /></label></div>}
           {target === "agent" && (
             <select value={recipientId} onChange={(event) => setRecipientId(event.target.value)} disabled={sending} aria-label="Annotation recipient">

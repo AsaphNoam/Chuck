@@ -438,7 +438,7 @@ describe("ProjectScreen groups", () => {
     expect(dialog).toHaveTextContent("2 members · 1 running");
     fireEvent.click(within(dialog).getByRole("button", { name: "Archive group" }));
     await waitFor(() => expect(screen.getByRole("status", { name: "Group action result" })).toHaveTextContent("2 succeeded"));
-    expect(groupActions).toEqual([{ project: "app", action: "archive", body: { group: group || "" } }]);
+    expect(groupActions).toEqual([{ project: "app", action: "archive", body: { group: group || "", expected_agent_ids: ["a", "b"] } }]);
     act(() => useConnection.setState({ agents: {} }));
     expect(screen.getByRole("status", { name: "Group action result" })).toBeInTheDocument();
   });

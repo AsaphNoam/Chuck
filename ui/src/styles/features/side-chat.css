@@ -1,0 +1,162 @@
+@layer ad-features {
+  .side-chat-layout {
+    display: contents;
+  }
+
+  .side-chat-split {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--ad-space-3);
+  }
+
+  .side-chat-split > .chat-panel {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .side-chat-panel {
+    position: sticky;
+    top: 0;
+    width: 42%;
+    min-width: 30%;
+    max-width: 55%;
+    max-height: 90dvh;
+    resize: horizontal;
+    overflow: auto;
+    padding: var(--ad-space-3);
+    border: var(--ad-border-thin) solid var(--ad-border-default);
+    background: var(--ad-surface-panel);
+  }
+
+  .side-chat-picker,
+  .side-chat-start,
+  .side-chat-controls {
+    display: grid;
+    justify-items: start;
+    gap: var(--ad-space-2);
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .side-chat-panel > .side-chat-actions {
+    margin-bottom: var(--ad-space-3);
+  }
+
+  .side-chat-open {
+    white-space: nowrap;
+  }
+
+  .side-chat-start > label:has(textarea) {
+    width: 100%;
+  }
+
+  .side-chat-start textarea {
+    width: 100%;
+  }
+
+  .side-chat-controls {
+    padding: var(--ad-space-3);
+    background: var(--ad-surface-subtle);
+  }
+
+  .side-chat-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ad-space-2);
+    align-items: center;
+    max-width: 100%;
+  }
+
+  .side-chat-actions label,
+  .side-chat-actions select {
+    max-width: 100%;
+  }
+
+  .side-chat-follow {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .side-chat-switch {
+    display: inline-flex;
+    position: relative;
+    align-items: center;
+    gap: var(--ad-space-2);
+  }
+
+  .side-chat-switch input {
+    position: absolute;
+    inset-inline-end: 0;
+    width: var(--ad-space-8);
+    opacity: 0;
+  }
+
+  .side-chat-switch span {
+    display: flex;
+    align-items: center;
+    width: var(--ad-space-8);
+    height: calc(var(--ad-space-4) + var(--ad-space-1));
+    padding: calc(var(--ad-space-1) / 2);
+    border-radius: var(--ad-radius-round);
+    border: var(--ad-border-thin) solid var(--ad-border-strong);
+    background: var(--ad-surface-panel);
+  }
+
+  .side-chat-switch span::before {
+    content: "";
+    width: var(--ad-space-3);
+    height: var(--ad-space-3);
+    border-radius: var(--ad-radius-round);
+    background: var(--ad-text-secondary);
+  }
+
+  .side-chat-switch input:checked + span {
+    justify-content: flex-end;
+    background: var(--ad-action-primary);
+  }
+
+  .side-chat-switch input:checked + span::before {
+    background: var(--ad-action-primary-ink);
+  }
+
+  .side-chat-switch input:focus-visible + span {
+    outline: var(--ad-border-thick) solid var(--ad-action-secondary);
+    outline-offset: var(--ad-space-1);
+  }
+
+  .side-chat-child-list {
+    display: grid;
+    gap: var(--ad-space-1);
+    padding-inline-start: var(--ad-space-4);
+    margin-block: var(--ad-space-2);
+    overflow-wrap: anywhere;
+  }
+
+  .side-chat-card-link {
+    display: inline-flex;
+    margin-block-start: var(--ad-space-2);
+  }
+
+  .side-chat-child-list li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ad-space-2);
+    align-items: center;
+  }
+
+  .side-chat-child-list li span {
+    color: var(--ad-text-secondary);
+  }
+
+  .phone-agent-list .side-chat-child-list button,
+  .phone-agent .side-chat-actions button,
+  .phone-agent .side-chat-controls button,
+  .phone-agent .side-chat-start label,
+  .phone-agent .side-chat-switch {
+    min-height: var(--ad-space-12);
+  }
+
+  .phone-agent .side-chat-start label {
+    align-content: center;
+  }
+}

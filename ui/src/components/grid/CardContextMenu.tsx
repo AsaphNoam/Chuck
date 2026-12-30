@@ -13,8 +13,10 @@ import { useUiStore } from "../../store/uiStore";
 import { ConfirmDialog } from "../ui";
 import { displayLabels } from "../../lib/labels";
 import { GroupPicker, groupNameError, projectGroupLabels } from "../ui/GroupPicker";
+import { linkedChildren, sideChatConflict } from "../../features/sideChat/placement";
+import { ArchiveLinkedChats } from "../../features/sideChat/ArchiveLinkedChats";
 
-type DialogKind = "rename" | "stop" | "switch" | "group";
+type DialogKind = "rename" | "stop" | "switch" | "group" | "archive";
 type ActiveDialog = { kind: DialogKind; agent: AgentState; opener?: HTMLElement };
 
 export function CardContextMenu() {
@@ -89,8 +91,10 @@ export function CardContextMenu() {
   const terminalSupportMissing = !!selectedBackend && !targetAntigravity && !terminalSupport;
   const targetMissing = !selectedBackend || !selectedModel;
   const sourceMissing = sourceIsTerminal && !backends?.backends[dialog.agent.backend];
-  const terminalOK = !targetMissing && terminalTarget.state === "available";
-  const interfaceReason = sourceTerminalReason ||
+  const linked = dialog ? linkedChildren(agents, dialog.agent.agent_id, true) : [];
+  const terminalLinks = dialog?.agent.side_chat?.active ? [dialog.agent] : linked;
+  const terminalOK = !targetMissing && terminalTarget.state === "available" && terminalLinks.length === 0;
+  const interfaceReason = (terminalLinks.length > 0 ? `Promote these Side Chats before switching to Terminal: ${terminalLinks.map((child) => child.name).join(", ")}.` : undefined) || sourceTerminalReason ||
     (terminalTarget.state !== "available" && (!terminalSupportMissing || !terminalAvailable)
       ? terminalTarget.reason
       : selectedBackend && !selectedModel && runtime.model ? "The selected model is missing from the catalog." : undefined);
@@ -113,7 +117,7 @@ export function CardContextMenu() {
     setDialogError("");
   };
   const reportError = (title: string, err: unknown) => {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = sideChatConflict(err, agents);
     setDialogError(message);
     pushError(title, message);
   };
@@ -181,13 +185,8 @@ export function CardContextMenu() {
       >
         Clone
       </button>
-      <button type="button" data-slot="item" onClick={() => openDialog("group")}>Move to group</button>
-      <button type="button" data-slot="item" onClick={() => {
-        archiveAgent(agent.agent_id).catch((err) => pushError("Archive failed", err instanceof Error ? err.message : String(err)));
-        close();
-      }}>
-        Archive
-      </button>
+      <button type="button" data-slot="item" disabled={agent.side_chat?.active} title={agent.side_chat?.active ? "Linked Side Chats follow their parent's group" : undefined} onClick={() => openDialog("group")}>Move to group</button>
+      <button type="button" data-slot="item" onClick={() => openDialog("archive")}>Archive</button>
       {agent.interface === "terminal" && (
         <button type="button" data-slot="item" onClick={() => { navigate(`/agent/${agent.agent_id}?tab=terminal`); close(); }}>
           Reveal terminal
@@ -215,7 +214,17 @@ export function CardContextMenu() {
           {dialogError && <p className="form-error">{dialogError}</p>}
         </ConfirmDialog>
       )}
-      {dialog && dialog.kind !== "stop" && (
+      {dialog?.kind === "archive" && <ConfirmDialog open title={`Archive ${dialog.agent.name}?`} confirmLabel="Archive agent" destructive pending={switching} confirmDisabled={linked.some((child) => !child.archived)}
+        onCancel={closeDialog} onConfirm={() => {
+          setSwitching(true);
+          void archiveAgent(dialog.agent.agent_id).then(closeDialog).catch((error) => reportError("Archive failed", error)).finally(() => setSwitching(false));
+        }}>
+        {linked.some((child) => !child.archived)
+          ? <ArchiveLinkedChats children={linked.filter((child) => !child.archived)} onOpen={(id) => { closeDialog(); navigate(`/agent/${encodeURIComponent(id)}`); }} />
+          : <p>The conversation will be available in Archive.</p>}
+        {dialogError && <p className="form-error" role="alert">{dialogError}</p>}
+      </ConfirmDialog>}
+      {dialog && dialog.kind !== "stop" && dialog.kind !== "archive" && (
         <Dialog.Root open onOpenChange={(open) => { if (!open) closeDialog(); }}>
           <Dialog.Portal>
             <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />

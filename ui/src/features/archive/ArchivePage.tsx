@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useNavigationType, useSearchParams } fr
 import { restoreProject, searchArchive, searchArchiveProject } from "../../api/client";
 import { useUiStore } from "../../store/uiStore";
 import type { ArchiveProjectGroup, ArchiveResult } from "../../api/types";
+import { useAgentStore } from "../../store/agentStore";
 import { Badge } from "../../components/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { QUERY_KEYS, useProjects, useRoles } from "../../api/config";
@@ -44,10 +45,11 @@ function ArchiveRow({ result, query, onClick }: { result: ArchiveResult; query: 
   const { data: roles } = useRoles();
   const { data: projects } = useProjects();
   const project = projectTitle(projects, result.project);
+  const linked = useAgentStore((state) => state.agents[result.agent_id]?.side_chat?.active);
   return (
     <li className="archive-row" data-slot="result" data-state={result.active ? "active" : "inactive"} role="button" tabIndex={0} onClick={onClick} onKeyDown={(e) => e.key === "Enter" && onClick()}>
       <div className="archive-row-top" data-slot="metadata">
-        <span className="archive-name">{result.name}</span>
+        <span className="archive-name">{result.name}{linked && " · Side Chat"}</span>
         <StateBadge active={result.active} archived={result.archived} />
       </div>
       <div className="archive-row-sub" data-slot="metadata">

@@ -28,7 +28,10 @@ export async function refreshInputQueries(client: QueryClient, agentId: string) 
   invalidateHeldReads(agentId);
   const filters = { queryKey: ["held", agentId] };
   await client.cancelQueries(filters);
-  await client.invalidateQueries(filters);
+  await Promise.all([
+    client.invalidateQueries(filters),
+    client.invalidateQueries({ queryKey: ["side-chat-link", agentId] }),
+  ]);
 }
 
 // A different latest offer says nothing about this exact receipt. Clear the

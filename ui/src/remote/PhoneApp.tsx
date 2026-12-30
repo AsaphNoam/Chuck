@@ -10,6 +10,7 @@ import { HomeScreen } from "./HomeScreen";
 import { PairScreen, UnpairedScreen } from "./PairScreen";
 import { match, navigate, usePath } from "./router";
 import { AgentScreen } from "./AgentScreen";
+import { SideChatScreen } from "./SideChatScreen";
 import { PhoneSettings } from "./PhoneSettings";
 import { RunScreen } from "./RunScreen";
 import { ProjectScreen } from "./ProjectScreen";
@@ -125,6 +126,8 @@ export function PhoneApp() {
 }
 
 export function screenFor(path: string) {
+  const sideChatId = match(path, "side-chat");
+  if (sideChatId) return <SideChatScreen key={sideChatId} parentId={sideChatId} />;
   const agentId = match(path, "agent");
   if (agentId) return <AgentScreen key={agentId} agentId={agentId} />;
   const projectId = match(path, "project");

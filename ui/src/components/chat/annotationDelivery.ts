@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { sendAnnotations, validateAnnotations } from "../../api/client";
+import { resumeAgent, sendAnnotations, validateAnnotations } from "../../api/client";
 import type { AgentState, AnnotationBatch } from "../../api/types";
 import { annotationAnchor, annotationBatch } from "../../lib/annotations";
 import { useAnnotationStore } from "../../store/annotationStore";
 import { readHeldRecovery } from "../../lib/heldMessage";
+import type { Creation, CreationCommand } from "../../features/sideChat/api";
 
-export type AnnotationTarget = "self" | "agent" | "new";
+export type AnnotationTarget = "self" | "agent" | "new" | "side-chat";
 
 export type AnnotationDelivery = ReturnType<typeof useAnnotationDelivery>;
 
@@ -16,12 +17,13 @@ export type AnnotationDelivery = ReturnType<typeof useAnnotationDelivery>;
 // with whoever keeps it mounted, so moving the tray between presentations does
 // not reset a send in flight or a launched recipient awaiting retry
 // (TS-08.R129, R134). Drafts stay in annotationStore.
-export function useAnnotationDelivery({ sourceId, sourceActive, source, recipients, connected = true, onLaunchDelivered, onNotice, onSelfDelivered }: {
+export function useAnnotationDelivery({ sourceId, sourceActive, source, recipients, sideChats = [], connected = true, onLaunchDelivered, onNotice, onSelfDelivered }: {
   sourceId: string;
   sourceActive: boolean;
   source: AgentState | undefined;
   /** Running chat agents other than the source. */
   recipients: AgentState[];
+  sideChats?: AgentState[];
   /** False while the phone is disconnected: nothing new is sent (FS-13.R29). */
   connected?: boolean;
   /** Runs once a launched agent acknowledged delivery; the launch never navigates. */
@@ -50,6 +52,7 @@ export function useAnnotationDelivery({ sourceId, sourceActive, source, recipien
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showLaunch, setShowLaunch] = useState(false);
+  const [sideBatch, setSideBatch] = useState<AnnotationBatch>();
   const launchBatch = useRef<AnnotationBatch | null>(null);
   const setLaunchBatch = useAnnotationStore((state) => state.setLaunchBatch);
   const launchedAgentId = useAnnotationStore((state) => state.launchedBySource[sourceId] ?? null);
@@ -82,7 +85,10 @@ export function useAnnotationDelivery({ sourceId, sourceActive, source, recipien
   // failed attempt is a deliberate new command rather than a conflicting replay.
   const lastSteer = useRef(false);
   const chooseTarget = (next: AnnotationTarget) => {
-    if (next !== chosenTarget) resetCommand(sourceId);
+    if (next !== chosenTarget) {
+      resetCommand(sourceId);
+      if (next === "side-chat" || chosenTarget === "side-chat") setRecordSource(next !== "side-chat");
+    }
     setChosenTarget(next);
     setDeliveryTarget(sourceId, next, recipientId);
   };
@@ -133,6 +139,37 @@ export function useAnnotationDelivery({ sourceId, sourceActive, source, recipien
     const blank = (drafts ?? []).find((draft) => !draft.instruction.trim());
     if (blank) {
       setError(`${annotationAnchor(blank)} needs an instruction.`);
+      return;
+    }
+    if (target === "side-chat") {
+      const state = useAnnotationStore.getState();
+      const saved = state.launchBatchBySource[sourceId];
+      if (saved?.target.link_version && saved.command_id === state.commandBySource[sourceId] &&
+          saved.target.agent_id === recipientId) {
+        await deliver(recipientId, false, saved);
+        return;
+      }
+      const child = sideChats.find((item) => item.agent_id === recipientId);
+      if (recipientId === "new") {
+        setSideBatch(batch());
+      } else if (!child?.side_chat) {
+        setError("Choose a linked Side Chat.");
+      } else if (!child.running) {
+        setError(`Resume ${child.name} before sending.`);
+      } else {
+        const draft = batch(child.agent_id);
+        const submitted = {
+          ...draft, omit_source_record: !recordSource,
+          target: { ...draft.target, link_version: child.side_chat.link_version },
+        };
+        try {
+          setLaunchBatch(sourceId, submitted);
+        } catch {
+          setError("Chuck could not save the selected recipient and batch for recovery.");
+          return;
+        }
+        await deliver(child.agent_id, false, submitted);
+      }
       return;
     }
     if (target === "new") {
@@ -191,5 +228,20 @@ export function useAnnotationDelivery({ sourceId, sourceActive, source, recipien
     if (!open) launchBatch.current = null;
     setShowLaunch(open);
   };
-  return { sourceId, sourceActive, source, recipients, connected, target, setTarget: chooseTarget, recipientId, setRecipientId: chooseRecipient, recordSource, setRecordSource, sending: sending || showLaunch, error, showLaunch, setShowLaunch: dismissLaunch, launchedAgentId, send, canSteer, steer: () => send(true), onLaunched };
+  const onSideCreated = (result: Creation, command: CreationCommand) => {
+    if (!command.annotation || result.input_pending) return;
+    discardSent(sourceId, command.annotation.annotations);
+    if (!current()) return;
+    setSideBatch(undefined);
+    deliveredRef.current?.(result.child_agent_id);
+  };
+  const resumeSideChat = async (id: string) => {
+    if (!connected || !sideChats.some((child) => child.agent_id === id) || sending) return;
+    setSending(true);
+    setError(null);
+    try { await resumeAgent(id); }
+    catch (failure) { if (current()) setError(failure instanceof Error ? failure.message : "Could not resume the Side Chat."); }
+    finally { if (current()) setSending(false); }
+  };
+  return { sourceId, sourceActive, source, recipients, connected, target, setTarget: chooseTarget, recipientId, setRecipientId: chooseRecipient, recordSource, setRecordSource, sending: sending || showLaunch, error, showLaunch, setShowLaunch: dismissLaunch, launchedAgentId, send, canSteer, steer: () => send(true), onLaunched, sideChats, sideBatch, onSideCreated, closeSideBatch: () => setSideBatch(undefined), resumeSideChat };
 }

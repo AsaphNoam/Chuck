@@ -47,6 +47,7 @@ export interface AttachmentCapabilities {
 }
 
 export interface AgentState {
+  side_chat?: import("../features/sideChat/api").SideChatLink;
   agent_id: string;
   name: string;
   role: string;
@@ -243,6 +244,8 @@ export interface TranscriptEvent {
   message_id?: string;
   request_id?: string;
   echo_after_seq?: number;
+  status_request_id?: string;
+  status_check?: boolean;
   text?: string;
   delta?: string;
   // A permission request folds its decision; a question_request folds its outcome.
@@ -287,6 +290,7 @@ export interface AnnotationTarget {
   agent_id?: string;
   /** Self target only: deliver into the running turn (FS-13.R37). */
   steer?: boolean;
+  link_version?: number;
 }
 
 export interface AnnotationBatch {

@@ -13,6 +13,8 @@ import { personaIdentityLabel } from "../lib/personas";
 import { navigate } from "./router";
 import { PhoneSheet } from "./PhoneSheet";
 import { NewAgentForm } from "./NewAgentForm";
+import { AnnotationSideChat } from "../features/sideChat/AnnotationSideChat";
+import { eligibleSideChatParent } from "../features/sideChat/placement";
 
 const noDrafts: AnnotationDraft[] = [];
 
@@ -25,11 +27,13 @@ export function usePhoneAnnotationDelivery(sourceId: string, agent: AgentState |
   const recipients = Object.values(agents).filter(
     (other) => other.agent_id !== sourceId && other.running && other.interface === "chat" && !other.archived,
   );
+  const sideChats = Object.values(agents).filter((other) => other.side_chat?.active && other.side_chat.parent_agent_id === sourceId && !other.archived);
   return useAnnotationDelivery({
     sourceId,
     sourceActive: !!agent && !agent.archived,
     source: agent,
     recipients,
+    sideChats,
     connected,
     ...feedback,
     onLaunchDelivered: (agentId) => navigate(`/agent/${encodeURIComponent(agentId)}`),
@@ -95,7 +99,7 @@ function PhoneAnnotationSheet({ delivery, focusNewest, onClose }: { delivery: An
   const discard = useAnnotationStore((state) => state.discard);
   const list = useRef<HTMLOListElement>(null);
   // The sheet mounts on each opening, so reopening resets the choice (FS-13.R34).
-  const choices = useProjectFirst({ items: recipients, project: source?.project, selected: recipientId, clearSelected: () => setRecipientId(""), resetKey: sourceId });
+  const choices = useProjectFirst({ items: recipients, project: source?.project, selected: target === "agent" ? recipientId : "", clearSelected: () => setRecipientId(""), resetKey: sourceId });
 
   // A new capture opens the sheet at its instruction, never on Discard.
   const newestField = () => {
@@ -147,8 +151,9 @@ function PhoneAnnotationSheet({ delivery, focusNewest, onClose }: { delivery: An
               ["self", "This agent"],
               ["agent", "Another agent"],
               ["new", "New agent"],
+              ["side-chat", "Side Chat"],
             ] as const
-          ).map(([value, label]) => (
+          ).filter(([value]) => value !== "side-chat" || (source && eligibleSideChatParent(source))).map(([value, label]) => (
             <button
               key={value}
               type="button"
@@ -162,6 +167,7 @@ function PhoneAnnotationSheet({ delivery, focusNewest, onClose }: { delivery: An
             </button>
           ))}
         </div>
+        {target === "side-chat" && <AnnotationSideChat delivery={delivery} />}
         {!sourceActive && <p className="phone-meta">This agent is archived, so it cannot receive its own annotations.</p>}
         {target === "agent" && <IncludeOtherProjects className="phone-check" checked={choices.includeOthers} onChange={choices.setIncludeOthers} disabled={sending} />}
         {target === "agent" &&

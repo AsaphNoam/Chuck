@@ -34,7 +34,7 @@ describe("Group actions", () => {
     expect(screen.getByRole("dialog", { name: "Archive group “Ungrouped”?" })).toHaveTextContent("2 members · 1 running");
     fireEvent.click(screen.getByRole("button", { name: "Archive group" }));
     await screen.findByRole("status");
-    expect(bodies).toEqual([{ group: "" }]);
+    expect(bodies).toEqual([{ group: "", expected_agent_ids: ["a", "b"] }]);
     expect(screen.getByRole("status")).toHaveTextContent("group “Ungrouped”");
   });
 
@@ -60,7 +60,7 @@ describe("Group actions", () => {
     expect(screen.getByRole("dialog", { name: "Archive group “Ungrouped (no group)”?" })).toHaveTextContent("Group: Ungrouped (no group), agents with no group.");
     fireEvent.click(screen.getByRole("button", { name: "Archive group" }));
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Archive group “Ungrouped (no group)” in My App"));
-    expect(bodies).toEqual([{ group: "Ungrouped" }, { group: "" }]);
+    expect(bodies).toEqual([{ group: "Ungrouped", expected_agent_ids: ["named"] }, { group: "", expected_agent_ids: ["loose"] }]);
   });
 
   it("confirms scope with Cancel focused and retains named partial results", async () => {
@@ -76,7 +76,7 @@ describe("Group actions", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
     fireEvent.click(screen.getByRole("button", { name: "Archive group" }));
     await screen.findByText("Reviewer: Could not save");
-    expect(bodies).toEqual([{ group: "work/review" }]);
+    expect(bodies).toEqual([{ group: "work/review", expected_agent_ids: ["a", "b"] }]);
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("1 succeeded, 1 failed");
   });

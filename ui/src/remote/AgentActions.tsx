@@ -5,6 +5,8 @@ import { ConfirmDialog } from "../components/ui";
 import { AgentManagement } from "./AgentManagement";
 import { PhoneSheet } from "./PhoneSheet";
 import { StopAgentDialog } from "./StopAgentDialog";
+import { linkedChildren, sideChatConflict } from "../features/sideChat/placement";
+import { ArchiveLinkedChats } from "../features/sideChat/ArchiveLinkedChats";
 import { useConnection } from "./connection";
 import { navigate, navigationFromHere } from "./router";
 import { hostNoun } from "../lib/host";
@@ -43,7 +45,9 @@ export function AgentPress({ onOpen, children }: { onOpen: () => void; children:
 }
 
 export function AgentActions({ agentId, onClose }: { agentId: string; onClose: () => void }) {
-  const agent = useConnection((state) => state.agents[agentId]);
+  const agents = useConnection((state) => state.agents);
+  const agent = agents[agentId];
+  const children = linkedChildren(agents, agentId);
   const offline = useConnection((state) => state.link !== "connected");
   const [action, setAction] = useState<"rename" | "group" | "runtime" | null>(null);
   const [confirm, setConfirm] = useState<"stop" | "archive" | null>(null);
@@ -56,7 +60,7 @@ export function AgentActions({ agentId, onClose }: { agentId: string; onClose: (
     if (offline || busy) return;
     setBusy(true); setError(null);
     try { const result = await fn(); after?.(result); onClose(); }
-    catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+    catch (err) { setError(sideChatConflict(err, agents)); }
     finally { setBusy(false); }
   };
   const disabled = offline || busy;
@@ -69,7 +73,7 @@ export function AgentActions({ agentId, onClose }: { agentId: string; onClose: (
       <button type="button" disabled={disabled || !agent.running || agent.interface !== "chat"} title={agent.running && agent.interface === "chat" ? undefined : "A running chat agent is required"} onClick={() => setAction("runtime")}>Switch runtime</button>
       <button type="button" disabled={disabled || !agent.clone?.available} title={agent.clone?.reason} onClick={() => { const go = navigationFromHere(); void act(() => cloneAgent(agentId), (result) => go(`/agent/${encodeURIComponent((result as { agent: { agent_id: string } }).agent.agent_id)}`)); }}>Clone</button>
       {agent.clone && !agent.clone.available && <p className="phone-meta">{agent.clone.reason}</p>}
-      <button type="button" disabled={disabled} onClick={() => setAction("group")}>Move to group</button>
+      <button type="button" disabled={disabled || agent.side_chat?.active} onClick={() => setAction("group")}>Move to group</button>
       <button type="button" className="ad-button-danger" disabled={disabled} onClick={() => setConfirm("archive")}>Archive</button>
       {!confirm && error && <p className="phone-error" role="alert">{error}</p>}
     </div>}
@@ -81,9 +85,11 @@ export function AgentActions({ agentId, onClose }: { agentId: string; onClose: (
       onCancel={() => setConfirm(null)}
       onStop={() => void act(() => stopAgent(agentId))}
       onArchive={() => void act(() => archiveAgent(agentId))}
+      archiveBlocked={children}
+      onOpenChild={(id) => { navigate(`/agent/${encodeURIComponent(id)}`); onClose(); }}
     />
-    <ConfirmDialog open={confirm === "archive"} title="Archive this agent?" confirmLabel="Archive agent" destructive pending={busy} confirmDisabled={offline} confirmDisabledReason={`Reconnect to the ${hostNoun()} to archive this agent.`} onCancel={() => setConfirm(null)} onConfirm={() => void act(() => archiveAgent(agentId))}>
-      <p>Restore is available on the desktop.</p>
+    <ConfirmDialog open={confirm === "archive"} title="Archive this agent?" confirmLabel="Archive agent" destructive pending={busy} confirmDisabled={offline || children.length > 0} confirmDisabledReason={offline ? `Reconnect to the ${hostNoun()} to archive this agent.` : undefined} onCancel={() => setConfirm(null)} onConfirm={() => void act(() => archiveAgent(agentId))}>
+      {children.length ? <ArchiveLinkedChats children={children} onOpen={(id) => { navigate(`/agent/${encodeURIComponent(id)}`); onClose(); }} /> : <p>Restore is available on the desktop.</p>}
       {error && <p className="phone-error" role="alert">{error}</p>}
     </ConfirmDialog>
   </PhoneSheet>;

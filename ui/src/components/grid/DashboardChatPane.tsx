@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useProjects } from "../../api/config";
 import { sseClient } from "../../api/sse";
@@ -10,11 +10,21 @@ import { useHeldProjection } from "../chat/useHeldProjection";
 import { RevealInFinderProvider } from "../../lib/revealInFinder";
 import type { FileLink } from "../chat/renderers/filePath";
 import { CONVERSATION_FILE_KEYS, writeFileTarget } from "../../features/fileTabs/useFileTabRoute";
+import { SideChatControls } from "../../features/sideChat/SideChatControls";
+import { sideChatDesktopPath } from "../../features/sideChat/SideChatPicker";
+import { useUiStore } from "../../store/uiStore";
+import { resumeAgent } from "../../api/client";
+import { agentStatus } from "../../lib/agentStatus";
 
-export function DashboardChatPane({ agent }: { agent: AgentState }) {
+export function DashboardChatPane({ agent, sideChatParent }: { agent: AgentState; sideChatParent?: AgentState }) {
   const events = useTranscriptStore((state) => state.byAgent[agent.agent_id] ?? []);
   const navigate = useNavigate();
   const { data: projects } = useProjects();
+  const [reveal, setReveal] = useState<{ seq: number } | null>(null);
+  const pane = useRef<HTMLDivElement>(null);
+  const offline = useUiStore((state) => state.connection !== "open");
+  const [resuming, setResuming] = useState(false);
+  const [resumeError, setResumeError] = useState("");
 
   useEffect(() => sseClient.registerOpenAgent(agent.agent_id), [agent.agent_id]);
   useHeldProjection(agent.agent_id, agent);
@@ -29,7 +39,14 @@ export function DashboardChatPane({ agent }: { agent: AgentState }) {
   };
 
   return (
-    <div className="dashboard-chat-pane" data-slot="chat-pane" data-agent-pane={agent.agent_id}>
+    <div ref={pane} className="dashboard-chat-pane" data-slot="chat-pane" data-agent-pane={agent.agent_id}>
+      {sideChatParent && <>
+        <p><strong>{agent.name}</strong> · {agentStatus(agent).label}</p>
+        <SideChatControls agent={agent} parentName={sideChatParent.name} parentPath={sideChatDesktopPath} offline={offline} reveal={(seq) => {
+          setReveal({ seq });
+          requestAnimationFrame(() => pane.current?.querySelector(`[data-seq="${seq}"]`)?.scrollIntoView?.({ block: "nearest" }));
+        }} />
+      </>}
       <RevealInFinderProvider agentId={agent.agent_id}>
         <TranscriptView
           agentId={agent.agent_id}
@@ -40,11 +57,18 @@ export function DashboardChatPane({ agent }: { agent: AgentState }) {
           busy={agent.state === "busy"}
           onOpenFile={openOnAgentScreen}
           taskControl={agent.running && Boolean(agent.runtime_capabilities?.background_task_stop)}
+          reveal={reveal}
         />
       </RevealInFinderProvider>
       <div className="dashboard-chat-composer">
         <p className="dashboard-chat-recipient" title={agent.name}>{agent.name}</p>
-        <Composer agentId={agent.agent_id} busy={agent.state === "busy" || agent.state === "waiting_input"} variant="dashboard" attachmentCapabilities={agent.attachment_capabilities} />
+        {(!sideChatParent || agent.running) && <Composer agentId={agent.agent_id} busy={agent.state === "busy" || agent.state === "waiting_input"} variant="dashboard" attachmentCapabilities={agent.attachment_capabilities} />}
+        {sideChatParent && !agent.running && <button type="button" className="ad-button-primary" disabled={offline || resuming} onClick={() => {
+          setResuming(true);
+          setResumeError("");
+          void resumeAgent(agent.agent_id).catch((failure: Error) => setResumeError(failure.message)).finally(() => setResuming(false));
+        }}>Resume {agent.name}</button>}
+        {resumeError && <p role="alert">{resumeError}</p>}
       </div>
     </div>
   );

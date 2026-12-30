@@ -35,6 +35,7 @@ export function normalizeEvent(event: TranscriptEvent): TranscriptEvent {
       ...(event.point ? { point: event.point } : {}),
       ...(event.fork_target ? { fork_target: event.fork_target } : {}),
       ...(event.outcome ? { outcome: event.outcome } : {}),
+      ...(event.status_request_id ? { status_request_id: event.status_request_id } : {}),
     };
     return { kind: type, seq: event.seq, ts: event.ts, ...scope, ...(data as Record<string, unknown>), ...fork };
   }
@@ -224,7 +225,7 @@ export function appendRenderedEvent(events: TranscriptEvent[], event: Transcript
   }
   const last = events[events.length - 1];
   // A native child's text is its own passage, never merged into the root's.
-  if (kindOf(event) === "assistant_text" && last && kindOf(last) === "assistant_text" && last.activity_id === event.activity_id) {
+  if (kindOf(event) === "assistant_text" && last && kindOf(last) === "assistant_text" && last.activity_id === event.activity_id && last.status_request_id === event.status_request_id) {
     const previousSources = (last.search_sources ?? (last.seq == null ? [] : [{ seq: last.seq, start: 0, end: String(textOf(last)).length }])) as Array<{ seq: number; start: number; end: number }>;
     const nextSources = (event.search_sources ?? []) as Array<{ seq: number; start: number; end: number }>;
     events[events.length - 1] = {

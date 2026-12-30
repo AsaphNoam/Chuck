@@ -9,6 +9,7 @@ import { useAgentStore } from "../../store/agentStore";
 import { useTranscriptStore } from "../../store/transcriptStore";
 import { groupCollapsed, useUiStore } from "../../store/uiStore";
 import { AgentCard } from "./AgentCard";
+import { placeSideChats } from "../../features/sideChat/placement";
 import { CardContextMenu } from "./CardContextMenu";
 import { DensityMenu } from "./DensityMenu";
 import { DashboardChatPane } from "./DashboardChatPane";
@@ -397,6 +398,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
           <div className="group-stack" data-slot="groups" data-drop={refusedDrop ? "refused" : undefined} onKeyDown={cyclePaneFocus}>
             {grouped.map((group) => {
               const collapsed = groupCollapsed({ groupLayout, projectGroupLayout }, group.key, projectID);
+              const { roots, children } = placeSideChats(group.agents);
               return (
                 <GroupDropSection group={group.key} disabled={moving} key={group.key}>
                 <section className={`agent-group${dropGroup === group.key ? " agent-group-drop" : ""}`} data-ui="agent-group" data-agent-group={group.key} data-state={collapsed ? "collapsed" : "expanded"} aria-label={`Group ${group.label}`}>
@@ -419,11 +421,12 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
                       {[true, false].map((running) => (
                         // SortableContext renders no element of its own, so the cards
                         // below stay direct children of the grid track.
-                        <SortableContext key={running ? "running" : "stopped"} items={blockIDs(group.agents, running)} strategy={running ? rectSortingStrategy : () => null}>
-                          {group.agents.filter((agent) => agent.running === running).map((agent) => (
+                        <SortableContext key={running ? "running" : "stopped"} items={blockIDs(roots, running)} strategy={running ? rectSortingStrategy : () => null}>
+                          {roots.filter((agent) => agent.running === running).map((agent) => (
                             <LiveAgentCard
                               key={agent.agent_id}
                               agent={agent}
+                              sideChats={children.get(agent.agent_id)}
                               projectTitle={projectTitleFor(projects.data, agent.project)}
                               showProject={!projectID}
                               expanded={expanded.includes(agent.agent_id)}
