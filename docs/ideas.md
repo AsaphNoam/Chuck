@@ -10,14 +10,6 @@ work. The specifications describe the product today; this file does not.
 Start with help the operator can request. Measure the cost of missed interventions before
 adding background model calls or automatic control.
 
-- **Contextual supervision through sidecars — first candidate.** Add **Catch me up** to an
-  active agent's card and chat. Show a private summary of changes since the last update
-  (first use starts at the current assignment or turn), current activity, blockers and decisions
-  needed. Link claims to transcript events, diffs or test results. Distinguish observed activity
-  from inferred intent. Show “as of” time, reuse the last answer until Refresh and flag newer
-  activity. Use the [sidecar](specs/features/FS-24-contextual-sidecars.md) with a safe fork
-  or bounded transcript evidence while the parent works. Offer a private follow-up question.
-  Sending guidance to the worker is a separate, explicit action. No periodic polling by a model.
 - **Cross-agent conflict detection and intervention.** Offer a separate
   [worktree project](specs/features/FS-19-worktree-projects.md) before independent writing
   starts. Within a shared checkout, surface concurrent edits to the same region with both
@@ -56,7 +48,7 @@ adding background model calls or automatic control.
    cases and estimated avoidable agent-minutes. Time after a flag is an upper bound, not savings.
    Build a loop warning if repeats reliably predict useful interventions. Add budget check-ins
    only if time alone catches enough additional costly cases. If long runs are productive and
-   people mainly want updates, prioritize Catch me up.
+   people mainly want updates, use [Side Chat status](specs/features/FS-25-side-chat.md).
 
 ### Other new ideas
 

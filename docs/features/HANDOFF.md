@@ -52,8 +52,8 @@ Follow the selected skill. Archives are not live queues.
   **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. The untracked `website.zip` and `dist/` in the main checkout
   predate this release and were left alone.
-- **Ideas for discussion.** [Parallel supervision](../ideas.md#supervising-parallel-work): Catch me up
-  is the first candidate; nothing is queued. Gemini CLI onboarding is deferred on the
+- **Ideas for discussion.** [Parallel supervision](../ideas.md#supervising-parallel-work)
+  covers conflicts and possible interventions. Gemini CLI onboarding is deferred on the
   [ACP wait-list](../ideas.md#acp-wait-list).
 - **Checks.** Unset CHUCK_RUNTIME_ROOT; use GOFLAGS=-p=1 and a writable isolated GOCACHE.
   Full Go suites need loopback-capable execution.
