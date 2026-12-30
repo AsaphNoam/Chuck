@@ -306,6 +306,51 @@ func CompletePrefixWithBudget(home, agentID string, budget io.Writer) (int64, er
 	return n, nil
 }
 
+// PrefixTailSeq returns the sequence of the last physical record in a prefix
+// captured by CompletePrefix, including records a history fold would hide. It
+// reads backward from the end only, and charges those bytes to budget. An
+// empty prefix has sequence 0.
+func PrefixTailSeq(home, agentID string, limit int64, budget io.Writer) (int64, error) {
+	if limit == 0 {
+		return 0, nil
+	}
+	f, err := os.Open(transcriptPath(home, agentID))
+	if errors.Is(err, os.ErrNotExist) {
+		return 0, ErrPrefixUnavailable
+	}
+	if err != nil {
+		return 0, fmt.Errorf("transcript: open tail: %w", err)
+	}
+	defer f.Close()
+	start, err := completeLengthObserved(f, limit-1, func(p []byte) error { _, err := budget.Write(p); return err })
+	if err != nil {
+		return 0, fmt.Errorf("transcript: read tail: %w", err)
+	}
+	// seq precedes data in every record, so an oversized payload is not decoded.
+	dec := json.NewDecoder(io.NewSectionReader(f, start, limit-start))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return 0, ErrPrefixUnavailable
+	}
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return 0, ErrPrefixUnavailable
+		}
+		if key == "seq" {
+			var seq int64
+			if err := dec.Decode(&seq); err != nil {
+				return 0, ErrPrefixUnavailable
+			}
+			return seq, nil
+		}
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return 0, ErrPrefixUnavailable
+		}
+	}
+	return 0, ErrPrefixUnavailable
+}
+
 // ForEachFilePrefix streams the first limit bytes of agentID's transcript,
 // which must end on a record boundary. It returns ErrPrefixUnavailable when
 // the file no longer holds that prefix.

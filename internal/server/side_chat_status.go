@@ -94,7 +94,7 @@ func (s *Server) handleSideChatFollowCommand(w http.ResponseWriter, r *http.Requ
 			return
 		}
 		if found {
-			writeJSON(w, http.StatusOK, s.sideChatContextProjection(replayed))
+			writeJSON(w, http.StatusOK, s.sideChatContextProjection(r.Context(), replayed))
 			return
 		}
 		if !link.Active || link.LinkVersion != req.LinkVersion {
@@ -126,7 +126,7 @@ func (s *Server) handleSideChatFollowCommand(w http.ResponseWriter, r *http.Requ
 		s.publishInputRecoveryChanged(link.ChildAgentID, "")
 		_, _ = s.stateMgr.Touch(link.ChildAgentID)
 	}
-	writeJSON(w, http.StatusOK, s.sideChatContextProjection(after))
+	writeJSON(w, http.StatusOK, s.sideChatContextProjection(r.Context(), after))
 }
 
 type sideChatContextProjection struct {
@@ -145,7 +145,7 @@ type sideChatContextProjection struct {
 	Gaps              []string                    `json:"gaps,omitempty"`
 }
 
-func (s *Server) sideChatContextProjection(link state.SideChatLink) sideChatContextProjection {
+func (s *Server) sideChatContextProjection(ctx context.Context, link state.SideChatLink) sideChatContextProjection {
 	out := sideChatContextProjection{SideChatLink: link, FollowState: "off"}
 	out.PendingStatus, _ = s.stateStore.SideChatStatusPending(link.ChildAgentID)
 	if status, err := s.stateStore.LatestSideChatStatus(link.ChildAgentID, strconv.FormatInt(link.LinkVersion, 10)); err == nil && status.Phase != "" {
@@ -196,7 +196,12 @@ func (s *Server) sideChatContextProjection(link state.SideChatLink) sideChatCont
 		out.Suspended = true
 		out.Reason = "The parent conversation was revised."
 	default:
-		if parent, err := s.stateStore.ReadSession(link.ParentAgentID); err == nil {
+		ctx, cancel := context.WithTimeout(ctx, sideChatScanTimeout)
+		defer cancel()
+		if _, err := s.checkedSideChatPrefix(ctx, link.ParentAgentID); err != nil {
+			out.FollowState = "unavailable"
+			out.Reason = "Parent history is missing or incomplete. Last reliable point: event " + strconv.FormatInt(out.CoveredSeq, 10) + ". Retry after it is restored, or turn Follow Parent off."
+		} else if parent, err := s.stateStore.ReadSession(link.ParentAgentID); err == nil {
 			out.NewerActivity = parent.LastSeq > link.CoveredSeq
 		}
 	}

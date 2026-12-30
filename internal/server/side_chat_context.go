@@ -99,15 +99,19 @@ func (b *sideChatScanBudget) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-func (s *Server) scanSideChatHistory(ctx context.Context, id string, opts transcript.ReadOptions, visit func(runtime.Event) error) (int64, error) {
-	select {
-	case s.sideChatScans <- struct{}{}:
-		defer func() { <-s.sideChatScans }()
-	default:
+// checkedSideChatPrefix pins the parent's journal prefix and proves its
+// physical tail reaches the indexed history. The index never leads the
+// journal, so a shorter or missing file is lost evidence, not an empty or
+// unchanged parent. The last sequence is read before the prefix so concurrent
+// appends cannot look like loss, and the physical record is compared because
+// revision folding can hide it. Only the tail is read.
+func (s *Server) checkedSideChatPrefix(ctx context.Context, id string) (int64, error) {
+	session, err := s.stateStore.ReadSession(id)
+	if err != nil {
 		return 0, errSideChatEvidence
 	}
-	budget := sideChatScanBudget{ctx: ctx, remaining: 64 << 10}
-	prefix, err := transcript.CompletePrefixWithBudget(s.configStore.Home(), id, &budget)
+	home := s.configStore.Home()
+	prefix, err := transcript.CompletePrefixWithBudget(home, id, &sideChatScanBudget{ctx: ctx, remaining: 64 << 10})
 	if err != nil {
 		return 0, errSideChatEvidence
 	}
@@ -117,6 +121,24 @@ func (s *Server) scanSideChatHistory(ctx context.Context, id string, opts transc
 	unconfirmed, err := journal.UnconfirmedSeq()
 	if err != nil || unconfirmed != 0 {
 		return 0, errSideChatEvidence
+	}
+	tail, err := transcript.PrefixTailSeq(home, id, prefix, &sideChatScanBudget{ctx: ctx, remaining: sideChatScanBytes})
+	if err != nil || tail < session.LastSeq {
+		return 0, errSideChatEvidence
+	}
+	return prefix, nil
+}
+
+func (s *Server) scanSideChatHistory(ctx context.Context, id string, opts transcript.ReadOptions, visit func(runtime.Event) error) (int64, error) {
+	select {
+	case s.sideChatScans <- struct{}{}:
+		defer func() { <-s.sideChatScans }()
+	default:
+		return 0, errSideChatEvidence
+	}
+	prefix, err := s.checkedSideChatPrefix(ctx, id)
+	if err != nil {
+		return 0, err
 	}
 	err = transcript.ForEachFileRecentPrefixContext(ctx, s.configStore.Home(), id, prefix, sideChatScanBytes, opts, visit)
 	return prefix, err
@@ -307,12 +329,6 @@ func (s *Server) readSideChatParent(ctx context.Context, link state.SideChatLink
 	})
 	if err != nil || block.Through < max(since, link.CoveredSeq) {
 		return sideChatParentSnapshot{}, errSideChatEvidence
-	}
-	if prefix == 0 {
-		session, err := s.stateStore.ReadSession(link.ParentAgentID)
-		if err != nil || session.LastSeq > 0 {
-			return sideChatParentSnapshot{}, errSideChatEvidence
-		}
 	}
 	if prefix > sideChatScanBytes && firstSeq > since+1 {
 		block.omit(since+1, firstSeq-1)

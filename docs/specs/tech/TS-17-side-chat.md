@@ -104,6 +104,10 @@ Read consistent active history through that high-water mark with TS-02.R70 foldi
 range selection. Track an unsettled visible input by identity until its resolution, so a
 later confirmation of an earlier sequence cannot disappear behind the cursor. Off retains
 the point. Re-enable does not dispatch. Distinguish stale evidence from an empty interval.
+Before offering or accepting transcript start, publishing or reading evidence, require the
+journal's last physical record to reach the indexed last sequence. Compare the unfolded
+record and read only the tail. A missing or shorter journal is unavailable evidence, never
+an empty or unchanged parent, and precludes Status reuse until it is restored.
 
 **R6 (planned) — Bounded input.** Use the shared transcript reader and authorized history
 references. Stream a bounded recent window (initially 200 relevant events and 32 KiB of

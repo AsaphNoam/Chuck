@@ -27,7 +27,7 @@ func (s *Server) handleSideChatPromote(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	link, err := s.stateStore.SideChatPromotion(id, request.CommandID, request.LinkVersion)
 	if err == nil {
-		writeJSON(w, http.StatusOK, s.sideChatContextProjection(link))
+		writeJSON(w, http.StatusOK, s.sideChatContextProjection(r.Context(), link))
 		return
 	}
 	if !errors.Is(err, state.ErrNotFound) {
@@ -58,7 +58,7 @@ func (s *Server) handleSideChatPromote(w http.ResponseWriter, r *http.Request) {
 	}
 	_, _ = s.stateMgr.Touch(parent)
 	_, _ = s.stateMgr.Touch(id)
-	writeJSON(w, http.StatusOK, s.sideChatContextProjection(link))
+	writeJSON(w, http.StatusOK, s.sideChatContextProjection(r.Context(), link))
 }
 
 func sideChatPromotionError(err error) *runtime.APIError {

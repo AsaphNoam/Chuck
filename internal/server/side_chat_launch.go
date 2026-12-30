@@ -51,7 +51,7 @@ func sideChatHash(value any) string {
 	return hex.EncodeToString(digest[:])
 }
 
-func (s *Server) sideChatParent(id string) (sideChatPlan, error) {
+func (s *Server) sideChatParent(ctx context.Context, id string) (sideChatPlan, error) {
 	if err := s.stateStore.CheckSideChatParent(id); err != nil {
 		return sideChatPlan{}, err
 	}
@@ -88,6 +88,15 @@ func (s *Server) sideChatParent(id string) (sideChatPlan, error) {
 		plan.Transcript = sideChatRoute{Reason: ae.Message}
 	} else {
 		providerPath = selection
+		tailCtx, cancel := context.WithTimeout(ctx, sideChatScanTimeout)
+		_, err := s.checkedSideChatPrefix(tailCtx, id)
+		cancel()
+		if ctx.Err() != nil {
+			return sideChatPlan{}, ctx.Err()
+		}
+		if err != nil {
+			plan.Transcript = sideChatRoute{Reason: "The parent's saved history is missing or incomplete. Restore it, then try again."}
+		}
 	}
 	plan.frozen = sideChatHash([]any{a, frozen, rev, project.FollowUpToken, checkout, providerPath})
 	plan.ID = sideChatHash([]any{plan.frozen, (*runtime.ForkPlan)(nil)})
@@ -119,7 +128,7 @@ func (s *Server) sideChatLaunchSelection(a state.Agent, snap state.SessionSnapsh
 }
 
 func (s *Server) planSideChat(ctx context.Context, id string, discoverNative bool) (sideChatPlan, error) {
-	plan, err := s.sideChatParent(id)
+	plan, err := s.sideChatParent(ctx, id)
 	if err != nil {
 		return plan, err
 	}
@@ -503,7 +512,7 @@ func (s *Server) publishSideChat(ctx context.Context, original sideChatPlan, lin
 		return state.ErrSideChatConflict
 	}
 	defer release()
-	current, err := s.sideChatParent(original.ParentID)
+	current, err := s.sideChatParent(ctx, original.ParentID)
 	if err != nil || !current.Transcript.Available || current.frozen != original.frozen {
 		return state.ErrSideChatConflict
 	}
@@ -598,5 +607,5 @@ func (s *Server) handleSideChatLink(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeNotFound, "Side Chat link is unavailable."))
 		return
 	}
-	writeJSON(w, http.StatusOK, s.sideChatContextProjection(link))
+	writeJSON(w, http.StatusOK, s.sideChatContextProjection(r.Context(), link))
 }
