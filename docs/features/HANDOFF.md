@@ -29,8 +29,11 @@ Follow the selected skill. Archives are not live queues.
 ## Current position
 
 - **v0.34.0 formal candidate (2026-12-30).** See [scope and publisher checks](../archive/state/RELEASE-v0.34.0-notes.md).
-  Next, an independent reviewer owns combined architectural review of the preparation
-  commit. The publisher must verify the receipt and release gate on the final commit.
+  Combined architectural review of `41cb5030` is complete.
+  **Release blocked** on ARCH-POST033-1 in [Review findings](#review-findings).
+  Next, `/fix` owns repair and verified closure in the
+  [receipt](../archive/reviews/architecture/v0.33.0-next.json).
+  The publisher must verify the gate on the final commit.
   Preparation creates no tag and pushes nothing. The [v0.33.0 attempt](../archive/state/HANDOFF-through-2026-12-30.md#v0330-publication-attempt)
   left v0.32.0 as the latest installer release.
 - **v0.34.0 acceptance decisions (2026-12-30).** The operator renewed the Android keyboard and
@@ -1681,6 +1684,29 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### ARCH-POST033 — v0.34.0 combined review at `41cb5030` — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **ARCH-POST033-1** — Side Chat can present missing parent history as current.
+  In `internal/server/side_chat_launch.go`, `sideChatParent` offers transcript start
+  without checking history availability. In `side_chat_context.go`, `readSideChatParent`
+  checks the indexed tail only for a zero-byte prefix. Two identical observations
+  of a shortened file can pass freshness. FS-25.R4/R17/R20, TS-17.R5–R7/R10,
+  INV §§8/19/20.
+  Stop a parent after a completed turn (indexed sequence 4). Move its journal aside.
+  Preflight offered transcript start and creation published a child before releasing
+  the first input unsent. Restore only the first complete line instead. The child
+  received its question with no evidence or gap, examined through 0. Status ran
+  and the next click reused answer 7. Both reproduced with fake ACP and FTS5 under race.
+  Check bounded transcript availability before offering and accepting the route.
+  Reconcile the physical tail with durable history at read time, accounting for
+  active-history folding and legitimate empty histories. Surface loss, preserve
+  accepted input for recovery and prevent Status reuse until evidence is reliable.
+  Exercise both faults before creation and on a linked child, then restore and retry.
+  Keep busy-parent Stop and bounded transcript start independent of native prefix scans.
+  Probe and logs in project resources `architecture-41cb5030/` (`probe.log`,
+  `status.log`, `src/internal/server/architecture_probe_test.go`, set
+  `AUDIT_TRUNCATE=1` for the short file).
 
 ### SIDE-CHAT — [Side Chat and parent status](../ready-changes/side-chat.md) at `b91eb87e..7674fd65` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

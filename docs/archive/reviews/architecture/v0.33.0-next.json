@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "previous_release": "v0.33.0",
+  "reviewed_commit": "41cb50309d2ec3a9c5811df19d6006ddaf78c6e9",
+  "review_complete": true,
+  "reviewer": "Codex, independent combined review, 2026-12-30, tk_24b67687a068c4aa",
+  "coverage": [
+    "Extended v0.32.0-next through its verified repairs and the public v0.33.0 tag. Reviewed the committed candidate in isolation. Local shuffled FTS5 race evidence in Chuck project resources architecture-41cb5030/ includes 29 runtime and state tests (focused.log), 74 server tests (server.log, loopback enabled after sandbox bind refusal), and full transcript, index and agentlife packages (support.log). Separate fault probes reproduced ARCH-POST033-1.",
+    "Recoverable work. SQLite schema 116 owns unpublished identities, creation decisions, links, input receipts and context settlement. Traced startup process proof and uncertain allocation, offline reindex exclusion and private publication. Checked lost New reply, ID reservation on reopen, stopped targets, queue handoff expiry and interrupted annotation recovery. A stopped parent with missing history still produced a published child and an unsent first receipt (probe.log).",
+    "Faithful delivery. ChatRuntime.beginTurn joins direct, held, mail and assignment input to bounded evidence at the provider write. Checked the matching turn trigger, unsettled input revisits, follow changes, queued Status isolation from mail and Steer, annotation adoption and replay after promotion. A shortened journal passed as fresh despite indexed history and led to Status reuse (status.log).",
+    "Progress. Existing task, room, quota and activation owners retain scheduling. Parent activity alone schedules no child turn. Checked borrowed task exit settlement, quota continuation and cancellation fences, queue recovery, shared Status requests, cancellation and claimed checks across promotion. Reused the previous room dispatch and capacity evidence for unchanged schedulers.",
+    "Execution and workspace. No new driver. Agentlife and chat retain claims, composed settings, generation registration, journal, turn budgets, hooks, mailbox, reconciliation and teardown. Checked busy-parent cursor, wrong replay refusal, Stop during native discovery, group archive scope, terminal exclusion including archived links and Switch rollback. Traced Antigravity exact and split selection through launch and load, including ambiguous wire fields. Preparation's signed agy 1.6.6 isolated probe listed 25 models and confirmed gemini-3.6-flash / medium twice with a placeholder key.",
+    "Truthful results and control. Checked paired route allowlist and follow guard, child placement and navigation, draft identity, replay and answer visibility. Reviewed FS-03.R147 timing through initiating mail, Steer and paired annotation projection. Reused existing Chrome desktop and paired-route fake ACP evidence and preparation's 2075 UI tests. SKILL-PICK-IME-1 stays open under the v0.34.0 exception.",
+    "Cost. TestAuditCost measured 11 local parent reads and renders per size with five new 1 KiB assistant deltas. At 100, 5000 and 18000 total events the race-instrumented median was 12.6, 564 and 1681 ms respectively, maximum 1719 ms. Synthetic warm reads without the production deadline, excluding provider latency. Scans bound the recent window to 16 MiB and output to 200 events and 32 KiB. Preflight and dispatch can each incur a read.",
+    "Shipping. v0.32.0 is the installer predecessor. Traced installer guidance, migrations 110 through 116, rollback limits, Ubuntu CI and assembly using shared adapter staging, strict patch hashes and the required explicit agy pass. Preparation logs under release-v0.34.0/preparation-b996b0cd/ cover both Go variants, dist and adapter contracts with stub clients. Pins remain Node 22.22.0, Claude ACP 0.115.1+chuck.1 and Codex ACP 2.13.0+chuck.4. Hosted archives, installation and upgrade remain publisher checks. Signed-in, physical phone, WSL and Ubuntu checks retain their recorded owners and version-specific decisions."
+  ],
+  "findings": [
+    { "id": "ARCH-POST033-1", "severity": "must_fix" },
+    { "id": "SKILL-PICK-IME-1", "severity": "must_fix" }
+  ],
+  "updates": []
+}
