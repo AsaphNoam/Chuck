@@ -6,6 +6,10 @@ gate; remove an entry when its receipt exists. A gate that was run and failed is
 
 ## Side Chat
 
+On 2026-12-30 the operator deferred the two checks below for v0.34.0 only. Both remain owed.
+The provider qualification operator owns the signed-in runs, and the paired-device operator
+owns the physical phone run.
+
 - **FS-25.A5, TS-17.R3:** On signed-in packaged Claude and Codex, verify explicit
   transcript start, independent tool and permission effects, Stop and native resume,
   promotion, and the Status answer. Record separate receipts for native cuts from a
@@ -308,7 +312,8 @@ Keep each route unavailable until its own receipt qualifies it.
   stays intact, and ordinary keyboard correction still works in the following text. The operator
   waived this physical Android check for v0.30.0 on 2026-12-22, for v0.31.0 on 2026-12-24 and
   for v0.32.0 on 2026-12-26. It is resolved by waiver for v0.32.0 and has not been run.
-  On 2026-12-30 the operator renewed the waiver for v0.33.0 only.
+  On 2026-12-30 the operator renewed the waiver separately for v0.33.0 and v0.34.0.
+  Each waiver covers that version only.
   Physical evidence remains owed. Also accept
   a real Codex `$` skill and a Claude command against live
   adapters. Rendered Chromium evidence with a stubbed API: `ui/scripts/skill-names-render.mjs`,
@@ -525,7 +530,8 @@ Antigravity distribution cancelled. Installed Antigravity qualification remains 
   the operator resolved the same rows by waiver for v0.32.0 only, on x64 and ARM64. Those rows
   remain owed and unverified. The Mac row passed.
   On 2026-12-30 the operator renewed the waiver for the desktop, SSH and signed-in provider rows
-  on x64 and ARM64 for v0.33.0 only. These checks remain owed and unverified.
+  on x64 and ARM64 separately for v0.33.0 and v0.34.0. Each waiver covers that version only.
+  These checks remain owed and unverified.
   ARM64 packaged install, adapter and provider start-up, full-text search, a headless dashboard and the fake-provider journey passed on disposable 24.04 and 26.04
   machines on 2026-12-24.
   - **Hosted run: passed 2026-12-26** on the published v0.32.0 archives in the

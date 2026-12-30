@@ -38,8 +38,13 @@ Follow the selected skill. Archives are not live queues.
   [attempt notes](../archive/state/RELEASE-v0.33.0-notes.md)
   and [settled preparation](../archive/state/HANDOFF-through-2026-12-30.md).
   v0.32.0 remains the latest installer release.
-- **Still owed.** None of these has been run. On 2026-12-30 the operator renewed the first two
-  waivers for v0.33.0 only.
+- **v0.34.0 acceptance decisions (2026-12-30).** The operator renewed the Android keyboard and
+  Ubuntu waivers and deferred the signed-in packaged Claude and Codex and physical paired-phone
+  [Side Chat checks](ACCEPTANCE-GATES.md#side-chat), all for v0.34.0 only. The release owner can
+  continue formal preparation and checks, including the combined architectural review. The
+  operator authorized publication of main and v0.34.0 after formal checks. Preserve the public
+  v0.33.0 tag.
+- **Still owed.** None of these has been run.
   - SKILL-PICK-IME-1 on a physical Android phone. The finding stays open.
   - Ubuntu desktop, SSH and signed-in provider [rows](ACCEPTANCE-GATES.md#ubuntu-lts-releases) on
     x64 and ARM64.
@@ -47,7 +52,7 @@ Follow the selected skill. Archives are not live queues.
   - Physical Finder folder drag and live-provider ZIP extraction for folder attachments.
   - The remaining signed-in provider, paired-device and Antigravity
     [gates](ACCEPTANCE-GATES.md), with their existing owners.
-- **Open findings.** The SKILL-PICK-IME-1 gate exception covers v0.33.0 after v0.32.0.
+- **Open findings.** The SKILL-PICK-IME-1 gate exception for v0.34.0 applies after v0.33.0.
   See [Review findings](#review-findings). Older reports under
   **Investigations awaiting evidence** need incident evidence.
 - **Website** stays excluded. The untracked `website.zip` and `dist/` in the main checkout
@@ -2382,7 +2387,7 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
   and canonical saved draft. Independent fix review found no material defects. Physical Android
   keyboard verification remains owed in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md).
   The operator waived this check for v0.30.0 on 2026-12-22, for v0.31.0 on 2026-12-24 and for
-  v0.32.0 on 2026-12-26. The operator renewed it for v0.33.0 on 2026-12-30.
+  v0.32.0 on 2026-12-26. On 2026-12-30 the operator renewed it separately for v0.33.0 and v0.34.0.
   Each waiver covers that version only.
 
   **SKILL-PICK-PAINT-1 repaired.** The active-pick selector now overrides the phone's default
@@ -2394,12 +2399,8 @@ the [ready change](../ready-changes/five-message-chat-queue.md).
 - **Side Chat acceptance.** The provider qualification operator owns the signed-in
   packaged Claude and Codex runs, and the paired-device operator owns the physical
   phone run in the [Side Chat acceptance gates](ACCEPTANCE-GATES.md#side-chat).
-  Full acceptance stays open pending those receipts.
-
-- **v0.34.0 release.** The operator authorized pushing main and v0.34.0 after
-  formal checks. Preserve the public v0.33.0 tag. Preparation is waiting for
-  Side Chat acceptance evidence or an explicit deferral, and for a decision on
-  renewing the Android keyboard and Ubuntu waivers for v0.34.0 only.
+  Full acceptance stays open pending those receipts. The operator deferred these checks
+  for v0.34.0 only.
 
 
 The published `v0.11.0` release body remains empty; its notes are in

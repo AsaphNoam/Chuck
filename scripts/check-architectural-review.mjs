@@ -19,6 +19,7 @@ const releaseExceptions = [
   { release: 'v0.31.0', previous: 'v0.30.0', finding: 'SKILL-PICK-IME-1' },
   { release: 'v0.32.0', previous: 'v0.31.0', finding: 'SKILL-PICK-IME-1' },
   { release: 'v0.33.0', previous: 'v0.32.0', finding: 'SKILL-PICK-IME-1' },
+  { release: 'v0.34.0', previous: 'v0.33.0', finding: 'SKILL-PICK-IME-1' },
 ];
 
 function committed(candidate, path) {
