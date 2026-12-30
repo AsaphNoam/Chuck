@@ -59,12 +59,13 @@ type Server struct {
 	OnReady   func() error
 	OnClosing func() error
 
-	configStore *config.Store
-	stateStore  *state.Store
-	stateMgr    *state.Manager
-	eventBus    *bus.Bus
-	recencyScan chan struct{}
-	registry    *runtime.Registry
+	configStore   *config.Store
+	stateStore    *state.Store
+	stateMgr      *state.Manager
+	eventBus      *bus.Bus
+	recencyScan   chan struct{}
+	sideChatScans chan struct{}
+	registry      *runtime.Registry
 	// lifetime ends when shutdown begins. It bounds background work, including
 	// task starts that outlive the request that committed them (TS-10.R17).
 	// End it through beginShutdown, never by calling cancelLifetime alone.
@@ -322,6 +323,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		stateMgr:                  stateMgr,
 		eventBus:                  eventBus,
 		recencyScan:               make(chan struct{}, 1),
+		sideChatScans:             make(chan struct{}, 4),
 		registry:                  registry,
 		taskGeneration:            registry.Generation,
 		terminal:                  term,
@@ -435,6 +437,7 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 		msg.SetMailRecordSink(s.recordMail)
 		registry.SetQuotaSettlement(s.quota.SettleTurn)
 		registry.SetMessageOutcomeHandler(s.stateStore.SetAttachmentDelivery)
+		registry.SetSideChatPreparer(s.prepareSideChatEvidence)
 		// Queue and recovery projections change with every committed
 		// transition, including Stop and exit releases (TS-03.R99).
 		registry.SetMessageTransitionObserver(func(agentID, requestID, _ string) { s.publishInputRecoveryChanged(agentID, requestID) })
@@ -487,6 +490,9 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 				s.handleQuestionEvent(ev)
 			}
 			if ev.Type == runtime.EvTurnEnd {
+				if ev.StatusRequestID != "" {
+					s.finishSideChatStatus(ev)
+				}
 				outcome, _, _ := runtime.DecodeTurnEnd(ev)
 				if outcome == runtime.TurnQuotaBlocked {
 					return // its exact owner was preserved by quotaTurns

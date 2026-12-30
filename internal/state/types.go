@@ -271,6 +271,8 @@ type AgentState struct {
 	Group     string `json:"group,omitempty"`
 	CreatedAt string `json:"created_at"`
 
+	SideChat *SideChatLink `json:"side_chat,omitempty"`
+
 	Running    bool   `json:"running"`
 	PID        int    `json:"pid,omitempty"`
 	SessionID  string `json:"session_id,omitempty"`

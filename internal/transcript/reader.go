@@ -53,6 +53,11 @@ type ReadOptions struct {
 	// OnWrittenPrompt identifies an admitted chat prompt that crossed its
 	// write fence. Reindexing uses its original search-document boundary.
 	OnWrittenPrompt func(seq int64)
+	// OnPendingPrompt identifies a retained prompt before visibility rewriting.
+	// The callback receives only its locator, including for a hidden prompt.
+	OnPendingPrompt func(seq int64, requestID string, visible bool)
+	// OnPendingSteer reports the original request and its folded outcome.
+	OnPendingSteer func(seq int64, requestID, outcome string)
 }
 
 // historyFold resolves controls against the same fixed prefix as the read.
@@ -309,6 +314,17 @@ func ForEachFilePrefix(home, agentID string, limit int64, opts ReadOptions, visi
 // controls and between reads of the replay pass, so a long prefix cannot hold
 // a caller past its deadline before any event reaches visit.
 func ForEachFilePrefixContext(ctx context.Context, home, agentID string, limit int64, opts ReadOptions, visit func(runtime.Event) error) error {
+	return forEachFilePrefixContext(ctx, home, agentID, limit, 0, opts, visit)
+}
+
+// ForEachFileRecentPrefixContext folds a bounded, newline-aligned suffix of a
+// captured prefix. Every revision affecting a retained event follows that
+// event and remains inside the suffix. The caller reports the omitted prefix.
+func ForEachFileRecentPrefixContext(ctx context.Context, home, agentID string, limit, maxBytes int64, opts ReadOptions, visit func(runtime.Event) error) error {
+	return forEachFilePrefixContext(ctx, home, agentID, limit, maxBytes, opts, visit)
+}
+
+func forEachFilePrefixContext(ctx context.Context, home, agentID string, limit, maxBytes int64, opts ReadOptions, visit func(runtime.Event) error) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -337,13 +353,32 @@ func ForEachFilePrefixContext(ctx context.Context, home, agentID string, limit i
 	if last[0] != '\n' {
 		return ErrPrefixUnavailable
 	}
+	var start int64
+	if maxBytes > 0 && limit > maxBytes {
+		start = limit - maxBytes
+		tail := cancelableReader{ctx: ctx, reader: io.NewSectionReader(f, start, maxBytes)}
+		br := bufio.NewReaderSize(tail, 64*1024)
+		for {
+			fragment, err := br.ReadSlice('\n')
+			start += int64(len(fragment))
+			if err == nil {
+				break
+			}
+			if !errors.Is(err, bufio.ErrBufferFull) {
+				return err
+			}
+		}
+	}
+	prefix := func() io.Reader {
+		return cancelableReader{ctx: ctx, reader: io.NewSectionReader(f, start, limit-start)}
+	}
 	var hidden historyFold
 	if !opts.Raw {
-		if hidden, err = scanHistoryFold(cancelableReader{ctx: ctx, reader: io.NewSectionReader(f, 0, limit)}, 0); err != nil {
+		if hidden, err = scanHistoryFold(prefix(), 0); err != nil {
 			return err
 		}
 	}
-	var rd io.Reader = cancelableReader{ctx: ctx, reader: io.NewSectionReader(f, 0, limit)}
+	rd := prefix()
 	if opts.Tee != nil {
 		rd = io.TeeReader(rd, opts.Tee)
 	}
@@ -453,6 +488,11 @@ func forEachBuffered(br *bufio.Reader, opts ReadOptions, hidden historyFold, vis
 					keep = false
 				}
 				if keep && !opts.Raw {
+					if opts.OnPendingPrompt != nil {
+						if requestID, pending := pendingPrompt(ev); pending {
+							opts.OnPendingPrompt(ev.Seq, requestID, hidden.pendingVisible[requestID])
+						}
+					}
 					if hidden.hidesPrompt(ev) {
 						// Keep sequence continuity without exposing an unwritten
 						// prompt or a delivery marker (TS-01.R54).
@@ -472,6 +512,12 @@ func forEachBuffered(br *bufio.Reader, opts ReadOptions, hidden historyFold, vis
 					}
 				}
 				if keep && ev.Type == runtime.EvUserPrompt {
+					if opts.OnPendingSteer != nil && bytes.Contains(ev.Data, []byte(`"steer_pending"`)) {
+						var prompt runtime.UserPromptData
+						if json.Unmarshal(ev.Data, &prompt) == nil && prompt.SteerPending {
+							opts.OnPendingSteer(ev.Seq, prompt.RequestID, hidden.steers[ev.Seq])
+						}
+					}
 					switch hidden.steers[ev.Seq] {
 					case "retracted":
 						// Keep sequence continuity for incremental readers without exposing the text.

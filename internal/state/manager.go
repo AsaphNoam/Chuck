@@ -548,7 +548,10 @@ SELECT
     WHEN r.agent_id IS NOT NULL AND EXISTS (
       SELECT 1 FROM attachment_receipts q WHERE q.agent_id=a.agent_id AND q.question_id IS NOT NULL
       AND q.delivery IN ('claimed','writing')
-    ) THEN 'sending' ELSE '' END
+    ) THEN 'sending' ELSE '' END,
+    COALESCE(l.parent_agent_id,''), COALESCE(l.route,''), COALESCE(l.active,0),
+    COALESCE(l.follow_enabled,0), COALESCE(l.link_version,0), COALESCE(l.parent_revision,0),
+    COALESCE(l.covered_seq,0), COALESCE(l.source_seq,0)
 FROM agents a
 LEFT JOIN running r ON r.agent_id = a.agent_id
 LEFT JOIN status st ON st.agent_id = a.agent_id
@@ -556,9 +559,11 @@ LEFT JOIN sessions s ON s.agent_id = a.agent_id
 LEFT JOIN conversation_health h ON h.agent_id = a.agent_id
 LEFT JOIN terminal_starts ts ON ts.agent_id = a.agent_id
 LEFT JOIN terminal_switches sw ON sw.agent_id = a.agent_id
+LEFT JOIN side_chat_links l ON l.child_agent_id = a.agent_id
 WHERE a.agent_id = ?`, agentID)
 
 	var out AgentState
+	var link SideChatLink
 	var pid sql.NullInt64
 	var sessionID, tty, driver, startedAt, generation sql.NullString
 	var fastAvailable, steeringAvailable sql.NullBool
@@ -574,6 +579,8 @@ WHERE a.agent_id = ?`, agentID)
 		&state, &detail, &lastTrace, &busySince, &contextPct, &contextUsed, &contextSize, &backgroundRunning,
 		&capabilities, &nativeSession, &historyState, &historyReason,
 		&startGeneration, &startReason, &switchPending, &savedDriver, &out.QuestionDispatch,
+		&link.ParentAgentID, &link.Route, &link.Active, &link.FollowEnabled, &link.LinkVersion,
+		&link.ParentRevision, &link.CoveredSeq, &link.SourceSeq,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		if !m.isKnown(agentID) {
@@ -587,6 +594,10 @@ WHERE a.agent_id = ?`, agentID)
 	}
 
 	out.UpdatedAt = now
+	if link.ParentAgentID != "" {
+		link.ChildAgentID, link.Project = out.AgentID, out.Project
+		out.SideChat = &link
+	}
 	out.State = "unknown"
 	if pid.Valid {
 		out.Running = true

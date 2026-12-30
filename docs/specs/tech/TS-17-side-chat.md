@@ -65,6 +65,9 @@ Use normal persistent New and R6–R8 delivery from the start of available histo
 visible in-progress work. Never issue an ordinary Clone against the busy guard, keep a
 parent lifecycle lock over transcript launch, or silently retry native failure as New.
 A changed plan requires renewed selection. Refuse unavailable inherited configuration.
+While a following root turn is still running, take its fork-capable cursor from
+the current runtime's turn state, bound to the exact prompt sequence and
+native session. After the turn settles, use its durable cursor.
 
 **R4 (planned) — Creation and recovery.** Use a caller command ID, canonical payload
 hash, reserved child identity and durable launch phase before allocating. Exact replay
@@ -176,6 +179,14 @@ gaps, pending state, last reliable time, newer activity and answer reference as 
 Keep native handles server-side. Reuse session reads, live invalidations, reconnect hydration
 and authorized discovery. Preserve old clients and default standalone behavior. No new
 peer authority or provider protocol. Bound private traces to IDs, phase and safe reason.
+
+Parent-scoped reads and creation use `/api/sessions/{id}/side-chats`, with
+`/preflight` and `/commands/{command}` for route selection and replay.
+The same POST command can continue adoption of a retained annotation after
+publication. A creation selects exactly one first input: a message, the Status
+shortcut, or a normalized annotation batch. Child-scoped link operations use
+`/api/sessions/{id}/side-chat`. Session state includes optional `side_chat`
+relationship data for both current and promoted agents.
 
 **R12 (planned) — Annotation.** Extend the FS-13 tray and TS-03 annotation command
 receipt with the selected linked target or R4 creation binding, source-recording choice

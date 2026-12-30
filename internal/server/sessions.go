@@ -217,6 +217,7 @@ func (s *Server) handleValidateAnnotations(w http.ResponseWriter, r *http.Reques
 // delivery path for mail and one event shape for replay/search.
 func (s *Server) handleAnnotations(w http.ResponseWriter, r *http.Request) {
 	sourceID := r.PathValue("id")
+	r.Body = http.MaxBytesReader(w, r.Body, remoteBodyLimit)
 	body, err := decodeAnnotationRequest(r.Body)
 	if err != nil {
 		writeAPIError(w, apiError(runtime.CodeValidation, "invalid JSON body"))
@@ -224,6 +225,18 @@ func (s *Server) handleAnnotations(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := validateAnnotations(&body); err != nil {
 		writeAPIError(w, apiError(runtime.CodeValidation, err.Error()))
+		return
+	}
+	if body.Target.LinkVersion != nil || body.Target.CreationCommandID != "" {
+		receipt, ae := s.deliverLinkedAnnotation(sourceID, body, false)
+		if ae != nil {
+			writeAPIError(w, ae)
+			return
+		}
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"accepted": true, "seq": receipt.SourceSeq, "command_id": receipt.CommandID,
+			"effect_id": receipt.EffectID, "agent_id": receipt.TargetAgentID,
+		})
 		return
 	}
 	source, err := s.stateStore.ReadAgent(sourceID)
@@ -414,39 +427,11 @@ func (s *Server) handleAnnotations(w http.ResponseWriter, r *http.Request) {
 	// Omission intent comes from the validated request/hash, never from a zero
 	// receipt sequence: omitted source history is not read, repaired or published.
 	if !body.OmitSourceRecord && commandID != "" {
-		if receipt.SourceSeq > 0 {
-			ev.Seq = receipt.SourceSeq
-		} else {
-			// A canonical append may have completed while the receipt update or
-			// HTTP response was lost. Reconcile its embedded command id before
-			// attempting another append.
-			var found bool
-			readErr := transcript.ForEachFile(s.configStore.Home(), sourceID, transcript.ReadOptions{IncludeMeta: true, Raw: true}, func(candidate runtime.Event) error {
-				if candidate.Type != runtime.EvAnnotation {
-					return nil
-				}
-				var saved runtime.AnnotationData
-				if json.Unmarshal(candidate.Data, &saved) == nil && saved.CommandID == commandID {
-					ev, found = candidate, true
-				}
-				return nil
-			})
-			if readErr != nil && !errors.Is(readErr, os.ErrNotExist) {
-				writeAPIError(w, apiError(runtime.CodeInternal, "cannot reconcile annotation history"))
-				return
-			}
-			if !found {
-				var appendErr error
-				ev, appendErr = s.appendAnnotation(sourceID, body)
-				if appendErr != nil {
-					writeAPIError(w, apiError(runtime.CodeInternal, appendErr.Error()))
-					return
-				}
-			}
-			if err := s.stateStore.SetAnnotationSourceSeq(sourceID, commandID, ev.Seq); err != nil {
-				writeAPIError(w, apiError(runtime.CodeInternal, "annotation recorded; receipt update failed"))
-				return
-			}
+		var ae *runtime.APIError
+		ev, ae = s.recordAnnotationReceipt(receipt, body)
+		if ae != nil {
+			writeAPIError(w, ae)
+			return
 		}
 	} else if !body.OmitSourceRecord {
 		var appendErr error
@@ -611,8 +596,42 @@ func decodeAnnotationRequest(r io.Reader) (runtime.AnnotationData, error) {
 		default:
 			return runtime.AnnotationData{}, fmt.Errorf("omit_source_record must be a boolean")
 		}
+	} else if request.Target.LinkVersion != nil || request.Target.CreationCommandID != "" {
+		request.AnnotationData.OmitSourceRecord = true
 	}
 	return request.AnnotationData, nil
+}
+
+func (s *Server) recordAnnotationReceipt(receipt state.AnnotationReceipt, body runtime.AnnotationData) (runtime.Event, *runtime.APIError) {
+	if receipt.SourceSeq > 0 {
+		return runtime.Event{Seq: receipt.SourceSeq}, nil
+	}
+	sourceID, commandID := receipt.SourceAgentID, receipt.CommandID
+	// Reconcile an append whose receipt update was interrupted.
+	var ev runtime.Event
+	var found bool
+	err := transcript.ForEachFile(s.configStore.Home(), sourceID, transcript.ReadOptions{IncludeMeta: true, Raw: true}, func(candidate runtime.Event) error {
+		if candidate.Type == runtime.EvAnnotation {
+			var saved runtime.AnnotationData
+			if json.Unmarshal(candidate.Data, &saved) == nil && saved.CommandID == commandID {
+				ev, found = candidate, true
+			}
+		}
+		return nil
+	})
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return runtime.Event{}, apiError(runtime.CodeInternal, "cannot reconcile annotation history")
+	}
+	if !found {
+		ev, err = s.appendAnnotation(sourceID, body)
+		if err != nil {
+			return runtime.Event{}, apiError(runtime.CodeInternal, err.Error())
+		}
+	}
+	if err := s.stateStore.SetAnnotationSourceSeq(sourceID, commandID, ev.Seq); err != nil {
+		return runtime.Event{}, apiError(runtime.CodeInternal, "annotation recorded; receipt update failed")
+	}
+	return ev, nil
 }
 
 func annotationPayloadHash(sourceID string, data runtime.AnnotationData) string {
@@ -1189,11 +1208,20 @@ func (s *Server) handleIdentity(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeNotFound, "no such agent: "+id))
 		return
 	}
-	if !s.claimLifecycle(id) {
+	var children []string
+	if body.Group != nil {
+		children, err = s.stateStore.SideChatChildIDs(id, false)
+		if err != nil {
+			writeAPIError(w, apiError(runtime.CodeInternal, "cannot check Side Chat membership"))
+			return
+		}
+	}
+	release, ok := s.claimSideChatLifecycle(append([]string{id}, children...))
+	if !ok {
 		writeAPIError(w, apiError(runtime.CodeConflict, "a lifecycle transition is already in progress"))
 		return
 	}
-	defer s.releaseLifecycle(id)
+	defer release()
 	if ae := s.acquireAgentStart(agent.Project, id); ae != nil {
 		writeAPIError(w, ae)
 		return
@@ -1218,11 +1246,25 @@ func (s *Server) handleIdentity(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, ae)
 			return
 		}
-		agent.Group = group
+		if group != agent.Group {
+			agent.Group = group
+			err = s.stateStore.WriteAgentPlacement(agent, children)
+		} else {
+			err = s.stateStore.WriteAgent(agent)
+		}
+	} else {
+		err = s.stateStore.WriteAgent(agent)
 	}
-	if err := s.stateStore.WriteAgent(agent); err != nil {
+	if errors.Is(err, state.ErrSideChatMembership) {
+		writeAPIError(w, apiError(runtime.CodeConflict, "Side Chat membership changed or this chat must be promoted before moving it."))
+		return
+	}
+	if err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
+	}
+	for _, child := range children {
+		_, _ = s.stateMgr.Touch(child)
 	}
 	if _, err := s.stateMgr.Touch(id); err != nil {
 		s.log.Debug("identity state touch failed", "agent", id, "err", err)

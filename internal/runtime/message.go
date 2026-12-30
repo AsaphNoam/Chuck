@@ -20,6 +20,7 @@ type Message struct {
 	RequestID   string                  `json:"request_id,omitempty"`
 	HeldID      string                  `json:"held_id,omitempty"`
 	Recovery    bool                    `json:"-"`
+	StatusCheck bool                    `json:"-"`
 	// ExpectedRevision is the caller's selector for empty Steer.
 	ExpectedRevision int64 `json:"-"`
 	// claimTurn is the exact receipt claim this message runs under; empty for
@@ -41,7 +42,7 @@ func (m Message) copy() Message {
 	return m
 }
 func (m Message) promptData() UserPromptData {
-	return UserPromptData{Text: m.Text, Attachments: m.Attachments, RequestID: m.RequestID, Supplemental: m.supplemental}
+	return UserPromptData{Text: m.Text, Attachments: m.Attachments, RequestID: m.RequestID, Supplemental: m.supplemental, StatusCheck: m.StatusCheck}
 }
 
 func hold(m Message, seq int64) heldMessage {

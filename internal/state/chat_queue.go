@@ -193,7 +193,7 @@ func (s *Store) ReviseChatQueueEntry(agentID, heldID string, expectedRevision in
 		return r, true, err
 	}
 	res, err := tx.Exec(`UPDATE attachment_receipts SET message_json=?,revision=revision+1,edit_request_id=?,edit_payload_hash=?,updated_at=?
-WHERE agent_id=? AND queue_entry_id=? AND delivery='held' AND revision=?`, messageJSON, editRequestID, editHash, formatTime(time.Now().UTC()), agentID, heldID, expectedRevision)
+WHERE agent_id=? AND queue_entry_id=? AND delivery='held' AND revision=? AND input_kind<>'side_chat_status'`, messageJSON, editRequestID, editHash, formatTime(time.Now().UTC()), agentID, heldID, expectedRevision)
 	if err != nil {
 		return AttachmentReceipt{}, false, err
 	}
@@ -239,6 +239,9 @@ func (s *Store) ClaimChatQueueHead(agentID string, c ChatQueueClaim) (Attachment
 		return AttachmentReceipt{}, false, err
 	}
 	if head.QueueGeneration != c.Generation || c.HeldID != "" && (head.QueueEntryID != c.HeldID || head.Revision != c.Revision) {
+		return AttachmentReceipt{}, false, ErrChatQueueChanged
+	}
+	if c.Steer && head.InputKind == SideChatStatusKind {
 		return AttachmentReceipt{}, false, ErrChatQueueChanged
 	}
 	if c.RequireSinglePending {
@@ -454,6 +457,9 @@ func (s *Store) WithdrawChatQueueEntry(agentID string, w ChatWithdrawal, plainTe
 	now := time.Now().UTC()
 	token, expires := "", time.Time{}
 	delivery := "released"
+	if w.Handoff && r.InputKind == SideChatStatusKind {
+		return AttachmentReceipt{}, "", time.Time{}, ErrChatQueueChanged
+	}
 	if w.Handoff && plainText {
 		delivery, token, expires = "withdrawing", "hand_"+rand.Text(), now.Add(ChatHandoffLease)
 	}

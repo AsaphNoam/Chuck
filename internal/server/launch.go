@@ -101,6 +101,7 @@ func (s *Server) launchClaimed(ctx context.Context, req launchRequest, options l
 type launchOptions struct {
 	AgentID    string
 	Generation string
+	SideChat   bool
 	// FollowUpCollection pins a receipt-owned launch to its accepted project.
 	FollowUpCollection *state.FollowUpCollection
 	// ChuckAware preserves the source session's choice during clone only.
@@ -325,7 +326,7 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 		workspaceID = options.Source.WorkspaceID
 	}
 	cwd := ""
-	privateFork := options.Fork != nil && options.Fork.Antigravity != nil
+	privateFork := options.SideChat || (options.Fork != nil && options.Fork.Antigravity != nil)
 	if privateFork {
 		cwd = options.Source.Cwd
 	} else if workspaceID == "" {
@@ -403,8 +404,12 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 		return runtime.LaunchSpec{}, state.Agent{}, ae
 	}
 	var resolvedEffort string
-	if req.RoomExplicitEffort != nil {
-		resolvedEffort = *req.RoomExplicitEffort
+	explicitEffort := req.RoomExplicitEffort
+	if options.SideChat {
+		explicitEffort = &options.Source.Effort
+	}
+	if explicitEffort != nil {
+		resolvedEffort = *explicitEffort
 		if err := config.ValidateModelEffort(backend, model, resolvedEffort); err != nil {
 			return runtime.LaunchSpec{}, state.Agent{}, apiError(runtime.CodeInvalidField, err.Error())
 		}
@@ -469,6 +474,14 @@ func (s *Server) composeLaunchWithOptions(ctx context.Context, req launchRequest
 		// project text (FS-01.R53); Codex keeps it natively, Claude is given it
 		// on load exactly as the source's own resume would be.
 		snap.SystemPrompt = options.Source.SystemPrompt
+		if options.SideChat {
+			// A parent's frozen persona can end with pipeline instructions
+			// that belong exclusively to an orchestrator's current run.
+			const runPrompt = "Pipeline orchestration instructions\nThe pipeline operator set these shared defaults for every orchestrator in this run."
+			if i := strings.LastIndex(snap.SystemPrompt, runPrompt); i >= 0 {
+				snap.SystemPrompt = strings.TrimSpace(snap.SystemPrompt[:i])
+			}
+		}
 	}
 	var sourceRevision string
 	if fedModel != nil {

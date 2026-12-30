@@ -53,6 +53,7 @@ func queuedMessage(rec state.AttachmentReceipt) (Message, error) {
 		return Message{}, err
 	}
 	m.RequestID, m.HeldID, m.revision, m.afterSeq = rec.RequestID, rec.QueueEntryID, rec.Revision, rec.AfterSeq
+	m.StatusCheck = rec.InputKind == state.SideChatStatusKind
 	return m, nil
 }
 
@@ -170,6 +171,8 @@ func (as *agentState) claimDirectLocked(m *Message, turnID string) error {
 	}
 	if ok {
 		m.claimTurn = turnID
+	} else if m.StatusCheck {
+		return state.ErrSideChatContextChanged
 	}
 	return nil
 }

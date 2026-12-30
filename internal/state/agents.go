@@ -356,6 +356,9 @@ func (s *Store) SetAgentsArchived(ids []string, archived bool) error {
 	}
 	defer tx.Rollback()
 	for _, id := range ids {
+		if err := checkSideChatArchive(tx, id, archived); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(`UPDATE agents SET archived = ? WHERE agent_id = ?`, archived, id); err != nil {
 			return fmt.Errorf("state: update agent archive: %w", err)
 		}
@@ -410,6 +413,9 @@ func (s *Store) RenameProjectGroup(project, group string, ids []string, to strin
 	for _, id := range ids {
 		if _, err := tx.Exec(`UPDATE agents SET grp = ? WHERE agent_id = ?`, to, id); err != nil {
 			return fmt.Errorf("state: update agent group: %w", err)
+		}
+		if err := moveSideChatChildren(tx, id, to); err != nil {
+			return err
 		}
 	}
 	if err := tx.Commit(); err != nil {

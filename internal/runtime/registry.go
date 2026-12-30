@@ -260,7 +260,7 @@ func (r *Registry) start(ctx context.Context, spec LaunchSpec, resume bool) (*Ha
 	if err := r.claimStart(spec.Agent.AgentID, spec.Generation); err != nil {
 		return nil, err
 	}
-	if spec.AntigravityConfig != nil {
+	if spec.AntigravityConfig != nil || spec.SideChat != nil {
 		id, generation := spec.Agent.AgentID, spec.Generation
 		spec.admitConfirmedStart = func(commit func() error, install func()) error {
 			r.mu.Lock()

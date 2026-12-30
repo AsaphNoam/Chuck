@@ -89,6 +89,9 @@ type Event struct {
 	// on transcript reads and live events, so every client surface shows the
 	// decoder's interpretation. Never stored; stop_reason stays the stored label.
 	Outcome string `json:"outcome,omitempty"`
+	// StatusRequestID attributes standalone linked-chat Status output.
+	StatusRequestID  string `json:"status_request_id,omitempty"`
+	StatusEvidenceAt string `json:"status_evidence_at,omitempty"`
 }
 
 // ForkAffordance says whether Edit/Fork from here can end at this turn.
@@ -124,6 +127,7 @@ type AssistantTextData struct {
 // request begins so replay, archive, and full-text search retain both sides of
 // every conversation.
 type UserPromptData struct {
+	StatusCheck  bool                    `json:"status_check,omitempty"`
 	SteerPending bool                    `json:"steer_pending,omitempty"`
 	Text         string                  `json:"text"`
 	Attachments  []attachment.Descriptor `json:"attachments,omitempty"`
@@ -451,8 +455,10 @@ type Annotation struct {
 }
 
 type AnnotationTarget struct {
-	Kind    string `json:"kind"` // "self" | "agent"
-	AgentID string `json:"agent_id,omitempty"`
+	Kind              string `json:"kind"` // "self" | "agent"
+	AgentID           string `json:"agent_id,omitempty"`
+	LinkVersion       *int64 `json:"link_version,omitempty"`
+	CreationCommandID string `json:"creation_command_id,omitempty"`
 	// Steer delivers a self-targeted batch into the running turn (FS-13.R37).
 	Steer bool `json:"steer,omitempty"`
 }

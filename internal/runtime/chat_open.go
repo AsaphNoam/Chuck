@@ -84,7 +84,8 @@ func (c *ChatRuntime) prepareChatProcess(ctx context.Context, spec *LaunchSpec, 
 	as.journals = c.journals
 	as.historyQualification = spec.historyQualification
 	as.chatQualification, as.chatModel = spec.chatQualification, spec.ModelID
-	as.sourcePending.Store(spec.AntigravityConfig != nil)
+	as.sourcePending.Store(spec.AntigravityConfig != nil || spec.SideChat != nil)
+	as.privateSideChat = spec.SideChat != nil
 	as.journal = c.journals.Acquire(as.agentID)
 	as.transport = NewTransport(stdin,
 		func(method string, params json.RawMessage) { c.onNotification(as, method, params) },
@@ -96,6 +97,12 @@ func (c *ChatRuntime) prepareChatProcess(ctx context.Context, spec *LaunchSpec, 
 		c.onTransportClosed(as)
 	}()
 
+	if spec.SideChat != nil {
+		if err := spec.SideChat.RecordProcess(pgid, birth); err != nil {
+			as.settleRefusedSourceStart()
+			return nil, state.ProcessProof{}, err
+		}
+	}
 	if err := c.initializeChat(ctx, as, spec); err != nil {
 		as.settleRefusedSourceStart()
 		return nil, state.ProcessProof{}, err
@@ -131,6 +138,11 @@ func (c *ChatRuntime) initializeChat(ctx context.Context, as *agentState, spec *
 
 func (c *ChatRuntime) openNewChat(ctx context.Context, as *agentState, spec LaunchSpec, params map[string]any) (string, json.RawMessage, error) {
 	const method = "session/new"
+	if spec.SideChat != nil {
+		if err := spec.SideChat.BeginAllocation(); err != nil {
+			return "", nil, err
+		}
+	}
 	res, err := c.startupCall(ctx, as.transport, method, params)
 	if err != nil {
 		return "", nil, c.setupFailure(as, spec, method, err)

@@ -58,6 +58,10 @@ func reindexAgent(db *sql.DB, home, agentID string) error {
 }
 
 func reindexAgentAndCommit(db *sql.DB, home, agentID string, commit func(*sql.Tx) error) error {
+	return reindexAgentWithAdmission(db, home, agentID, commit, nil)
+}
+
+func reindexAgentWithAdmission(db *sql.DB, home, agentID string, prepare func(*sql.Tx) error, admit func(func() error) error) error {
 	var prior int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE agent_id=?`, agentID).Scan(&prior); err != nil {
 		return fatalErr(agentID, "inspect prior snapshot", err)
@@ -190,15 +194,27 @@ func reindexAgentAndCommit(db *sql.DB, home, agentID string, commit func(*sql.Tx
 			}
 		}
 	}
-	if commit != nil {
-		if err := commit(tx); err != nil {
+	if prepare != nil {
+		if err := prepare(tx); err != nil {
 			return fatalErr(agentID, "publish fork", err)
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	commit := tx.Commit
+	if admit != nil {
+		commit = func() error { return admit(tx.Commit) }
+	}
+	if err := commit(); err != nil {
 		return fatalErr(agentID, "commit reindex", err)
 	}
 	return nil
+}
+
+func (ix *Indexer) PublishSideChat(home string, link state.SideChatLink, agent state.Agent, running state.RunningEntry, status state.Status, inputHash string, admit func(func() error) error) error {
+	ix.mu.Lock()
+	defer ix.mu.Unlock()
+	return reindexAgentWithAdmission(ix.db, home, agent.AgentID, func(tx *sql.Tx) error {
+		return state.PublishSideChat(tx, link, agent, running, status, inputHash)
+	}, admit)
 }
 
 func snapshotStatus(prior bool) string {

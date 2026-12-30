@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -32,7 +33,8 @@ type groupActionResult struct {
 }
 
 type groupActionRequest struct {
-	Group *string `json:"group"`
+	Group            *string   `json:"group"`
+	ExpectedAgentIDs *[]string `json:"expected_agent_ids,omitempty"`
 }
 type groupActionResponse struct {
 	Project string              `json:"project"`
@@ -90,12 +92,20 @@ func (s *Server) handleProjectGroupAction(w http.ResponseWriter, r *http.Request
 		}
 	}
 	sort.Strings(ids)
+	archive := strings.HasSuffix(r.URL.Path, "/archive")
+	if body.ExpectedAgentIDs != nil {
+		expected := *body.ExpectedAgentIDs
+		sort.Strings(expected)
+		if !archive || !slices.Equal(expected, ids) {
+			writeAPIError(w, apiError(runtime.CodeConflict, "Group membership changed. Review the current group before confirming archive."))
+			return
+		}
+	}
 	if len(ids) == 0 {
 		writeAPIError(w, apiError(runtime.CodeGroupNotFound, "no agents in group: "+group))
 		return
 	}
 
-	archive := strings.HasSuffix(r.URL.Path, "/archive")
 	results, err := s.groupAction(r.Context(), project, group, ids, archive)
 	if errors.Is(err, errGroupLifecycleBusy) {
 		// Release is all-or-none with respect to lifecycle contention: a 200
@@ -156,6 +166,14 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 		}
 	}
 	for _, id := range editing {
+		if archive {
+			// A parent's Edit owns its lifecycle. Interrupting it here would
+			// stop the parent before the selected children are archived.
+			children, err := s.stateStore.SideChatChildIDs(id, true)
+			if err != nil || len(children) != 0 {
+				return busy()
+			}
+		}
 		if _, _, ae := s.execution.InterruptEdit(ctx, id, agentlife.EditStop); ae != nil || !s.claimLifecycle(id) {
 			return busy()
 		}
@@ -229,6 +247,29 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 			s.execution.EndAgentArchive(projects[id], id)
 		}
 	}()
+	if archive {
+		agents, err := s.stateStore.ListAgents()
+		if err != nil {
+			return nil, err
+		}
+		var current []string
+		for _, agent := range agents {
+			if agent.Project == project && !agent.Archived && strings.TrimSpace(agent.Group) == group {
+				current = append(current, agent.AgentID)
+			}
+		}
+		sort.Strings(current)
+		if !slices.Equal(current, ids) {
+			return nil, errGroupLifecycleBusy
+		}
+		ordered, linked, err := s.sideChatArchiveOrder(ids)
+		if err != nil {
+			return nil, err
+		}
+		if linked {
+			return s.archiveLinkedGroup(ctx, ordered, quotaSnapshots), nil
+		}
+	}
 	results := make([]groupActionResult, len(ids))
 	jobs := make(chan int)
 	workers := len(ids)
@@ -247,7 +288,10 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 					ae = apiError(runtime.CodeConflict, "group action was cancelled")
 				}
 				if ae == nil && archive {
-					ae = s.prepareArchiveMember(ctx, id)
+					ae = s.sideChatParentArchiveGate(id)
+					if ae == nil {
+						ae = s.prepareArchiveMember(ctx, id)
+					}
 				} else if ae == nil {
 					ae = s.stopAgentClaimed(ctx, id)
 				}
@@ -297,6 +341,36 @@ func (s *Server) groupAction(ctx context.Context, project, group string, ids []s
 		}
 	}
 	return results, nil
+}
+
+func (s *Server) archiveLinkedGroup(ctx context.Context, ids []string, quotaSnapshots []state.QuotaControlSnapshot) []groupActionResult {
+	results := make([]groupActionResult, 0, len(ids))
+	var archived []string
+	for _, id := range ids {
+		var ae *runtime.APIError
+		if ctx.Err() != nil {
+			ae = apiError(runtime.CodeConflict, "group action was cancelled")
+		} else {
+			ae = s.archiveAgentClaimed(ctx, id)
+		}
+		result := groupActionResult{AgentID: id, OK: ae == nil}
+		if ae != nil {
+			result.Error = &groupActionError{Code: ae.Code, Message: ae.Message}
+		} else {
+			archived = append(archived, id)
+		}
+		results = append(results, result)
+	}
+	if err := s.quota.SettleArchivedAgents(archived, quotaSnapshots); err != nil {
+		for i := range results {
+			if results[i].OK {
+				results[i].OK = false
+				results[i].Error = &groupActionError{Code: runtime.CodeInternal, Message: "archived but quota cancellation or live publication failed: " + err.Error()}
+			}
+		}
+	}
+	sort.Slice(results, func(i, j int) bool { return results[i].AgentID < results[j].AgentID })
+	return results
 }
 
 // releaseAgents reserves every member before stopping any of them. This keeps
@@ -367,6 +441,17 @@ func (s *Server) handleProjectGroupRename(w http.ResponseWriter, r *http.Request
 	}
 	// Claim every member before changing any, as the identity route does for
 	// one (TS-03.R56), so contention changes nothing.
+	allIDs := append([]string{}, ids...)
+	for _, id := range ids {
+		children, err := s.stateStore.SideChatChildIDs(id, false)
+		if err != nil {
+			writeAPIError(w, apiError(runtime.CodeInternal, "cannot check Side Chat membership"))
+			return
+		}
+		allIDs = append(allIDs, children...)
+	}
+	sort.Strings(allIDs)
+	allIDs = slices.Compact(allIDs)
 	var claimed, leased []string
 	defer func() {
 		for _, id := range leased {
@@ -379,7 +464,7 @@ func (s *Server) handleProjectGroupRename(w http.ResponseWriter, r *http.Request
 	conflict := func() {
 		writeAPIError(w, apiError(runtime.CodeConflict, "a lifecycle transition is already in progress for a group member"))
 	}
-	for _, id := range ids {
+	for _, id := range allIDs {
 		if !s.claimLifecycle(id) {
 			conflict()
 			return
@@ -389,7 +474,7 @@ func (s *Server) handleProjectGroupRename(w http.ResponseWriter, r *http.Request
 	if s.beforeGroupRenameLeases != nil {
 		s.beforeGroupRenameLeases()
 	}
-	for _, id := range ids {
+	for _, id := range allIDs {
 		if ae := s.acquireAgentStart(project, id); ae != nil {
 			conflict()
 			return
@@ -412,7 +497,7 @@ func (s *Server) handleProjectGroupRename(w http.ResponseWriter, r *http.Request
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
-	for _, id := range ids {
+	for _, id := range allIDs {
 		if _, err := s.stateMgr.Touch(id); err != nil {
 			s.log.Debug("group rename state touch failed", "agent", id, "err", err)
 		}

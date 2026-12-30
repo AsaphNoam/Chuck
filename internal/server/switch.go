@@ -134,6 +134,12 @@ func (s *Server) handleSwitchRuntime(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeInvalidField, "invalid interface: "+target.Interface))
 		return
 	}
+	if target.Interface == "terminal" {
+		if ae := s.sideChatTerminalGate(id); ae != nil {
+			writeAPIError(w, ae)
+			return
+		}
+	}
 	// The switch operates on a live agent (cancel → stop → resume). No running row
 	// → nothing to switch.
 	prev, err := s.stateStore.ReadRunning(id)

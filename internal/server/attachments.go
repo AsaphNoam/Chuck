@@ -660,6 +660,10 @@ func (s *Server) handleMessageAction(w http.ResponseWriter, r *http.Request, act
 		}
 	}
 	if action == "prompt" {
+		if err := s.preflightSideChatInput(r.Context(), id, msg); err != nil {
+			writeAPIError(w, sideChatContextError(err))
+			return
+		}
 		op := submission.Send{MapAdmissionError: pipelineAPIError,
 			Store: s.stateStore, Log: s.log, AttachmentStartupErr: s.attachmentStartupErr,
 			AdmitConversation: s.admitConversationInput, ContinueQueuedInput: s.continueQueuedInput,

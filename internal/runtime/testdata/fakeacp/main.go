@@ -30,7 +30,14 @@ import (
 	"time"
 )
 
-const sessionID = "fake-sess-1"
+var sessionID = firstEnvironment("FAKEACP_SESSION_ID", "fake-sess-1")
+
+func firstEnvironment(key, fallback string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return fallback
+}
 
 // task_flow's child, and its long-running command under codex-acp's wire id
 // (`<thread>:<item>`, unique in the root session's task registry).
@@ -427,6 +434,9 @@ func handle(msg *rpcMessage) {
 		if data := os.Getenv("FAKEACP_NEW_REJECT_DATA"); data != "" {
 			writeMessage(rpcMessage{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{Code: -32603, Message: rejectMessage(), Data: json.RawMessage(data)}})
 			return
+		}
+		if os.Getenv("FAKEACP_NEW_DROP_REPLY") != "" {
+			os.Exit(3)
 		}
 		emitAvailableCommands()
 		initConfigOptions()
@@ -1285,6 +1295,15 @@ func runScenario(name string) string {
 		// before this turn; the first turn and a `/` message get none.
 		if text, _ := lastPrompt.Load().(string); cursorsOffered.Load() && n >= 2 && !strings.HasPrefix(text, "/") {
 			emitUpdate(cursorUpdate(n))
+		}
+		if hold := os.Getenv("FAKEACP_FOURTH_TURN_HOLD"); n == 4 && hold != "" {
+			deadline := time.Now().Add(20 * time.Second)
+			for time.Now().Before(deadline) {
+				if _, err := os.Stat(hold); err == nil {
+					break
+				}
+				time.Sleep(5 * time.Millisecond)
+			}
 		}
 		update := map[string]any{
 			"sessionUpdate": "agent_message_chunk", "messageId": "msg-" + strconv.FormatInt(n, 10),

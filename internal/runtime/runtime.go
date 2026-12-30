@@ -19,7 +19,8 @@ import (
 // builds this from agent identity + project + role + backend/model so the Runtime
 // needs no further lookups; a running agent's spec is frozen.
 type LaunchSpec struct {
-	Agent state.Agent // stable identity (agent_id, role, project, backend, model, interface)
+	SideChat *SideChatStart
+	Agent    state.Agent // stable identity (agent_id, role, project, backend, model, interface)
 	// Generation scopes teardown/exit callbacks to this concrete process launch.
 	// Pipeline attempts persist it; manual launches use their fresh hook token.
 	Generation string
@@ -187,12 +188,14 @@ func (s LaunchSpec) IsChuckAware() bool { return s.ChuckAware == nil || *s.Chuck
 // ForkPlan is Clone's launch input: the source's native session to fork, and
 // the durable copy of its visible transcript through the fork boundary.
 type ForkPlan struct {
-	Antigravity     *AntigravityForkPlan
-	SourceAgentID   string
-	SourceSessionID string
-	SourceSeq       int64
-	Prefix          []Event
-	HistoryPrimer   string
+	PrivatePublication bool
+	ProofOnly          bool
+	Antigravity        *AntigravityForkPlan
+	SourceAgentID      string
+	SourceSessionID    string
+	SourceSeq          int64
+	Prefix             []Event
+	HistoryPrimer      string
 	// ForkPoint ends the fork at a chosen turn (TS-04.R110); nil forks at the
 	// source's latest turn, as plain Clone does.
 	ForkPoint *ForkPoint
@@ -205,6 +208,17 @@ type ForkPlan struct {
 	// never discards the agent's existing transcript, and a fork point also
 	// requires the adapter's complete-turn proof.
 	InPlace bool
+}
+
+// SideChatStart holds the origin's decisions for one private persistent launch.
+// The runtime owns the child process and still uses the normal chat opener.
+type SideChatStart struct {
+	RecordProcess   func(int, state.ProcessProof) error
+	BeginAllocation func() error
+	RecordSession   func(string) error
+	RecordRefusal   func(string) error
+	CanDispose      func(string) bool
+	Publish         func(context.Context, state.Agent, state.RunningEntry, state.Status, func(func() error) error) error
 }
 
 // isClone reports a fork that creates a new agent's conversation.

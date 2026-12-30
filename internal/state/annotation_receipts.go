@@ -74,6 +74,14 @@ WHERE source_agent_id=? AND command_id=? AND state IN ('prepared', 'recorded', '
 // A retry after a lost HTTP response therefore observes the same receipt and
 // never inserts a second message.
 func (s *Store) CommitAnnotationMail(sourceAgentID, commandID string, mail Message) (AnnotationReceipt, error) {
+	return s.commitAnnotationMail(sourceAgentID, commandID, mail, nil)
+}
+
+func (s *Store) CommitSideChatAnnotationMail(sourceAgentID, commandID string, mail Message, running RunningEntry) (AnnotationReceipt, error) {
+	return s.commitAnnotationMail(sourceAgentID, commandID, mail, &running)
+}
+
+func (s *Store) commitAnnotationMail(sourceAgentID, commandID string, mail Message, running *RunningEntry) (AnnotationReceipt, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return AnnotationReceipt{}, fmt.Errorf("state: begin annotation mail: %w", err)
@@ -90,6 +98,18 @@ source_seq, effect_id, state, updated_at FROM annotation_receipts WHERE source_a
 	r.UpdatedAt, _ = time.Parse(time.RFC3339Nano, updated)
 	if r.EffectID != "" || r.State == "accepted" {
 		return r, nil
+	}
+	if running != nil {
+		var matches bool
+		err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM running r JOIN agents a USING(agent_id)
+ WHERE r.agent_id=? AND r.generation=? AND r.session_id=? AND a.archived=0 AND a.interface='chat')`,
+			mail.ToAgent, running.Generation, running.SessionID).Scan(&matches)
+		if err != nil {
+			return AnnotationReceipt{}, err
+		}
+		if !matches || running.AgentID != mail.ToAgent || r.TargetAgentID != mail.ToAgent {
+			return AnnotationReceipt{}, ErrSideChatConflict
+		}
 	}
 	mail.Wake, mail.DeliveredVia = true, DeliveryPending
 	effectID, err := insertMessageTx(tx, mail)

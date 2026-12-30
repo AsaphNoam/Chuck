@@ -13,6 +13,7 @@ import (
 func (l *Owner) RecoverIncompleteLaunches() {
 	l.RecoverTerminalStarts()
 	l.recoverTerminalSwitches()
+	l.recoverSideChatStarts()
 	if pending, err := l.store.PendingAntigravityForks(); err == nil {
 		for _, a := range pending {
 			if err := runtime.StopRecordedProcess(a.PID, a.ProcessBirth, runtime.StopGrace); err != nil {
@@ -52,6 +53,27 @@ func (l *Owner) RecoverIncompleteLaunches() {
 		l.TeardownAgentRegistration(id, "")
 		if err := l.store.DeleteAgent(id); err != nil {
 			l.log.Warn("delete incomplete launch", "agent_id", id, "err", err)
+		}
+	}
+}
+
+func (l *Owner) recoverSideChatStarts() {
+	pending, err := l.store.PendingSideChatProcesses()
+	if err != nil {
+		l.log.Warn("read interrupted side chats", "err", err)
+		return
+	}
+	for _, p := range pending {
+		if p.PID != 0 {
+			if err := runtime.StopRecordedProcess(p.PID, p.Birth, runtime.StopGrace); err != nil {
+				l.log.Warn("reap unpublished side chat", "agent", p.ChildAgentID, "err", err)
+			} else if err := l.store.ClearSideChatProcess(p.ChildAgentID, p.PID, p.Birth); err != nil {
+				l.log.Warn("settle unpublished side chat process", "agent", p.ChildAgentID, "err", err)
+			}
+		}
+		err := l.store.FailSideChat(p.ChildAgentID, "Chuck restarted during creation. Check the outcome before starting again.", false)
+		if err != nil && !errors.Is(err, state.ErrEditConflict) {
+			l.log.Warn("settle interrupted side chat", "agent", p.ChildAgentID, "err", err)
 		}
 	}
 }
@@ -125,7 +147,7 @@ func (l *Owner) StartRuntimeClaimed(ctx context.Context, id string, fresh bool, 
 	if err != nil && spec.AntigravityConfig != nil {
 		l.traceSourceRefusal("start_candidate", spec.Agent.Backend, id, spec.Generation, startError(err))
 	}
-	if spec.AntigravityConfig != nil {
+	if spec.AntigravityConfig != nil && spec.SideChat == nil {
 		if err != nil {
 			l.TeardownAgentRegistration(id, spec.Generation)
 			if fresh {
@@ -135,7 +157,7 @@ func (l *Owner) StartRuntimeClaimed(ctx context.Context, id string, fresh bool, 
 		}
 		return nil, nil // The runtime committed the applied identity with admission.
 	}
-	if spec.Fork != nil && spec.Fork.Antigravity != nil {
+	if spec.SideChat != nil || (spec.Fork != nil && spec.Fork.Antigravity != nil) {
 		// Runtime commits the private prefix and applied identity together.
 		// An exit after publication leaves that committed child discoverable.
 		if err == nil {

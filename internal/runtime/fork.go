@@ -56,8 +56,15 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 	}
 	point := spec.Fork.ForkPoint
 	params := withInitialConfig(as.startupPolicy.params(spec, chatFork, spec.Fork.SourceSessionID), initialConfigEntries(as, spec))
-	if err := applyForkHistoryProof(params, spec.Fork.CursorID, point, as.adapterInfo.Name, as.adapterInfo.Version); err != nil {
-		return "", nil, err
+	if !spec.Fork.ProofOnly {
+		if err := applyForkHistoryProof(params, spec.Fork.CursorID, point, as.adapterInfo.Name, as.adapterInfo.Version); err != nil {
+			return "", nil, err
+		}
+	}
+	if spec.SideChat != nil {
+		if err := spec.SideChat.BeginAllocation(); err != nil {
+			return "", nil, err
+		}
 	}
 	as.mu.Lock()
 	as.loadReplay = true
@@ -68,6 +75,14 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 	as.loadReplay = false
 	as.mu.Unlock()
 	if err != nil {
+		var refusal *rpcError
+		if spec.SideChat != nil && spec.Fork.CursorID != "" && errors.As(err, &refusal) && refusal.Code == -32602 {
+			reason := "The provider refused this completed-turn cursor. Choose Start from transcript to continue."
+			if recordErr := spec.SideChat.RecordRefusal(reason); recordErr != nil {
+				return "", nil, recordErr
+			}
+			return "", nil, &ForkRefusal{Reason: reason}
+		}
 		return "", nil, err
 	}
 	var body struct {
@@ -80,6 +95,17 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 	}
 	if json.Unmarshal(res, &body) != nil || body.SessionID == "" {
 		return "", nil, fmt.Errorf("runtime: session/fork returned no sessionId")
+	}
+	if spec.SideChat != nil {
+		if body.SessionID == spec.Fork.SourceSessionID {
+			return "", nil, &ForkRefusal{Reason: ForkReasonProofFailed}
+		}
+		if err := spec.SideChat.RecordSession(body.SessionID); err != nil {
+			return "", nil, err
+		}
+		as.mu.Lock()
+		as.sessionID = body.SessionID
+		as.mu.Unlock()
 	}
 	// Edit keeps an earlier turn only when the adapter proves it forked that
 	// whole native turn, including trailing tool results (TS-04.R113).
@@ -104,6 +130,14 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 			c.deleteForkedSession(as, body.SessionID)
 			return "", nil, fmt.Errorf("runtime: open forked session: %w", err)
 		}
+		if spec.SideChat != nil {
+			var reply struct {
+				SessionID string `json:"sessionId"`
+			}
+			if json.Unmarshal(loaded, &reply) != nil || (reply.SessionID != "" && reply.SessionID != body.SessionID) {
+				return "", nil, c.refuseSideChatFork(as, spec, body.SessionID)
+			}
+		}
 		// Settings follow the final setup response: the load's effective
 		// model, effort and Fast supersede the fork's (TS-04.R121). Identity
 		// and the complete-turn proof stay the fork's.
@@ -115,11 +149,23 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 		as.replayMsg.reset()
 		as.mu.Unlock()
 		if replayed != point.Fingerprint {
+			if spec.SideChat != nil {
+				return "", nil, c.refuseSideChatFork(as, spec, body.SessionID)
+			}
 			c.deleteForkedSession(as, body.SessionID)
 			return "", nil, &ForkRefusal{Reason: ForkReasonProofFailed}
 		}
 	}
 	return body.SessionID, res, nil
+}
+
+func (c *ChatRuntime) refuseSideChatFork(as *agentState, spec LaunchSpec, session string) error {
+	if c.deleteForkedSession(as, session) == nil {
+		if err := spec.SideChat.RecordRefusal(ForkReasonProofFailed); err != nil {
+			return err
+		}
+	}
+	return &ForkRefusal{Reason: ForkReasonProofFailed}
 }
 
 // completeTurnVersion is the private complete-turn proof version Chuck reads
@@ -169,12 +215,14 @@ func applyForkHistoryProof(params map[string]any, cursor string, point *ForkPoin
 
 // deleteForkedSession removes a forked provider session whose local commit
 // failed, best-effort, before the process is torn down (TS-01.R35, INV §15).
-func (c *ChatRuntime) deleteForkedSession(as *agentState, sessionID string) {
+func (c *ChatRuntime) deleteForkedSession(as *agentState, sessionID string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), forkDeleteTimeout)
 	defer cancel()
-	if _, err := as.transport.Call(ctx, "session/delete", map[string]any{"sessionId": sessionID}); err != nil {
+	_, err := as.transport.Call(ctx, "session/delete", map[string]any{"sessionId": sessionID})
+	if err != nil {
 		slog.Warn("runtime: delete forked session after failed clone", "agent", as.agentID, "err", err)
 	}
+	return err
 }
 
 // writeForkPrefix commits the durable copy of the source's visible transcript
@@ -236,20 +284,20 @@ func (c *ChatRuntime) writeForkPrefix(as *agentState, plan *ForkPlan) error {
 			ev.ForkPoint = copied
 		}
 		// Clone history is persisted, not replayed as live activity.
-		obs := as.journal.Commit(CommitRequest{Event: ev, Committed: as.recordCommitted, Unpublished: true, IndexedByCaller: plan.Antigravity != nil})
+		obs := as.journal.Commit(CommitRequest{Event: ev, Committed: as.recordCommitted, Unpublished: true, IndexedByCaller: plan.Antigravity != nil || plan.PrivatePublication})
 		if !obs.Committed() || !obs.IndexOK {
 			return fmt.Errorf("runtime: write clone history at seq %d", obs.Event.Seq)
 		}
 	}
 	lineage := ForkBoundaryData{ForkedFromAgentID: plan.SourceAgentID, ForkedFromSeq: plan.SourceSeq}
-	if plan.Antigravity == nil {
+	if plan.Antigravity == nil && !plan.PrivatePublication {
 		c.emit(as, EvForkBoundary, lineage)
 	} else {
 		data, _ := json.Marshal(lineage)
 		obs := as.journal.Commit(CommitRequest{Event: Event{Generation: as.generation, Type: EvForkBoundary, Data: data},
 			Committed: as.recordCommitted, Unpublished: true, IndexedByCaller: true, requireSync: true})
 		if !obs.Committed() {
-			return errors.New("runtime: could not persist the Antigravity fork boundary")
+			return errors.New("runtime: could not persist the private fork boundary")
 		}
 	}
 	if len(selected) > 0 {

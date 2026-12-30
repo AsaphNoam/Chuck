@@ -1521,6 +1521,42 @@ CREATE TABLE side_chat_creations (
   PRIMARY KEY(parent_agent_id, command_id)
 );`,
 	},
+	{
+		version: 115,
+		sql: `
+ALTER TABLE side_chat_creations ADD COLUMN phase TEXT NOT NULL DEFAULT 'allocating'
+  CHECK(phase IN ('allocating','published','refused','uncertain','dismissed'));
+ALTER TABLE side_chat_creations ADD COLUMN reason TEXT NOT NULL DEFAULT '';
+ALTER TABLE side_chat_creations ADD COLUMN input_json TEXT NOT NULL DEFAULT ''
+  CHECK(length(CAST(input_json AS BLOB)) <= 98304);
+ALTER TABLE side_chat_creations ADD COLUMN input_kind TEXT NOT NULL DEFAULT 'prompt'
+  CHECK(input_kind IN ('prompt','annotation','side_chat_status'));
+ALTER TABLE side_chat_creations ADD COLUMN native_session_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE side_chat_creations ADD COLUMN allocation_started INTEGER NOT NULL DEFAULT 0
+  CHECK(allocation_started IN (0,1));
+ALTER TABLE side_chat_creations ADD COLUMN pid INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE side_chat_creations ADD COLUMN process_birth_us INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE side_chat_creations ADD COLUMN boot_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE side_chat_creations ADD COLUMN start_ticks INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE side_chat_links (
+  child_agent_id TEXT PRIMARY KEY REFERENCES agents(agent_id),
+  parent_agent_id TEXT NOT NULL REFERENCES agents(agent_id),
+  project TEXT NOT NULL,
+  route TEXT NOT NULL CHECK(route IN ('native_fork','transcript')),
+  active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0,1)),
+  follow_enabled INTEGER NOT NULL DEFAULT 1 CHECK(follow_enabled IN (0,1)),
+  link_version INTEGER NOT NULL DEFAULT 1,
+  parent_revision INTEGER NOT NULL,
+  covered_seq INTEGER NOT NULL,
+  source_seq INTEGER NOT NULL,
+  CHECK(child_agent_id <> parent_agent_id)
+);
+CREATE INDEX idx_side_chat_parent ON side_chat_links(parent_agent_id, active, child_agent_id);`,
+	},
+	{
+		version: 116,
+		sql:     sideChatContextSchema,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

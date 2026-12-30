@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
+	"sort"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
@@ -35,6 +37,9 @@ func (s *Server) prepareArchiveMember(ctx context.Context, id string) *runtime.A
 }
 
 func (s *Server) archiveAgentClaimed(ctx context.Context, id string) *runtime.APIError {
+	if ae := s.sideChatParentArchiveGate(id); ae != nil {
+		return ae
+	}
 	if ae := s.prepareArchiveMember(ctx, id); ae != nil {
 		return ae
 	}
@@ -103,11 +108,30 @@ func (s *Server) handleRestoreAgentAction(w http.ResponseWriter, r *http.Request
 		return
 	}
 	defer s.execution.EndAgentArchive(agent.Project, id)
+	parent, err := s.stateStore.SideChatParentID(id)
+	if err != nil {
+		writeAPIError(w, apiError(runtime.CodeInternal, "cannot check Side Chat membership"))
+		return
+	}
+	ids := []string{id}
+	if parent != "" {
+		ids = append(ids, parent)
+	}
+	release, ok := s.claimSideChatLifecycle(ids)
+	if !ok {
+		writeAPIError(w, apiError(runtime.CodeConflict, "a lifecycle transition is already in progress"))
+		return
+	}
+	defer release()
 	if ae := s.projectArchiveGate(agent.Project, "project is archived; restore it first"); ae != nil {
 		writeAPIError(w, ae)
 		return
 	}
 	if err := s.setAgentsArchived([]string{id}, false); err != nil {
+		if errors.Is(err, state.ErrSideChatMembership) {
+			writeAPIError(w, apiError(runtime.CodeConflict, "Restore the parent before restoring this Side Chat."))
+			return
+		}
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
@@ -149,12 +173,6 @@ func (s *Server) handleArchiveProjectAction(w http.ResponseWriter, r *http.Reque
 		})
 		return
 	}
-	if s.pipelineMgr != nil {
-		if err := s.pipelineMgr.StopProject(r.Context(), id); err != nil {
-			writeAPIError(w, apiError(runtime.CodeInternal, "stop project pipelines: "+err.Error()))
-			return
-		}
-	}
 	agents, err := s.stateStore.ListAgents()
 	if err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
@@ -168,8 +186,34 @@ func (s *Server) handleArchiveProjectAction(w http.ResponseWriter, r *http.Reque
 			priorArchived[agent.AgentID] = agent.Archived
 		}
 	}
-	for _, agentID := range ids {
+	if body.ExpectedAgentIDs != nil {
+		current := slices.Clone(ids)
+		expected := *body.ExpectedAgentIDs
+		sort.Strings(current)
+		sort.Strings(expected)
+		if !slices.Equal(current, expected) {
+			writeAPIError(w, apiError(runtime.CodeConflict, "Project membership changed. Review the current project before confirming archive."))
+			return
+		}
+	}
+	ids, _, err = s.sideChatArchiveOrder(ids)
+	if err != nil {
+		writeAPIError(w, apiError(runtime.CodeInternal, "cannot check Side Chat membership"))
+		return
+	}
+	if s.pipelineMgr != nil {
+		if err := s.pipelineMgr.StopProject(r.Context(), id); err != nil {
+			writeAPIError(w, apiError(runtime.CodeInternal, "stop project pipelines: "+err.Error()))
+			return
+		}
+	}
+	for i, agentID := range ids {
 		if ae := s.execution.StopForArchiveClaimed(r.Context(), agentID); ae != nil {
+			if ae.Details == nil {
+				ae.Details = map[string]any{}
+			}
+			ae.Details["stopped_agent_ids"] = append([]string{}, ids[:i]...)
+			ae.Details["failed_agent_id"] = agentID
 			writeAPIError(w, ae)
 			return
 		}
@@ -218,9 +262,10 @@ func (s *Server) handleArchiveProjectAction(w http.ResponseWriter, r *http.Reque
 // archiveProjectRequest is the optional archive body. delete_checkout is
 // honored only for a Chuck-owned checkout and is never defaulted on.
 type archiveProjectRequest struct {
-	DeleteCheckout bool `json:"delete_checkout"`
-	DirtyKnown     bool `json:"dirty_known,omitempty"`
-	Dirty          bool `json:"dirty,omitempty"`
+	DeleteCheckout   bool      `json:"delete_checkout"`
+	DirtyKnown       bool      `json:"dirty_known,omitempty"`
+	Dirty            bool      `json:"dirty,omitempty"`
+	ExpectedAgentIDs *[]string `json:"expected_agent_ids,omitempty"`
 }
 
 func (s *Server) handleRestoreProjectAction(w http.ResponseWriter, r *http.Request) {

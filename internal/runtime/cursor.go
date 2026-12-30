@@ -89,6 +89,24 @@ func (as *agentState) takeTurnCursorLocked() *state.TurnCursor {
 	return &state.TurnCursor{AgentID: as.agentID, PromptSeq: seq, CursorID: cur.id, Fork: cur.fork, Rewind: cur.rewind, SessionID: cur.sessionID}
 }
 
+// ActiveForkCursor snapshots the fork-capable cursor of the exact root turn
+// still running. Completed turns use their durable cursor rows instead.
+func (c *ChatRuntime) ActiveForkCursor(agentID string, promptSeq int64) (state.TurnCursor, bool) {
+	as, err := c.lookup(agentID)
+	if err != nil {
+		return state.TurnCursor{}, false
+	}
+	as.mu.Lock()
+	defer as.mu.Unlock()
+	cur := as.turn.cursor
+	if !as.turn.turnActive || as.turn.promptSeq != promptSeq || as.turn.cursorVoid ||
+		cur == nil || !cur.fork || cur.sessionID != as.sessionID {
+		return state.TurnCursor{}, false
+	}
+	return state.TurnCursor{AgentID: agentID, PromptSeq: promptSeq, CursorID: cur.id,
+		Fork: true, Rewind: cur.rewind, SessionID: cur.sessionID}, true
+}
+
 // observeReplayCursorLocked remembers a cursor the load replay announced, so
 // read-back can tell whether a rewound turn is still present. Caller holds mu.
 func (as *agentState) observeReplayCursorLocked(params json.RawMessage) {

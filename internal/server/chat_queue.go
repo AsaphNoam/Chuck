@@ -40,6 +40,9 @@ func (s *Server) handleSendNow(w http.ResponseWriter, r *http.Request, id, reque
 func chatQueueBody(queue []state.AttachmentReceipt) []map[string]any {
 	out := make([]map[string]any, 0, len(queue))
 	for _, rec := range queue {
+		if rec.InputKind == state.SideChatStatusKind {
+			continue
+		}
 		var m runtime.Message
 		if json.Unmarshal([]byte(rec.MessageJSON), &m) != nil {
 			continue
