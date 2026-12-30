@@ -475,7 +475,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
     <>
       {body}
       {projectID && <ProjectChatSearch key={projectID} project={projectID} projectTitle={projectTitle} open={searchingProject === projectID} onOpenChange={(open) => setSearchingProject(open ? projectID : null)} returnFocusRef={searchButtonRef} />}
-      <NewAgentModal open={showNewAgent} onClose={() => { setShowNewAgent(false); setInitialGroup(""); }} fixedProject={fixedProject} initialGroup={initialGroup} onLaunched={(id) => navigate(agentConversationPath(id))} />
+      <NewAgentModal open={showNewAgent} onClose={() => { setShowNewAgent(false); setInitialGroup(""); }} fixedProject={fixedProject} projectDashboard={!!fixedProject} initialGroup={initialGroup} onLaunched={(id) => navigate(agentConversationPath(id))} />
       {fixedProject && <ThinkTankSetupDialog open={showThinkTank} onClose={() => setShowThinkTank(false)} originProject={fixedProject} />}
       {groupActions.feedback}
       {projectID && renamingGroup && <RenameGroupDialog key={renamingGroup} project={projectID} group={renamingGroup} groups={projectGroupLabels(agents, projectID)} onClose={() => setRenamingGroup(null)} />}

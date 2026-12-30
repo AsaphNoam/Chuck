@@ -285,8 +285,10 @@ Cancel or Escape closes it with no change. A non-existent `cwd` is a non-blockin
 failure (FS-04.R7). The action creates a project only; it does not launch an agent or navigate away.
 
 **R43.** On an active scoped project dashboard, each **New agent** action opens the
-existing New Agent modal with that route's project fixed as the launch target. The modal does not
-render a project picker, and its submission always sends that project id. The unscoped New Agent
+existing New Agent modal with that route's project fixed as the launch target. Show optional
+Name and Group side by side first, then Runs with and Persona (FS-01.R65). Omit the project
+row, Advanced and interface controls. Always launch in Chat with the route's project id.
+The unscoped New Agent
 modal and prefilled launches outside a scoped dashboard retain their existing project selection
 behavior.
 
@@ -906,8 +908,10 @@ the shell's padding frame (R41), which the component suite cannot observe (INV �
 ownership is asserted against the stylesheets, and J5 checks the live surface. —
 `ProjectDashboard` component test (behavior and stylesheet ownership); J5.
 
-**A25.** (R43) Opening **New agent** from a scoped project dashboard omits the project
-picker and launches with the route project's id; the general modal continues to offer its picker. —
+**A25.** (R43) Open **New agent** from a scoped project dashboard. Name and Group are
+immediately editable above Runs with. No project, Advanced or interface controls appear.
+Verify submission sends Chat, the route project's id and the entered name and group.
+The general modal continues to offer its project picker. —
 `CardGrid.test.tsx`, `NewAgentModal.test.tsx`; J5.
 
 - **A26** (R44) — The needs-attention count reflects exactly the `dependency_failed` and

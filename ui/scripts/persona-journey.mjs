@@ -56,7 +56,7 @@ try {
     await desktop.getByRole("button", { name: /^New agent$/i }).first().click();
     let dialog = desktop.getByRole("dialog");
     await dialog.getByRole("radio", { name: "No persona", exact: true, checked: true }).waitFor({ state: "attached" });
-    check(`${name}: desktop ordinary path is compact`, !(await dialog.locator("details").evaluate(element => element.open)) && await dialog.getByRole("checkbox", { name: "Chuck aware agent" }).count() === 0);
+    check(`${name}: desktop ordinary path is compact`, await dialog.locator("details").count() === 0 && await dialog.getByRole("checkbox", { name: "Chuck aware agent" }).count() === 0);
     await desktop.screenshot({ path: join(out, `${name}-desktop-default.png`), animations: "disabled" });
     const id = await submitAndCheckRole(desktop, dialog.getByRole("button", { name: "Launch", exact: true }), "default", `${name}: desktop No persona request`);
     await desktop.getByRole("dialog").waitFor({ state: "hidden" });
@@ -65,14 +65,10 @@ try {
     await desktop.getByRole("button", { name: /^New agent$/i }).first().click();
     dialog = desktop.getByRole("dialog");
     await dialog.getByRole("radiogroup", { name: "Persona" }).getByText("Quiet persona", { exact: true }).click();
-    await keyboardToggle(desktop, dialog.locator("summary"));
-    await dialog.getByLabel("Name", { exact: true }).fill(`Quiet ${name}`);
-    await keyboardToggle(desktop, dialog.locator("summary"));
-    check(`${name}: desktop selection shown with Advanced closed`, await dialog.getByRole("radio", { name: "Quiet persona", exact: true }).isChecked());
-    await keyboardToggle(desktop, dialog.locator("summary"));
-    check(`${name}: desktop draft retained`, await dialog.getByRole("radio", { name: "Quiet persona", exact: true }).isChecked() && await dialog.getByLabel("Name", { exact: true }).inputValue() === `Quiet ${name}`);
+    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(`Quiet ${name}`);
+    check(`${name}: desktop draft retained`, await dialog.getByRole("radio", { name: "Quiet persona", exact: true }).isChecked() && await dialog.getByRole("textbox", { name: "Name", exact: true }).inputValue() === `Quiet ${name}`);
     check(`${name}: internal Default is never a persona label`, await dialog.getByRole("radio", { name: "Default", exact: true }).count() === 0);
-    await desktop.screenshot({ path: join(out, `${name}-desktop-advanced.png`), animations: "disabled" });
+    await desktop.screenshot({ path: join(out, `${name}-desktop-persona.png`), animations: "disabled" });
     await submitAndCheckRole(desktop, dialog.getByRole("button", { name: "Launch", exact: true }), "quiet", `${name}: desktop selected persona request`);
     await desktop.getByRole("dialog").waitFor({ state: "hidden" });
     await desktop.goto(fixture.desktop + `/agent/${id}`);

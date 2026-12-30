@@ -720,6 +720,14 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
+- **PROJECT-NEW-AGENT** — Review the commit introducing this entry (FS-02.R43/A25,
+  FS-01.R65). The desktop project dashboard opens Name and Group first, omits the
+  project row and Advanced, and launches Chat in the current project. Other callers
+  keep their existing controls. The scoped dashboard test failed on the old project
+  row and passed after the change. Chromium covered all four appearances, focus,
+  refusal and retry into chat with fake ACP. Screenshots are in project resources
+  under `project-new-agent/`. See the commit message for suite results.
+
 - **FILES-EXPLORER** — the agent's Files tab and the project Files window show one folder at a
   time, by name, with a trail and a search across every folder (operator chose mockup A on
   2026-12-30). FS-05.R56/A35, FS-11.R12/R13/A6/A7, TS-08.R172/R200. UI only, landed after v0.34.0.

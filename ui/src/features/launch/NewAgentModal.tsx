@@ -33,6 +33,7 @@ interface NewAgentModalProps {
   initialGroup?: string;
   /** Fix the launch to a project and omit the project chooser. */
   fixedProject?: string;
+  projectDashboard?: boolean;
   /** Called after a successful launch, before this modal closes. */
   onLaunched?: (agentId: string) => void;
   /** Collect chat launch settings without launching. Think Tank setup and judge
@@ -50,7 +51,7 @@ interface NewAgentModalProps {
   configureLabel?: string;
 }
 
-export function NewAgentModal({ open, onClose, initialRole, initialProject, initialGroup = "", fixedProject, onLaunched, onConfigure, title = "New agent", groupPicker = true, initialLaunch, configureLabel = "Use these settings" }: NewAgentModalProps) {
+export function NewAgentModal({ open, onClose, initialRole, initialProject, initialGroup = "", fixedProject, projectDashboard = false, onLaunched, onConfigure, title = "New agent", groupPicker = true, initialLaunch, configureLabel = "Use these settings" }: NewAgentModalProps) {
   const dialogFocus = useDialogFocusReturn(open);
   const { data: rolesData } = useRoles();
   const { data: projectsData } = useProjects();
@@ -76,7 +77,8 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const [effort, setEffort] = useState(initialLaunch?.room_explicit_effort ?? seed?.effort ?? "");
   const [retainEmptyEffort, setRetainEmptyEffort] = useState(initialLaunch?.room_explicit_effort === "");
   const [fast, setFast] = useState(seed?.fast ?? false);
-  const [agentInterface, setAgentInterface] = useState<"chat" | "terminal">("chat");
+  const [selectedInterface, setAgentInterface] = useState<"chat" | "terminal">("chat");
+  const agentInterface = projectDashboard ? "chat" : selectedInterface;
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [terminalAvailable, setTerminalAvailable] = useState(true);
   const [launchError, setLaunchError] = useState<{ message: string; backendId?: string; modelId?: string } | null>(null);
@@ -150,8 +152,9 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
 
   useEffect(() => {
     if (!open) return;
+    if (projectDashboard) return;
     void getCapabilities().then((caps) => setTerminalAvailable(caps.terminal.available)).catch(() => setTerminalAvailable(false));
-  }, [open]);
+  }, [open, projectDashboard]);
 
   useEffect(() => {
     if (!open || !repairBackendId) return;
@@ -253,7 +256,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
   const terminalReason = terminalTarget.state === "available" ? undefined : terminalTarget.reason;
   const interfaceSupport = agentInterface === "terminal" ? terminalSupport : chatSupport;
   const chatSupportMissing = !!selectedBackend && !chatSupport;
-  const terminalSupportMissing = !!selectedBackend && !antigravity && !terminalSupport;
+  const terminalSupportMissing = !projectDashboard && !!selectedBackend && !antigravity && !terminalSupport;
   const supportMissing = chatSupportMissing || terminalSupportMissing;
   // Room participants and judges are chat agents (FS-21.R34).
   const canTerminal = !onConfigure && terminalTarget.state === "available";
@@ -371,6 +374,23 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
     );
   };
 
+  const optional = projectDashboard && <span className="form-hint" aria-hidden="true"> (optional)</span>;
+  const identityFields = (
+    <>
+      <div className="form-field">
+        <label htmlFor="new-agent-name">Name{optional}</label>
+        <input id="new-agent-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Atlas" />
+      </div>
+      {groupPicker && (
+        <div className="form-field">
+          <label htmlFor="new-agent-group">Group{optional}</label>
+          <GroupPicker id="new-agent-group" value={group} groups={groups} onChange={setGroup} disabled={!project} />
+          {!projectDashboard && <span className="form-hint">Leave blank to launch ungrouped.</span>}
+        </div>
+      )}
+    </>
+  );
+
   return (
     <Dialog.Root open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <Dialog.Portal>
@@ -378,7 +398,9 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
         <Dialog.Content {...dialogFocus} className="dialog-content" data-ui="dialog" data-slot="content" data-variant="default">
           <Dialog.Title>{title}</Dialog.Title>
           <form onSubmit={handleSubmit} className="config-form">
-            {fixedProject ? (
+            {projectDashboard ? (
+              <div className="new-agent-identity">{identityFields}</div>
+            ) : fixedProject ? (
               <div className="form-field">
                 <label htmlFor="new-agent-project">Project</label>
                 <output id="new-agent-project">{projectsData?.[fixedProject]?.title || fixedProject}</output>
@@ -447,21 +469,10 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
               {roleInvalid && <span className="form-error">This persona is unavailable. Choose another persona.</span>}
             </div>
 
-            <details className="new-agent-options" open={optionsOpen} onToggle={(event) => setOptionsOpen(event.currentTarget.open)}>
+            {!projectDashboard && <details className="new-agent-options" open={optionsOpen} onToggle={(event) => setOptionsOpen(event.currentTarget.open)}>
               <summary>Advanced{agentInterface === "terminal" && !optionsOpen && <span className="form-hint">Terminal</span>}</summary>
               <div className="config-form">
-                <div className="form-field">
-                  <label htmlFor="new-agent-name">Name</label>
-                  <input id="new-agent-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Atlas" />
-                </div>
-
-                {groupPicker && (
-                  <div className="form-field">
-                    <label htmlFor="new-agent-group">Group</label>
-                    <GroupPicker id="new-agent-group" value={group} groups={groups} onChange={setGroup} disabled={!project} />
-                    <span className="form-hint">Leave blank to launch ungrouped.</span>
-                  </div>
-                )}
+                {identityFields}
 
                 <div className="form-field">
                   <label>Interface</label>
@@ -478,7 +489,7 @@ export function NewAgentModal({ open, onClose, initialRole, initialProject, init
                   {antigravity && terminalReason && <p className="form-hint">{terminalReason}</p>}
                 </div>
               </div>
-            </details>
+            </details>}
 
             {boundPicker && connectedSource.launch_unavailable_reason && (
               <p className="source-warning">{connectedSource.launch_unavailable_reason}</p>

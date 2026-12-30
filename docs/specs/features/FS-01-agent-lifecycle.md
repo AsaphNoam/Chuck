@@ -74,7 +74,7 @@ orphaned processes.
   project is reactivated.
 
 - **R37 (shipped 2026-09-26) — Compact New Agent setup.** The modal in R1 leads with role and project;
-  a project-scoped launch displays its fixed project without adding another chooser. A compact
+  fixed projects are displayed except on the project dashboard (FS-02.R43). A compact
   runtime summary shows the selected backend/model, effort when set, fast mode when enabled, and
   interface. One directly reachable **Options** disclosure contains the suggested editable name
   and the backend/model/effort/fast/interface controls. Default launches require no disclosure
@@ -128,7 +128,8 @@ orphaned processes.
   editing shows its unavailable choices the same way. While the modal is open, a catalog
   update, including a changed default, never changes a selection. While backends load the panel
   says so; a failed load or refresh says so and offers Retry, keeping any loaded choices.
-  Advanced keeps name, group and interface, and names **Terminal** on its closed heading when that
+  Project dashboard launches follow FS-02.R43 for name, group, project and interface.
+  Elsewhere Advanced keeps name, group and interface, and names **Terminal** on its closed heading when that
   is the chosen interface. Defaults, reset rules, connected configuration (FS-08.R39), warnings
   and submitted values are unchanged. Every use of the shared modal gets this layout, including
   room participants and judges, annotation and follow-up launches. Onboarding keeps R47's

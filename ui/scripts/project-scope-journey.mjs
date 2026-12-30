@@ -51,7 +51,6 @@ try {
   // A61/A62 — desktop New agent on a project page (fixed launch project).
   await desktop.goto(fixture.desktop + "/project/my-app");
   await desktop.getByRole("button", { name: "New agent", exact: true }).click();
-  await desktop.getByText("Advanced", { exact: true }).click();
   const dialog = desktop.getByRole("dialog");
   const group = dialog.getByRole("combobox", { name: "Group", exact: true });
   await group.focus();

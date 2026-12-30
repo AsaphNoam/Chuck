@@ -1217,6 +1217,17 @@ a.agent-mini-card:focus-visible {
   font-size: var(--ad-size-body);
 }
 
+.new-agent-identity {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--ad-space-4);
+  margin-top: var(--ad-space-3);
+}
+
+.new-agent-identity .form-hint {
+  font-weight: 400;
+}
+
 .new-agent-options {
   border-top: var(--ad-border-thin) solid var(--ad-border-default);
   padding-top: var(--ad-space-3);

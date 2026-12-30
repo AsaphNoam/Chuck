@@ -56,7 +56,6 @@ try {
     await desktop.screenshot({path:join(out,`${name}-desktop-1024.png`),fullPage:true});
     await phone.screenshot({path:join(out,`${name}-phone-390.png`),fullPage:true});
     await desktop.getByRole("button",{name:"New agent",exact:true}).click();
-    await desktop.getByText("Advanced",{exact:true}).click();
     const newGroup = desktop.getByRole("combobox",{name:"Group",exact:true});
     await newGroup.fill(`New group ${name}`);
     await newGroup.press("Enter");

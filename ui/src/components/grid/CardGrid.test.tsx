@@ -704,12 +704,16 @@ describe("CardGrid", () => {
     fireEvent.click(await screen.findByText("New Agent"));
     await screen.findByText("New agent");
 
-    expect(screen.getByLabelText("Project").tagName).toBe("OUTPUT");
-    expect(screen.queryByRole("combobox", { name: "Project" })).toBeNull();
+    const dialog = within(screen.getByRole("dialog"));
+    expect(dialog.queryByText("Project")).toBeNull();
+    expect(dialog.queryByText("Advanced")).toBeNull();
+    expect(dialog.queryByText("Terminal")).toBeNull();
+    fireEvent.change(dialog.getByRole("textbox", { name: "Name" }), { target: { value: "Atlas" } });
+    fireEvent.change(dialog.getByRole("combobox", { name: "Group" }), { target: { value: "Design" } });
     fireEvent.click(screen.getByText("Launch"));
 
     await waitFor(() => expect(capturedBody).toBeDefined());
-    expect((capturedBody as Record<string, unknown>).project).toBe("my-app");
+    expect(capturedBody).toMatchObject({ project: "my-app", interface: "chat", name: "Atlas", group: "Design" });
   });
 
   // FS-02.R86/A67: a successful dashboard launch opens the new agent's chat; a
