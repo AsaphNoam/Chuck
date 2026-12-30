@@ -333,3 +333,16 @@ at `8782f11e`. The annotated tag `Release v0.32.0` (`f197ba5b`) and main (`0c9e7
 281 commits) were pushed atomically on 2026-12-26. The
 [release notes](./RELEASE-v0.32.0-notes.md) record publication, artifact and Mac
 upgrade verification, the two waivers and the checks still owed.
+
+## v0.33.0 publication attempt
+
+- **v0.33.0 tagged, publication blocked (2026-12-30).** Main and the annotated tag
+  point to the published Git commit `c3870f84` on GitHub. Ubuntu assembly failed in
+  [release CI](https://github.com/AsaphNoam/Chuck/actions/runs/52744112903).
+  Local main closes RELEASE-033-PATCH-1 in `926b2b88` and `6846b5ad`. GNU patch
+  reproduced the old hunk failure and passed the repaired zero-fuzz sequence. The
+  macOS ARM64 assembly passed with the pinned adapter SHA-256. The release owner
+  still owns publication recovery and both Ubuntu release reruns. See
+  [attempt notes](./RELEASE-v0.33.0-notes.md)
+  and the preparation record above.
+  v0.32.0 remains the latest installer release.

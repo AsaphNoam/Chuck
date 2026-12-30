@@ -28,16 +28,11 @@ Follow the selected skill. Archives are not live queues.
 
 ## Current position
 
-- **v0.33.0 tagged, publication blocked (2026-12-30).** Main and the annotated tag
-  point to the published Git commit `c3870f84` on GitHub. Ubuntu assembly failed in
-  [release CI](https://github.com/AsaphNoam/Chuck/actions/runs/52744112903).
-  Local main closes RELEASE-033-PATCH-1 in `926b2b88` and `6846b5ad`. GNU patch
-  reproduced the old hunk failure and passed the repaired zero-fuzz sequence. The
-  macOS ARM64 assembly passed with the pinned adapter SHA-256. The release owner
-  still owns publication recovery and both Ubuntu release reruns. See
-  [attempt notes](../archive/state/RELEASE-v0.33.0-notes.md)
-  and [settled preparation](../archive/state/HANDOFF-through-2026-12-30.md).
-  v0.32.0 remains the latest installer release.
+- **v0.34.0 formal candidate (2026-12-30).** See [scope and publisher checks](../archive/state/RELEASE-v0.34.0-notes.md).
+  Next, an independent reviewer owns combined architectural review of the preparation
+  commit. The publisher must verify the receipt and release gate on the final commit.
+  Preparation creates no tag and pushes nothing. The [v0.33.0 attempt](../archive/state/HANDOFF-through-2026-12-30.md#v0330-publication-attempt)
+  left v0.32.0 as the latest installer release.
 - **v0.34.0 acceptance decisions (2026-12-30).** The operator renewed the Android keyboard and
   Ubuntu waivers and deferred the signed-in packaged Claude and Codex and physical paired-phone
   [Side Chat checks](ACCEPTANCE-GATES.md#side-chat), all for v0.34.0 only. The release owner can

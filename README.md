@@ -104,7 +104,7 @@ or to hack on Chuck, see [building from source](docs/development.md).
 ## Update
 
 **Upgrading from v0.32.0 or earlier?** Run the [installer](#install) once. Older updaters expect
-bundled provider executables. Starting with v0.33.0, Chuck uses your installed provider CLIs.
+bundled provider executables. Chuck v0.34.0 uses your installed provider CLIs.
 Update them independently, for example with `claude update`. New agent starts use the updated
 executable. A CLI version change can affect whether it can resume an existing session.
 
@@ -116,7 +116,7 @@ chuck update            # asks before downloading
 chuck update --rollback # back to the previous Chuck release
 ```
 
-v0.33.0 upgrades the database. Rolling back Chuck leaves the database and installed CLIs
+v0.34.0 upgrades the database to schema 116. Rolling back Chuck leaves the database and installed CLIs
 unchanged. If an older dashboard cannot open the database, run `chuck update` to return
 to a compatible release. See the
 [upgrade and rollback instructions](docs/operator-cli.md#first-upgrade-to-the-supporting-release-layout).
