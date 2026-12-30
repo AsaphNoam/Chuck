@@ -13,6 +13,25 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  release-adapters:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.0
+          cache: npm
+          cache-dependency-path: scripts/release/package-lock.json
+
+      - name: Apply pinned release adapter patches
+        shell: bash
+        run: |
+          source scripts/release/prepare-adapters.sh
+          runtime="$(mktemp -d)"
+          trap 'rm -rf "$runtime"' EXIT
+          prepare_release_adapters "$runtime"
+
   verify:
     runs-on: ubuntu-latest
     steps:

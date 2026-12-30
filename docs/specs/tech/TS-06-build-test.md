@@ -794,6 +794,8 @@ bin links from the stage before archiving, including Claude SDK platform package
 required optional libraries. Remove provider payload inputs from assembly, package flags,
 manifest generation, requiredLayout, npm launcher generation and component checks. Remove
 Antigravity distribution fixtures, assembly and activation gates. Preserve installed agy tests.
+On Ubuntu, ordinary CI stages the locked adapters and runs the same zero-fuzz patch sequence,
+SHA-256 checks and adapter contract tests as release assembly.
 Check the extracted tree and component inventory on each target, including nested dependencies.
 Exercise both patched entry points with external fake providers, no global Node, and missing CLI
 paths. Record archive and expanded bytes against the previous target. Keep the existing public
