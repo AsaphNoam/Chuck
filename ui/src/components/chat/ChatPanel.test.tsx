@@ -162,7 +162,8 @@ it("opens the Files list as the reader's pinned first tab", async () => {
 
   expect(screen.getByRole("button", { name: "Files" })).toHaveAttribute("aria-pressed", "true");
   expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "true");
-  fireEvent.click(await screen.findByRole("button", { name: "internal/state/state.go" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^internal \/ state folder/ }));
+  fireEvent.click(await screen.findByRole("button", { name: "state.go" }));
 
   const fileTab = await screen.findByRole("tab", { name: "state.go" });
   expect(fileTab).toHaveAttribute("aria-selected", "true");
@@ -170,7 +171,7 @@ it("opens the Files list as the reader's pinned first tab", async () => {
   expect(screen.getByRole("tab", { name: "Files" })).toHaveAttribute("aria-selected", "false");
 
   fireEvent.click(screen.getByRole("button", { name: "Test Back" }));
-  expect(await screen.findByRole("button", { name: "internal/state/state.go" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "state.go" })).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Test Forward" }));
   const restored = await screen.findByRole("tab", { name: "state.go" });
   expect(restored).toHaveAttribute("aria-selected", "true");
@@ -187,7 +188,7 @@ it("opens the Files list as the reader's pinned first tab", async () => {
   fireEvent.keyDown(restored, { key: "ArrowRight" });
   expect(pinned).toHaveFocus();
   fireEvent.click(pinned);
-  expect(await screen.findByRole("button", { name: "internal/state/state.go" })).toBeInTheDocument();
+  expect(await screen.findByRole("button", { name: "state.go" })).toBeInTheDocument();
   // Hiding the list returns to the open file; the pinned tab stays to reopen it.
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("button", { name: "internal/state/state.go" })).toBeNull();

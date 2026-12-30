@@ -123,13 +123,25 @@ Requirements are user- and API-observable. R-item numbering is continuous throug
   (operator request 2026-12-02). The desktop agent conversation has no Transcript/Files tab bar;
   a tab bar remains only to reach a Think Tank or Terminal view. A **Files** button beside the
   header's context meter opens the file viewer beside the conversation on a pinned, unsortable
-  **Files** tab at the right end of the tab strip (FS-03.R146). It lists the same rows, Copy,
-  Diff and open actions.
+  **Files** tab at the right end of the tab strip (FS-03.R146). R56 owns how it lists
+  files, with the same Copy, Diff and open actions.
   Opening a file from it selects that file's tab; selecting **Files** again returns to the list.
   The list's **Close** or a second press of the button hides the list, returning to the selected
   file or hiding the viewer when no file is open; file tabs are never closed by it.
   An old `?tab=files` address opens the transcript with the list shown. The phone conversation is
   unchanged.
+
+- **R56 — Desktop Files shows folders, one at a time.** (Operator request 2026-12-30.) The list
+  still holds only the files this agent touched. It opens on their top folders, grouped by where
+  they live: the working directory under its own name, the project's **Shared folder**, and
+  **Other locations**. Folder rows, joined folders, the trail (from **All files**), names with the
+  full path on pointing, keyboard movement and focus follow FS-11.R12, with names in alphabetical
+  order. File rows show their edit count, replaced by **Diff** (where one exists) and **Copy path**
+  while the row is pointed at or focused; without a hovering pointer both stay visible.
+  **Search files** matches the tracked path across every folder and gives each match a short
+  location. Opening a file and returning to **Files** keeps the folder, search and scroll position
+  for as long as that agent's page is open. A folder with no files left falls back to the nearest
+  one that has some. The phone list is unchanged.
 
 - **R41 — Search covers the conversation only.** Transcript search documents contain only
   conversation text: user prompts and their attachment names, assistant replies and image names, and
@@ -510,6 +522,13 @@ R22's `active` validation remain binding.
   *Verify:* `ChatPanel.test.tsx` and `ReaderWorkspace`/`FileTabs` component tests plus a rendered
   agent-page screenshot.
 
+- **A35** (R56) — For an agent that touched files in its working directory, the shared folder and
+  elsewhere, open **Files**: three groups show folders, not paths. Go into a joined folder, open a
+  file, reselect **Files** and find the same folder; go back by trail and by Backspace with focus on
+  the folder left. Search a name used in two folders and tell the results apart. Copy path and Diff
+  act on the right file. *Verify:* `FilesTab.test.tsx`, `ui/src/features/explorer/tree.test.ts` and a
+  rendered desktop journey on a real server.
+
 - **A34** (R55) — On a project page, the header shows a Search chats icon and no search field.
   Clicking it or pressing ⌘K opens the dialog with the field focused; typing lists results in the
   dialog; Enter opens the selected chat. Escape or Cancel (pointer or keyboard) closes it, focus
@@ -570,7 +589,8 @@ R22's `active` validation remain binding.
 - **Resume:** `internal/server/resume.go`, `internal/server/switch.go` (`composeResumeSpec`).
 - **UI:** `ui/src/features/archive/ArchivePage.tsx` (list + search), `ArchiveAgentPage.tsx` (read-only
   transcript + Resume), `ui/src/components/chat/FilesTab.tsx`.
-- **Tracked paths as file links (R37):** `FilesTab.tsx`'s path cell and
+- **Folders (R56):** `ui/src/features/explorer/` with `FilesTab.tsx`; TS-08.R200.
+- **Tracked paths as file links (R37):** `FilesTab.tsx`'s file name and
   `ui/src/components/chat/renderers/DiffBlock.tsx`'s heading call the same open-file affordance the
   transcript's own links use (FS-03.R51), so there is one path-opening path rather than three
   (`INV §2`). No tracking query, endpoint, or stored path form changes.

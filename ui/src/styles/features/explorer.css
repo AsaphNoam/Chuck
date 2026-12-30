@@ -1,0 +1,206 @@
+@layer ad-features {
+/* The folder view shared by the agent's Files tab and the project Files dialog
+   (TS-08.R200): names first, one folder at a time. */
+.explorer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--ad-space-2);
+  height: 100%;
+}
+
+.explorer-filter { display: flex; }
+.explorer-filter input { flex: 1; min-width: 0; }
+
+.explorer-trail {
+  align-items: center;
+  color: var(--ad-text-muted);
+  display: flex;
+  flex: 0 1 auto;
+  font-size: var(--ad-size-menu);
+  margin: 0;
+  min-height: 1.75rem;
+  min-width: 0;
+}
+
+.explorer-trail .ad-icon { flex: none; height: 12px; width: 12px; }
+
+.explorer-trail button {
+  background: none;
+  border: 0;
+  border-radius: var(--ad-radius-small);
+  color: var(--ad-text-secondary);
+  flex: 0 1 auto;
+  font: inherit;
+  min-height: 0;
+  min-width: 1.5rem;
+  overflow: hidden;
+  padding: var(--ad-space-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explorer-trail button:hover {
+  background: var(--ad-surface-subtle);
+  color: var(--ad-text-primary);
+}
+
+.explorer-here {
+  color: var(--ad-text-primary);
+  font-weight: 600;
+  overflow: hidden;
+  padding: 0 var(--ad-space-1);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.explorer-matches { padding-inline: var(--ad-space-1); }
+
+.explorer-list {
+  flex: 1;
+  margin-inline: calc(-1 * var(--ad-space-2));
+  min-height: 0;
+  overflow: auto;
+}
+
+.explorer-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.explorer-place + .explorer-place { margin-top: var(--ad-space-3); }
+
+.explorer-place h4 {
+  color: var(--ad-text-muted);
+  font-size: var(--ad-size-compact);
+  font-weight: 600;
+  margin: 0 0 var(--ad-space-1);
+  padding-inline: var(--ad-space-2);
+}
+
+.explorer-row {
+  align-items: center;
+  border-radius: var(--ad-radius-small);
+  display: flex;
+}
+
+.explorer-row:hover,
+.explorer-row:has(:focus-visible) { background: var(--ad-surface-subtle); }
+
+.explorer-open {
+  align-items: center;
+  background: none;
+  border: 0;
+  border-radius: var(--ad-radius-small);
+  color: var(--ad-text-primary);
+  display: flex;
+  flex: 1;
+  font: inherit;
+  font-size: var(--ad-size-menu);
+  font-weight: 400;
+  gap: var(--ad-space-2);
+  min-height: 2rem;
+  min-width: 0;
+  padding: var(--ad-space-1) var(--ad-space-2);
+  text-align: left;
+}
+
+button.explorer-open:hover { background: none; }
+
+.explorer-open:focus-visible {
+  outline: var(--ad-border-thick) solid var(--ad-border-strong);
+  outline-offset: calc(-1 * var(--ad-border-thick));
+}
+
+.explorer-open > .ad-icon,
+.project-files-name > .ad-icon,
+.project-files-time .ad-icon {
+  color: var(--ad-text-muted);
+  flex: none;
+}
+
+.explorer-open > .ad-icon:last-child,
+.project-files-time .ad-icon { height: 12px; width: 12px; }
+
+.explorer-label {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  position: relative;
+}
+
+.explorer-name {
+  display: flex;
+  min-width: 0;
+  white-space: pre;
+}
+
+.explorer-name > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.explorer-extension { flex: none; }
+.explorer-passed { color: var(--ad-text-muted); }
+
+.explorer-where {
+  color: var(--ad-text-muted);
+  font-size: var(--ad-size-compact);
+  overflow-wrap: anywhere;
+}
+
+.explorer-meta {
+  color: var(--ad-text-muted);
+  font-size: var(--ad-size-compact);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* The edit count and the row's actions share one cell, so pointing never moves a name. */
+.explorer-side {
+  align-items: center;
+  display: grid;
+  flex: none;
+  justify-items: end;
+  padding-right: var(--ad-space-2);
+}
+
+.explorer-side > * { grid-area: 1 / 1; }
+
+.explorer-actions {
+  display: flex;
+  gap: var(--ad-space-1);
+  opacity: 0;
+}
+
+.explorer-actions button {
+  align-items: center;
+  display: inline-flex;
+  font-size: var(--ad-size-compact);
+  min-height: 1.5rem;
+  padding: 0 var(--ad-space-2);
+}
+
+.explorer-row:is(:hover, :has(:focus-visible)) .explorer-actions { opacity: 1; }
+.explorer-row:is(:hover, :has(:focus-visible)) .explorer-side > .explorer-meta { opacity: 0; }
+
+/* Without a hovering pointer both stay visible side by side. */
+@media (hover: none) {
+  .explorer-side { display: flex; gap: var(--ad-space-2); }
+  .explorer-side > .explorer-meta,
+  .explorer-side > .explorer-actions { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-entering="in"] { animation: explorer-in 140ms ease-out; }
+  [data-entering="back"] { animation: explorer-back 140ms ease-out; }
+}
+
+@keyframes explorer-in {
+  from { opacity: 0; transform: translateX(14px); }
+}
+
+@keyframes explorer-back {
+  from { opacity: 0; transform: translateX(-14px); }
+}
+}

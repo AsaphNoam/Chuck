@@ -250,7 +250,7 @@ export function FileViewer({ agentId, link, onClose, onOpenFile, onPathResolved,
 
 /** The one reader view. The agent workspace shows it docked beside the
  *  conversation or inside Focus file; the room shows it alone. */
-export function FileViewerView({ reader, variant, onClose, closeLabel = "Close", onOpenFile, onSelectionMenu, onAnnotateSelection, onOpenInBrowser: scopedOpenInBrowser, actions, tabs, mobile = false, showReload = true, closeIcon = false, pathScoped = true }: {
+export function FileViewerView({ reader, variant, onClose, closeLabel = "Close", leading, nameOnly = false, onOpenFile, onSelectionMenu, onAnnotateSelection, onOpenInBrowser: scopedOpenInBrowser, actions, tabs, mobile = false, showReload = true, closeIcon = false, pathScoped = true }: {
   showReload?: boolean;
   pathScoped?: boolean;
   closeIcon?: boolean;
@@ -260,6 +260,10 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
   /** Omitted where the surrounding surface owns closing, as on the phone. */
   onClose?: () => void;
   closeLabel?: string;
+  /** A control before the file's title, such as the project window's Back to files. */
+  leading?: ReactNode;
+  /** Titles the file by name; its path stays in the tooltip. */
+  nameOnly?: boolean;
   onOpenFile?: (link: FileLink) => void;
   onOpenInBrowser?: OpenInBrowser;
   onSelectionMenu?: (selection: { x: number; y: number; text: string; draft: AnnotationDraft; link?: string }) => void;
@@ -406,7 +410,8 @@ export function FileViewerView({ reader, variant, onClose, closeLabel = "Close",
       {!mobile && tabs}
       <header className="file-viewer-header" data-slot="header">
         {mobile && <button type="button" onClick={onClose} aria-label={closeLabel}>‹ Back</button>}
-        <span className="file-viewer-path" title={shownPath} onContextMenu={fileMenu ? (event) => { event.preventDefault(); openFileMenu(event.clientX, event.clientY); } : undefined}><bdi dir="ltr">{shownPath}</bdi></span>
+        {leading}
+        <span className="file-viewer-path" title={shownPath} onContextMenu={fileMenu ? (event) => { event.preventDefault(); openFileMenu(event.clientX, event.clientY); } : undefined}><bdi dir="ltr">{nameOnly ? shownPath.slice(shownPath.lastIndexOf("/") + 1) : shownPath}</bdi></span>
         {mobile && <details className="phone-reader-menu">
           <summary aria-label="File options">•••</summary>
           <div className="phone-reader-options">

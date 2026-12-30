@@ -987,7 +987,6 @@
 .project-files-browser { display: flex; flex: 1; flex-direction: column; gap: var(--ad-space-3); min-height: 0; }
 .project-files-browser[hidden] { display: none; }
 .project-files-controls { align-items: center; display: flex; flex-wrap: wrap; gap: var(--ad-space-2); }
-.project-files-folder select { max-width: 16rem; }
 .project-files-search {
   align-items: center;
   background: var(--ad-surface-raised);
@@ -995,13 +994,15 @@
   border-radius: var(--ad-radius-medium);
   cursor: text;
   display: flex;
-  flex: 1;
+  flex: 0 1 24rem;
   flex-wrap: wrap;
   gap: var(--ad-space-1);
+  margin-left: auto;
   min-width: 16rem;
   padding: var(--ad-space-1) var(--ad-space-2);
 }
 .project-files-search:focus-within { border-color: var(--ad-border-strong); }
+.project-files-search :is(input, select) { font-size: var(--ad-size-menu); }
 .project-files-search input { background: none; border: 0; flex: 1; min-width: 8rem; outline: none; padding: var(--ad-space-1); }
 .project-files-search select { background: none; border: 0; color: var(--ad-text-secondary); }
 .project-files-badge {
@@ -1016,7 +1017,7 @@
 .project-files-state { color: var(--ad-text-muted); margin: 0; }
 .project-files-state { display: grid; gap: var(--ad-space-3); justify-items: start; padding: var(--ad-space-6) 0; }
 .project-files-table-wrap { flex: 1; min-height: 0; overflow: auto; }
-.project-files-table { border-collapse: collapse; table-layout: fixed; width: 100%; }
+.project-files-table { border-collapse: collapse; font-size: var(--ad-size-menu); table-layout: fixed; width: 100%; }
 .project-files-table th {
   background: var(--ad-surface-panel);
   border-bottom: var(--ad-border-thin) solid var(--ad-border-default);
@@ -1028,19 +1029,38 @@
   text-align: left;
   top: 0;
 }
-.project-files-table th:nth-child(1) { width: 38%; }
-.project-files-table th:nth-child(3) { width: 12rem; }
-.project-files-table td { border-bottom: var(--ad-border-thin) solid var(--ad-border-default); padding: var(--ad-space-2); vertical-align: top; }
+.project-files-table th:nth-child(2) { width: 6rem; }
+.project-files-table th:nth-child(3) { width: 9rem; }
+.project-files-table td { padding: var(--ad-space-1) var(--ad-space-2); }
+.project-files-table tbody tr > :first-child { border-radius: var(--ad-radius-small) 0 0 var(--ad-radius-small); }
+.project-files-table tbody tr > :last-child { border-radius: 0 var(--ad-radius-small) var(--ad-radius-small) 0; }
+.project-files-sort {
+  background: none;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  min-height: 0;
+  padding: 0;
+}
+.project-files-sort:hover,
+[aria-sort] > .project-files-sort { color: var(--ad-text-primary); }
+th:not([aria-sort]) > .project-files-sort { font-weight: 400; }
 .project-files-table tbody tr { cursor: pointer; }
 .project-files-table tbody tr:hover,
 .project-files-table tbody tr:focus-visible { background: var(--ad-surface-subtle); }
 .project-files-table tbody tr:focus-visible { outline: var(--ad-border-thick) solid var(--ad-border-strong); outline-offset: calc(-1 * var(--ad-border-thick)); }
 .project-files-table tbody tr[aria-disabled="true"] { color: var(--ad-text-muted); cursor: default; }
-.project-files-name,
-.project-files-path { overflow-wrap: anywhere; }
-.project-files-path { color: var(--ad-text-secondary); font-family: var(--ad-font-mono); font-size: 0.75rem; }
-.project-files-time { color: var(--ad-text-secondary); font-size: 0.75rem; white-space: nowrap; }
-.project-files-kind { color: var(--ad-text-muted); display: block; font-size: 0.75rem; }
+.project-files-name { align-items: center; display: flex; gap: var(--ad-space-2); min-height: 1.75rem; min-width: 0; }
+.project-files-count,
+.project-files-time {
+  color: var(--ad-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.project-files-time > div { align-items: center; display: flex; justify-content: space-between; }
+.project-files-refresh { padding-inline: var(--ad-space-2); }
+.project-files-back { align-items: center; display: inline-flex; gap: var(--ad-space-1); }
 .project-files-preview { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .project-files-preview .file-viewer { flex: 1; height: auto; margin: 0; width: auto; }
 }

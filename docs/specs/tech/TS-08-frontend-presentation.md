@@ -2389,13 +2389,13 @@ rendered-document-relative file targets through `resolveFromFile` before opening
 
 - **R172 — One project modal owns browse and preview.** For FS-11.R11–R16 use the scoped
   project header and existing dialog, search, menu, and file-viewer primitives. Fetch one TS-03.R93
-  catalog on open or Refresh and derive query, file type, and folder filters from metadata. If the
-  catalog is incomplete, a selected known folder can request its own bounded catalog. Keep both
+  catalog on open or Refresh and derive folders, query and file type filters from metadata. If the
+  catalog is incomplete, opening a known folder requests its own bounded catalog. Keep both
   table navigation and preview in one dialog, with distinct Back to files and Close actions.
   Keep list context in that dialog only. Fence responses by project, scope and request so a closed
   dialog or changed project cannot display old data. A wide table scrolls inside the dialog, and
   its headers and the search controls remain available while scanning. Reuse appearance tokens
-  with no new motion. Verify the real project route at the supported desktop floor and across
+  with no motion beyond R200's folder change. Verify the real project route at the supported desktop floor and across
   appearances, including empty states, long paths, focus, keyboard operation and reduced motion.
 
 - **R173 — Shared actions and source-qualified preview.** Use the existing file viewer
@@ -2971,6 +2971,18 @@ rendered-document-relative file targets through `resolveFromFile` before opening
   records provide no duration. A turn with no known initiating input has no duration and uses
   its first dated visible event for the day line. TranscriptView passes each time to R171's
   action row and the day labels, keyed by turn, to TurnList. Other TurnList callers pass none.
+
+- **R200 — One folder model behind both explorers.** For FS-05.R56 and FS-11.R12,
+  `ui/src/features/explorer/tree.ts` builds one tree per listing from slash-separated paths, with
+  counts and newest times summed up it, and owns joined folders, the trail, short search locations
+  and relative times. `Explorer.tsx` owns the shared trail, names, icons, row keys and focus after a
+  folder change. Each surface keeps its own data, rows and actions. The Files tab prefixes every
+  tracked path with the place it belongs to, taking the longer of the working directory and shared
+  root when one contains the other and comparing paths as spelled. Its folder, search and scroll
+  live with the agent page, because the list unmounts while a file shows. Assistive technology
+  receives each file name whole although its extension is drawn separately. A folder change slides
+  the new list by 14px over 140ms, forward or back; opening, searching and reduced motion do not
+  move. Verify FS-05.A35 and FS-11.A6–A8 at the desktop floor and in every appearance (INV §2/§13).
 
 ## 3. Interfaces & data shapes
 

@@ -60,27 +60,39 @@ repository change or commit.
 
 - **R11 — Open shared files from the project dashboard.** A visible **Files** button
   opens a modal from a scoped desktop project dashboard, including before its first agent starts.
-  The modal identifies the project and starts with files from all folders under its shared-resources
+  The modal identifies the project and starts at the top of its shared-resources
   root (R1). It lists contents
   on demand, independent of agent status or file-tracking history. The checkout, other additional
   directories, and other projects are outside the browser's scope. This adds an explicit read to
   R2/R10 while preserving resource location, agent access, and retention (R1–R7).
-- **R12 — Scan the newest files and narrow the list.** A compact table shows **Name**,
-  **Path** (parent folder relative to the shared root), and **Last modified**, newest first. Equal
-  timestamps sort by name then path. **All folders** includes files at every depth, including hidden
-  files. The folder selector lists directories, including empty ones, and choosing a folder scopes
-  the table to that folder and its descendants. The same columns and order apply while filtering.
-  **Search files** matches names and relative paths case-insensitively within the selected scope.
-  An attached type picker lists the file types in the project. Selections appear as removable
-  badges inside the search box with readable labels such as **Markdown**, **TS**, and **CSV**.
-  Multiple selected types match any selected type and combine with the text query and folder.
-  Files without an extension can be selected as a group. Badges can be removed by pointer or
-  keyboard. Clearing text keeps the selected types and folder. Search excludes file contents and
-  distinguishes matches, no matches, and incomplete results.
+- **R12 — Go through folders by name, or search them all.** The modal shows one folder at
+  a time (operator request 2026-12-30). Its rows carry a **Name** and **Last modified**: the
+  folder's own subfolders first, each with how many files it holds at every depth, then its files.
+  Hidden files and empty folders are included. Rows show names rather than paths; pointing at one
+  shows its full path. A long file name shortens before its extension. A folder whose only content
+  is another folder is joined with it in one row, such as **research / providers**.
+  Pressing a folder goes in, and a trail from **Shared folder** to the current folder goes back to
+  any step. The Up and Down keys move between rows, Enter opens one and Backspace goes to the
+  parent. Focus stays in the list: on the first row going in, and on the folder just left going back.
+  Rows start newest first within each group, a folder dated by its newest file, and equal
+  times sort by name then path. The column headings switch between that order and name order.
+  Times read as **25 min ago**, **Yesterday** or a date, with the full time on pointing.
+  **Search files** matches names and relative paths case-insensitively in every folder, whichever
+  one is open, and replaces the trail with the number of matches. Each match adds a short location
+  under its name, long enough to tell same-named files apart. Clearing the search returns to the
+  open folder. An attached type picker lists the file types in the project. Selections appear as
+  removable badges inside the search box with readable labels such as **Markdown**, **TS**, and
+  **CSV**. Multiple selected types match any selected type and combine with the text query, and a
+  type alone is also a search. Files without an extension can be selected as a group. Badges can be
+  removed by pointer or keyboard. Clearing text keeps the selected types. Search excludes file
+  contents and distinguishes matches, no matches, and incomplete results.
+  When the shared folder is too large to read at once, opening a folder reads that folder on its
+  own and search covers it alone, as its placeholder says. An incomplete list shows no file counts
+  and joins no folders.
 - **R13 — Preview in place and return to the same list.** Selecting a regular file shows
-  the existing viewer in the same modal, with its relative path and supported read-only previews
+  the existing viewer in the same modal, titled by file name with its relative path on pointing, and with supported read-only previews
   and refusals (FS-03.R52, R55 and the viewer's current format support). Close and Escape dismiss
-  the modal. **Back to files** restores the prior folder, query, type filters, scroll position, and focus to the
+  the modal. **Back to files**, before that title, restores the prior folder, query, type filters, scroll position, and focus to the
   selected row when it still exists. If it has disappeared, focus returns to **Search files**.
   Opening Files focuses search, keyboard users can activate rows, and dismissing the modal restores
   focus to **Files**. Browsing the shared folder remains desktop-only. Paired phone conversation
@@ -124,15 +136,16 @@ repository change or commit.
 - **A5** — Settings displays and copies the project resource path but offers no mutable
   location field. *Verified by:* Settings UI tests and a usability journey.
 - **A6 (implemented 2026-11-20; rendered by ui/scripts/project-files-render.mjs)** — From a project with no running agents, open **Files** and verify newest-first
-  ordering across root and nested files. Search for mixed-case text shared by similarly named
-  Markdown, TS and CSV files. Distinguish duplicate names by path, select two types, remove one
-  badge by keyboard, and scope to a subfolder. Locate a hidden entry and an empty folder. A file
+  ordering within folders and files at the top and in a nested folder. Go in and back by pointer,
+  trail and keyboard, with focus kept in the list. Search for mixed-case text shared by similarly named
+  Markdown, TS and CSV files. Distinguish duplicate names by location, select two types and remove
+  one badge by keyboard. Locate a hidden entry and an empty folder. A file
   filter and its badge show the extension when several extensions share a type name. A file
   existing only in another project or the checkout never appears. *Verify:* project resource
   integration tests and a rendered desktop journey.
 - **A7 (implemented 2026-11-20; rendered by ui/scripts/project-files-render.mjs)** — Open a result in the modal viewer with the keyboard and inspect a rendered
   preview or its Source. Use **Back to files** to restore the query, badges, row, and scroll position,
-  then close the modal and continue from **Files**. Long names and parent paths remain distinguishable
+  then close the modal and continue from **Files**. Long names keep their extension and a deep trail stays on one line
   at the supported desktop width. *Verify:* rendered desktop journey including keyboard and narrow
   desktop checks.
 - **A8 (implemented 2026-11-20; rendered by ui/scripts/project-files-render.mjs)** — Distinguish an empty root, an empty nested folder, no search matches, and an
@@ -159,7 +172,7 @@ repository change or commit.
   may be designed separately.
 - Repository-resident directories, cloud synchronization, full-text search, access control beyond
   the current same-user model, and configurable locations are out of scope.
-- R11–R16 shipped 2026-11-20. The project file menu and chat menus share the `fileActions`
+- R11–R16 shipped 2026-11-20. R12 replaced the flat list and folder selector with folders on 2026-12-30. The project file menu and chat menus share the `fileActions`
   composition; the project passes an absolute copy path while reveal and the HTML tab take the
   root-relative path. The A8/A9 recovery and boundary
   cases are proven by server and component tests; the rendered journey covers the list, preview,

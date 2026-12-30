@@ -1,8 +1,9 @@
 // Rendered evidence for the project Files dialog (FS-11.A6–A10, TS-08.R172/R173,
 // INV §13): at the 1024px desktop floor and 1440px, in every appearance, the
-// Files button opens a viewport-fitted dialog whose controls and table header
-// stay visible while the table scrolls, long names and paths wrap inside their
-// columns, a keyboard-opened preview returns to the same row and scroll
+// Files button opens a viewport-fitted dialog that shows one folder at a time
+// (TS-08.R200). Its controls and table header stay visible while the table
+// scrolls, long names shorten before their extension, a trail and the keyboard go
+// in and back with focus kept in the list, a keyboard-opened preview returns to the same row and scroll
 // position, CSV opens as a table, and HTML opens in a second tab through the
 // sandboxed first-party viewer. Every /api call is stubbed; no server needed.
 //
@@ -50,6 +51,7 @@ function api(skin) {
     if (path === "/api/config") return route.fulfill({ json: { appearance_skin: skin, onboarding_complete: true } });
     if (path === "/api/backends") return route.fulfill({ json: { backends: {} } });
     if (path === "/api/projects") return route.fulfill({ json: { demo: { title: "Demo", archived: false, color: [90, 130, 210], resource_dir: "/Users/me/.chuck/project-resources/demo" } } });
+    if (path.endsWith("/follow-ups")) return route.fulfill({ json: { items: [], follow_ups: [] } });
     if (path === "/api/layout") return route.fulfill({ json: { order: [], density: { perRow: 3, gap: 16 }, expanded: [] } });
     if (path === "/api/tasks") return route.fulfill({ json: { tasks: [] } });
     if (path === "/api/think-tanks") return route.fulfill({ json: { rooms: [], clipped: false } });
@@ -75,6 +77,7 @@ async function open(browser, skin, width) {
   });
   await context.route((u) => u.pathname.startsWith("/api/"), api(skin));
   const page = await context.newPage();
+  page.setDefaultTimeout(10_000);
   const errors = [];
   page.on("pageerror", (err) => errors.push(err.message));
   await page.goto(`${BASE}/project/demo`);
@@ -87,7 +90,7 @@ const server = await createServer({ server: { port: PORT, strictPort: true }, lo
 await server.listen();
 const browser = await chromium.launch();
 try {
-  for (const skin of ["", "sky-grove", "studio"]) {
+  await Promise.all(["", "sky-grove", "studio", "boring-night"].map(async (skin) => {
     const name = skin || "core";
     for (const width of [1024, 1440]) {
       const label = `${name} ${width}`;
@@ -107,9 +110,27 @@ try {
       record(`${label}: search box padding click focuses search`, await dialog.getByRole("searchbox", { name: "Search files" }).evaluate((el) => el === document.activeElement));
       const box = await dialog.boundingBox();
       record(`${label}: dialog fits the viewport`, box && box.x >= 0 && box.y >= 0 && box.x + box.width <= width && box.y + box.height <= 800, JSON.stringify(box));
-      const longRow = dialog.locator(`tr[data-path="${LONG_DIR}/${LONG_NAME}"]`);
-      const cells = await longRow.evaluate((row) => [...row.cells].map((c) => ({ scroll: c.scrollWidth, client: c.clientWidth })));
-      record(`${label}: long name and path stay inside their columns`, cells.every((c) => c.scroll <= c.client + 1), JSON.stringify(cells));
+      // The top shows folders and loose files only; a chain of single folders is one row.
+      const top = await dialog.locator("tbody tr").evaluateAll((rows) => rows.map((row) => row.dataset.path));
+      record(`${label}: top level is folders, then loose files`, JSON.stringify([...top].sort()) === JSON.stringify([LONG_DIR, "link", "notes", "results"].sort()) && top.at(-1) === "link", JSON.stringify(top));
+      await page.screenshot({ path: join(outDir, `top-${name}-${width}.png`) });
+      const fits = () => dialog.locator("tbody tr").evaluateAll((rows) => rows.every((row) => row.scrollWidth <= row.clientWidth + 1 && [...row.cells].every((cell) => cell.scrollWidth <= cell.clientWidth + 1)));
+      record(`${label}: joined folder row stays inside its columns`, await fits());
+      await dialog.locator(`tr[data-path="${LONG_DIR}"]`).click();
+      await dialog.locator(`tr[data-path="${LONG_DIR}/${LONG_NAME}"]`).waitFor();
+      const trail = dialog.getByRole("navigation", { name: "Current folder" });
+      const extension = await dialog.locator(".explorer-extension").first().evaluate((el) => { const box = el.getBoundingClientRect(); const row = el.closest("td").getBoundingClientRect(); return el.textContent === ".md" && box.width > 0 && box.right <= row.right + 0.5; });
+      record(`${label}: long name shortens and keeps its extension`, await fits() && extension);
+      const trailBox = await trail.boundingBox();
+      record(`${label}: deep trail stays on one line inside the dialog`, inside(trailBox, box) && trailBox.height < 40, JSON.stringify(trailBox));
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
+      await page.screenshot({ path: join(outDir, `deep-${name}-${width}.png`) });
+      await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");
+      await trail.getByRole("button", { name: "Shared folder" }).click();
+      record(`${label}: the trail returns with focus on the folder left`, await page.evaluate(() => document.activeElement?.getAttribute("data-path")) === LONG_DIR);
+      await dialog.locator('tr[data-path="notes"]').click();
+      await dialog.locator('tr[data-path="notes/note-00.md"]').waitFor();
+      await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
       const wrap = dialog.locator(".project-files-table-wrap");
       const wrapBox = await wrap.boundingBox();
       record(`${label}: table scrolls inside the dialog`, await wrap.evaluate((el) => el.scrollHeight > el.clientHeight));
@@ -136,11 +157,13 @@ try {
       record(`${label}: CSV shows quoted commas literally`, (await dialog.locator(".file-viewer-csv-table").innerText()).includes("1,000"));
       await page.screenshot({ path: join(outDir, `csv-${name}-${width}.png`) });
       await dialog.getByRole("button", { name: "Back to files" }).click();
+      record(`${label}: search result names its folder`, (await dialog.locator('tr[data-path="results/table.csv"] .explorer-where').innerText()) === "results");
+      await page.screenshot({ path: join(outDir, `search-${name}-${width}.png`) });
       record(`${label}: query kept after preview`, (await dialog.getByRole("searchbox", { name: "Search files" }).inputValue()) === "table");
       record(`${label}: no page errors`, errors.length === 0, errors.join(" | "));
       await context.close();
     }
-  }
+  }));
   // HTML opens in a second tab through the sandboxed viewer; the first tab keeps its list.
   const { context, page, errors } = await open(browser, "", 1440);
   await page.getByRole("button", { name: "Files" }).click();
@@ -158,14 +181,26 @@ try {
   record("html tab: original keeps its query", (await dialog.getByRole("searchbox", { name: "Search files" }).inputValue()) === "page");
   record("html tab: no page errors", errors.length === 0, errors.join(" | "));
   await context.close();
-  // The dialog adds no motion of its own: only the shared dialog entrance runs,
-  // and rows have no transition (TS-08.R172).
+  // Changing folder slides the list briefly; opening never does, and reduced
+  // motion removes it (TS-08.R172/R200).
+  const moving = await open(browser, "", 1024);
+  await moving.page.getByRole("button", { name: "Files" }).click();
+  await moving.page.locator(".project-files tbody tr").first().waitFor();
+  const slide = (page) => page.locator(".project-files-table-wrap").evaluate((el) => `${getComputedStyle(el).animationName} ${getComputedStyle(el).animationDuration}`);
+  record("motion: none on open", (await slide(moving.page)).startsWith("none"), await slide(moving.page));
+  await moving.page.locator('tr[data-path="notes"]').click();
+  record("motion: a short slide into a folder", await slide(moving.page) === "explorer-in 0.14s", await slide(moving.page));
+  await moving.page.getByRole("button", { name: "Shared folder" }).click();
+  record("motion: and back", await slide(moving.page) === "explorer-back 0.14s", await slide(moving.page));
+  await moving.context.close();
   const reduced = await open(browser, "", 1024);
   await reduced.page.emulateMedia({ reducedMotion: "reduce" });
   await reduced.page.getByRole("button", { name: "Files" }).click();
   await reduced.page.locator(".project-files tbody tr").first().waitFor();
   const animation = await reduced.page.locator(".project-files").evaluate((el) => getComputedStyle(el).animationName);
   const rowMotion = await reduced.page.locator(".project-files tbody tr").first().evaluate((el) => `${getComputedStyle(el).animationName}/${getComputedStyle(el).transitionDuration}`);
+  await reduced.page.locator('tr[data-path="notes"]').click();
+  record("reduced motion: no folder slide", (await slide(reduced.page)).startsWith("none"), await slide(reduced.page));
   record("reduced motion: only the shared dialog entrance", animation === "ad-dialog-enter" && rowMotion === "none/0s", `${animation}; row ${rowMotion}`);
   await reduced.context.close();
 } finally {

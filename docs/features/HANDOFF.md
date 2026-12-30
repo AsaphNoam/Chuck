@@ -722,7 +722,14 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-No units awaiting review.
+- **FILES-EXPLORER** — the agent's Files tab and the project Files window show one folder at a
+  time, by name, with a trail and a search across every folder (operator chose mockup A on
+  2026-12-30). FS-05.R56/A35, FS-11.R12/R13/A6/A7, TS-08.R172/R200. UI only, landed after v0.34.0.
+  The folder selector and the window's Path column are gone. Look closely at incomplete listings, where a
+  folder is read on its own and shows no counts, and at tracked paths outside the working
+  directory. Checks: all UI tests, spec checks, embed, `project-files-render.mjs` in four
+  appearances (its follow-ups stub was stale and is repaired) and a real-server Chromium journey.
+  Evidence is in project resources under `files-explorer/`. No live provider session was used.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

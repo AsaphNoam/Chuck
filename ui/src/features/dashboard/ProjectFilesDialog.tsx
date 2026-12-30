@@ -4,6 +4,9 @@ import { getProjectResourceFile, getProjectResourceFiles, revealProjectFileInFin
 import { FileViewerView, useFileReader } from "../../components/chat/FileViewer";
 import { MenuPortalContext, PointerContextMenu, type PointerMenuState } from "../../components/ui/PointerContextMenu";
 import type { FileLink } from "../../components/chat/renderers/filePath";
+import { BackIcon, MoveRightIcon, RefreshIcon } from "../../components/ui/icons";
+import { EntryIcon, FileName, FolderName, FolderTrail, explorerKeys, useFolderFocus } from "../explorer/Explorer";
+import { buildTree, formatModified, isWithin, joinFolder, joinedNames, parentPath, shortLocations, trailOf } from "../explorer/tree";
 import { fileActions, isHtmlPath } from "../../lib/linkActions";
 import { openProjectFileTab } from "../../lib/projectFileTab";
 import { RevealInFinderScope, useRevealSupported } from "../../lib/revealInFinder";
@@ -25,9 +28,12 @@ export function fileType(name: string): string {
   return dot > 0 ? name.slice(dot + 1).toLowerCase() : NO_EXTENSION;
 }
 const typeLabel = (type: string) => type === NO_EXTENSION ? "No extension" : TYPE_LABELS[type] ?? type.toUpperCase();
-const parentOf = (path: string) => path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
-const inFolder = (path: string, folder: string) => folder === "" || path.startsWith(`${folder}/`);
-const formatTime = (value: string | null) => value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "—";
+const ROOT_LABEL = "Shared folder";
+const fullTime = (value: string | null) => value ? new Date(value).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : undefined;
+
+type Sort = "modified" | "name";
+/** One table row: an entry, or a folder with what it holds. */
+interface Row { entry: ResourceEntry; names?: string[]; count?: number; time: string | null; where?: string }
 
 type CatalogState =
   | { status: "loading" }
@@ -55,6 +61,9 @@ export function ProjectFilesDialog({ projectId, title, resourceDir, onClose, ret
   const [folder, setFolder] = useState("");
   const [query, setQuery] = useState("");
   const [types, setTypes] = useState<string[]>([]);
+  const [sort, setSort] = useState<Sort>("modified");
+  // Which way the last folder change went; unset until the first one, so opening never animates.
+  const [entering, setEntering] = useState<"in" | "back" | undefined>(undefined);
   const [preview, setPreview] = useState<FileLink | null>(null);
   const [menu, setMenu] = useState<PointerMenuState | null>(null);
   const [lastRow, setLastRow] = useState<string | null>(null);
@@ -81,27 +90,57 @@ export function ProjectFilesDialog({ projectId, title, resourceDir, onClose, ret
   useEffect(() => { load(""); return () => { request.current++; }; }, [load]);
 
   const catalog = state.status === "loaded" ? state.catalog : null;
-  const folders = useMemo(() => (catalog?.entries ?? []).filter((entry) => entry.kind === "directory").map((entry) => entry.path).sort(), [catalog]);
-  const scoped = useMemo(() => (catalog?.entries ?? []).filter((entry) => entry.kind !== "directory" && inFolder(entry.path, folder)), [catalog, folder]);
-  const knownTypes = useMemo(() => [...new Set(scoped.map((entry) => fileType(entry.name)))].sort((a, b) => typeLabel(a).localeCompare(typeLabel(b))), [scoped]);
+  const entries = useMemo(() => (catalog?.entries ?? []).filter((entry) => entry.kind !== "directory"), [catalog]);
+  const tree = useMemo(() => buildTree(
+    entries.map((entry) => ({ path: entry.path, item: entry, time: entry.mod_time })),
+    (catalog?.entries ?? []).filter((entry) => entry.kind === "directory").map((entry) => ({ path: entry.path, time: entry.mod_time })),
+  ), [catalog, entries]);
+  const knownTypes = useMemo(() => [...new Set(entries.map((entry) => fileType(entry.name)))].sort((a, b) => typeLabel(a).localeCompare(typeLabel(b))), [entries]);
   const needle = query.trim().toLowerCase();
-  const rows = useMemo(() => scoped.filter((entry) =>
-    (types.length === 0 || types.includes(fileType(entry.name)))
-    && (needle === "" || entry.path.toLowerCase().includes(needle)),
-  ), [scoped, types, needle]);
-  const folderMissing = folder !== "" && catalog !== null && catalog.folder === "" && !folders.includes(folder);
+  const searching = needle !== "" || types.length > 0;
+  const node = tree.get(folder);
+  const folderMissing = catalog !== null && !node && catalog.folder !== folder;
 
-  // Only a complete, loaded root catalog narrows a folder locally; any other
-  // state requests the chosen scope, so a pending or failed read never leaves
-  // the table showing a different scope than the selector (TS-08.R172).
-  const chooseFolder = (next: string) => {
+  // Search is flat across everything loaded; otherwise one folder's own rows.
+  // Files arrive newest first from the server, which orders finer than mod_time.
+  const rows = useMemo<Row[]>(() => {
+    const names = (a: Row, b: Row) => a.entry.name.localeCompare(b.entry.name) || a.entry.path.localeCompare(b.entry.path);
+    if (searching) {
+      const found = entries.filter((entry) => (types.length === 0 || types.includes(fileType(entry.name))) && (needle === "" || entry.path.toLowerCase().includes(needle)));
+      const where = shortLocations(found.map((entry) => entry.path), ROOT_LABEL);
+      const list: Row[] = found.map((entry) => ({ entry, time: entry.mod_time, where: where.get(entry.path) }));
+      return sort === "name" ? list.sort(names) : list;
+    }
+    if (!node) return [];
+    // An incomplete read cannot promise a count, or that a folder holds only one other.
+    const partial = catalog?.partial ?? false;
+    const folders: Row[] = node.folders.map((child) => {
+      const end = partial ? child : joinFolder(child);
+      return { entry: { path: end.path, name: child.name, kind: "directory", mod_time: end.newest || null }, names: joinedNames(child, end), count: partial ? undefined : end.count, time: end.newest || null };
+    });
+    const files: Row[] = node.files.map(({ item }) => ({ entry: item, time: item.mod_time }));
+    if (sort === "modified") folders.sort((a, b) => (b.time ?? "").localeCompare(a.time ?? "") || names(a, b));
+    else files.sort(names);
+    return [...folders, ...files];
+  }, [catalog, entries, needle, node, searching, sort, types]);
+
+  // A complete catalog answers every folder inside its scope; anything else
+  // requests the chosen folder, so a pending or failed read never leaves the
+  // table showing another folder than the trail (TS-08.R172).
+  const focusAfterMove = useFolderFocus(scrollRef, searchRef, state.status === "loaded" && preview === null);
+  const openFolder = (next: string) => {
+    focusAfterMove(folder);
+    setEntering(isWithin(next, folder) ? "in" : "back");
     setFolder(next);
-    const rootComplete = scope === "" && catalog !== null && !catalog.partial;
-    if (next === "" ? scope !== "" : !rootComplete) load(next);
+    if (!catalog || (next !== scope && (catalog.partial || !isWithin(next, scope)))) load(next);
   };
   const refresh = () => load(scope);
   const showAll = () => { setFolder(""); load(""); };
 
+  const openEntry = (entry: ResourceEntry) => {
+    if (entry.kind === "directory") { setMenu(null); openFolder(entry.path); }
+    else openPreview(entry);
+  };
   const openPreview = (entry: ResourceEntry) => {
     if (entry.kind !== "file") return;
     savedScroll.current = scrollRef.current?.scrollTop ?? 0;
@@ -129,12 +168,12 @@ export function ProjectFilesDialog({ projectId, title, resourceDir, onClose, ret
   });
   const openMenu = (entry: ResourceEntry, x: number, y: number, returnFocus?: HTMLElement) => setMenu({ x, y, actions: actionsFor(entry), returnFocus });
   const rowKey = (event: KeyboardEvent<HTMLTableRowElement>, entry: ResourceEntry) => {
-    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openPreview(entry); }
+    if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openEntry(entry); }
     else if (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10")) {
       event.preventDefault();
       const box = event.currentTarget.getBoundingClientRect();
       openMenu(entry, box.left + 24, box.bottom, event.currentTarget);
-    }
+    } else explorerKeys(event, scrollRef.current, folder !== "" && !searching ? () => openFolder(parentPath(folder)) : undefined);
   };
   const searchKey = (event: KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Backspace" && query === "" && types.length > 0) setTypes(types.slice(0, -1));
@@ -170,38 +209,36 @@ export function ProjectFilesDialog({ projectId, title, resourceDir, onClose, ret
             {preview && <ProjectFilePreview key={projectId} projectId={projectId} link={preview} onBack={backToFiles} onOpenFile={setPreview} />}
             <div className="project-files-browser" hidden={preview !== null}>
               <div className="project-files-controls">
-                <label className="project-files-folder">
-                  <span className="ad-visually-hidden">Folder</span>
-                  <select value={folder} onChange={(event) => chooseFolder(event.target.value)}>
-                    <option value="">All folders</option>
-                    {folder !== "" && !folders.includes(folder) && <option value={folder}>{folder}</option>}
-                    {folders.map((path) => <option key={path} value={path}>{path}</option>)}
-                  </select>
-                </label>
+                {searching
+                  ? <p className="explorer-trail explorer-matches" role="status">{catalog ? `${rows.length} ${rows.length === 1 ? "match" : "matches"}` : ""}</p>
+                  : <FolderTrail crumbs={trailOf(folder, ROOT_LABEL)} onOpen={openFolder} />}
                 <div className="project-files-search" onClick={(event) => { if (event.target === event.currentTarget) searchRef.current?.focus(); }}>
                   {types.map((type) => (
                     <button key={type} type="button" className="project-files-badge" aria-label={`Remove ${typeLabel(type)} filter`} onClick={(event) => { event.stopPropagation(); setTypes(types.filter((t) => t !== type)); searchRef.current?.focus(); }}>
                       {typeLabel(type)} <span aria-hidden="true">×</span>
                     </button>
                   ))}
-                  <input ref={searchRef} type="search" aria-label="Search files" placeholder="Search files" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={searchKey} />
+                  <input ref={searchRef} type="search" aria-label="Search files" placeholder={scope === "" ? "Search all files" : "Search this folder"} value={query} onChange={(event) => { setQuery(event.target.value); setEntering(undefined); }} onKeyDown={searchKey} />
                   <select aria-label="Add a file type filter" value="__" onChange={(event) => { if (event.target.value !== "__") setTypes([...types, event.target.value]); }}>
                     <option value="__">Type</option>
                     {knownTypes.filter((type) => !types.includes(type)).map((type) => <option key={type || "none"} value={type}>{typeLabel(type)}</option>)}
                   </select>
                 </div>
-                <button type="button" className="ad-button-secondary" onClick={refresh}>Refresh</button>
+                <button type="button" className="ad-button-secondary project-files-refresh" aria-label="Refresh" title="Refresh" onClick={refresh}><RefreshIcon /></button>
               </div>
               <CatalogBody
                 state={state}
                 folderMissing={folderMissing}
-                filtered={needle !== "" || types.length > 0}
+                filtered={searching}
                 folder={folder}
                 rows={rows}
+                sort={sort}
+                entering={entering}
+                onSort={setSort}
                 scrollRef={scrollRef}
                 onRetry={refresh}
                 onShowAll={showAll}
-                onOpen={openPreview}
+                onOpen={openEntry}
                 onMenu={(entry, event) => {
                   event.preventDefault();
                   // The keyboard menu's own contextmenu echo keeps its focus target.
@@ -219,12 +256,15 @@ export function ProjectFilesDialog({ projectId, title, resourceDir, onClose, ret
   );
 }
 
-function CatalogBody({ state, folderMissing, filtered, folder, rows, scrollRef, onRetry, onShowAll, onOpen, onMenu, onRowKey }: {
+function CatalogBody({ state, folderMissing, filtered, folder, rows, sort, entering, onSort, scrollRef, onRetry, onShowAll, onOpen, onMenu, onRowKey }: {
   state: CatalogState;
   folderMissing: boolean;
   filtered: boolean;
   folder: string;
-  rows: ResourceEntry[];
+  rows: Row[];
+  sort: Sort;
+  entering?: "in" | "back";
+  onSort: (sort: Sort) => void;
   scrollRef: React.RefObject<HTMLDivElement>;
   onRetry: () => void;
   onShowAll: () => void;
@@ -250,7 +290,7 @@ function CatalogBody({ state, folderMissing, filtered, folder, rows, scrollRef, 
       {catalog.partial && (
         <p className="project-files-note" role="status">
           {catalog.partial_reason === "limit"
-            ? "This list is incomplete: the folder is too large to read at once. Choose a folder to narrow it."
+            ? "This list is incomplete: the folder is too large to read at once. Open a folder to read it on its own."
             : "This list is incomplete: some entries could not be read."}
         </p>
       )}
@@ -259,32 +299,47 @@ function CatalogBody({ state, folderMissing, filtered, folder, rows, scrollRef, 
           {filtered ? "No files match this search." : folder !== "" ? "This folder is empty." : "No shared files yet. Files agents save to this project's shared folder appear here."}
         </p>
       ) : (
-        <div className="project-files-table-wrap" ref={scrollRef}>
+        // Keyed by place, so a new folder starts at its top.
+        <div key={filtered ? "search" : `folder:${folder}`} className="project-files-table-wrap" ref={scrollRef} data-entering={filtered ? undefined : entering}>
           <table className="project-files-table">
             <thead>
-              <tr><th scope="col">Name</th><th scope="col">Path</th><th scope="col">Last modified</th></tr>
+              <tr>
+                <SortHeader label="Name" value="name" sort={sort} onSort={onSort} />
+                <th scope="col"><span className="ad-visually-hidden">Contents</span></th>
+                <SortHeader label="Last modified" value="modified" sort={sort} onSort={onSort} />
+              </tr>
             </thead>
             <tbody>
-              {rows.map((entry) => (
-                <tr
-                  key={entry.path}
-                  data-path={entry.path}
-                  data-kind={entry.kind}
-                  tabIndex={0}
-                  aria-disabled={entry.kind !== "file" || undefined}
-                  title={entry.kind === "file" ? entry.path : `${entry.path} — ${entry.kind === "symlink" ? "links are not followed" : "special entries cannot be previewed"}`}
-                  onClick={() => onOpen(entry)}
-                  onContextMenu={(event) => onMenu(entry, event)}
-                  onKeyDown={(event) => onRowKey(event, entry)}
-                >
-                  <td className="project-files-name">
-                    {entry.name}
-                    {entry.kind !== "file" && <span className="project-files-kind">{entry.kind === "symlink" ? "link · unavailable" : "unavailable"}</span>}
-                  </td>
-                  <td className="project-files-path">{parentOf(entry.path) || "—"}</td>
-                  <td className="project-files-time">{formatTime(entry.mod_time)}</td>
-                </tr>
-              ))}
+              {rows.map(({ entry, names, count, time, where }) => {
+                const isFolder = entry.kind === "directory";
+                return (
+                  <tr
+                    key={entry.path}
+                    data-explorer-row=""
+                    data-path={entry.path}
+                    data-kind={entry.kind}
+                    tabIndex={0}
+                    aria-disabled={entry.kind !== "file" && !isFolder || undefined}
+                    title={entry.kind === "file" || isFolder ? entry.path : `${entry.path} — ${entry.kind === "symlink" ? "links are not followed" : "special entries cannot be previewed"}`}
+                    onClick={() => onOpen(entry)}
+                    onContextMenu={(event) => onMenu(entry, event)}
+                    onKeyDown={(event) => onRowKey(event, entry)}
+                  >
+                    <td>
+                      <div className="project-files-name">
+                        <EntryIcon name={entry.name} folder={isFolder} />
+                        <div className="explorer-label">
+                          {names ? <FolderName names={names} /> : <FileName name={entry.name} />}
+                          {where && <span className="explorer-where">{where}</span>}
+                          {entry.kind !== "file" && !isFolder && <span className="explorer-where">{entry.kind === "symlink" ? "link · unavailable" : "unavailable"}</span>}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="project-files-count">{count !== undefined && `${count} file${count === 1 ? "" : "s"}`}</td>
+                    <td className="project-files-time"><div><span title={fullTime(time)}>{formatModified(time)}</span>{isFolder && <MoveRightIcon />}</div></td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -293,11 +348,20 @@ function CatalogBody({ state, folderMissing, filtered, folder, rows, scrollRef, 
   );
 }
 
+function SortHeader({ label, value, sort, onSort }: { label: string; value: Sort; sort: Sort; onSort: (sort: Sort) => void }) {
+  const active = sort === value;
+  return (
+    <th scope="col" aria-sort={active ? (value === "name" ? "ascending" : "descending") : undefined}>
+      <button type="button" className="project-files-sort" onClick={() => onSort(value)}>{label}</button>
+    </th>
+  );
+}
+
 function FolderGone({ onShowAll }: { onShowAll: () => void }) {
   return (
     <div className="project-files-state" role="alert">
       <p>That folder no longer exists. It may have been moved or removed.</p>
-      <button type="button" onClick={onShowAll}>Show all folders</button>
+      <button type="button" onClick={onShowAll}>Back to shared folder</button>
     </div>
   );
 }
@@ -314,7 +378,13 @@ function ProjectFilePreview({ projectId, link, onBack, onOpenFile }: { projectId
   return (
     <div className="project-files-preview">
       <RevealInFinderScope reveal={reveal}>
-        <FileViewerView reader={reader} variant="focused" onClose={onBack} closeLabel="Back to files" onOpenFile={onOpenFile} />
+        <FileViewerView
+          reader={reader}
+          variant="focused"
+          nameOnly
+          leading={<button type="button" className="ad-button-secondary project-files-back" onClick={onBack}><BackIcon />Back to files</button>}
+          onOpenFile={onOpenFile}
+        />
       </RevealInFinderScope>
     </div>
   );

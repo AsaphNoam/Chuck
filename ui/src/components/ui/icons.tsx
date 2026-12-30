@@ -118,3 +118,15 @@ export function MinimizeIcon() {
 export function TableIcon() {
   return <Icon strokeWidth="1.5"><rect x="2.5" y="3" width="11" height="10" rx="1.5" /><path d="M2.5 6.5h11M2.5 9.75h11M6.5 6.5V13" /></Icon>;
 }
+
+export function FolderIcon() {
+  return <Icon strokeWidth="1.5"><path d="M2 4.5a1 1 0 0 1 1-1h3.2l1.5 1.7H13a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" /></Icon>;
+}
+
+export function ImageIcon() {
+  return <Icon strokeWidth="1.5"><rect x="2.5" y="3" width="11" height="10" rx="1" /><path d="m3 11.5 3.2-3.3 2.3 2.3L10 9l3 3" /></Icon>;
+}
+
+export function RefreshIcon() {
+  return <Icon strokeWidth="1.5"><path d="M13 8a5 5 0 1 1-1.5-3.5M13 2.5V5h-2.5" /></Icon>;
+}

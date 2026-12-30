@@ -87,22 +87,46 @@ async function openFiles() {
   return dialog;
 }
 
+const openRow = (dialog: HTMLElement, path: string) => fireEvent.click(dialog.querySelector(`tr[data-path="${path}"]`)!);
+const trail = (dialog: HTMLElement) => within(within(dialog).getByRole("navigation", { name: "Current folder" }));
+
 const rowNames = (dialog: HTMLElement) => within(dialog).getAllByRole("row").slice(1).map((row) => row.getAttribute("data-path"));
 
 describe("Project Files dialog", () => {
-  it("lists every non-folder entry newest first and focuses search", async () => {
+  it("opens on the shared folder: folders first, newest first, and focuses search", async () => {
     const dialog = await openFiles();
-    expect(rowNames(dialog)).toEqual(["docs/Plan.md", "zz/plan.md", "data/Report.CSV", "tool.ts", "Makefile", "page.html", ".hidden", "link"]);
+    // docs and zz tie on time and sort by name; the empty folder falls back to its own time.
+    expect(rowNames(dialog)).toEqual(["docs", "zz", "data", "empty", "tool.ts", "Makefile", "page.html", ".hidden", "link"]);
     expect(within(dialog).getByRole("searchbox", { name: "Search files" })).toHaveFocus();
     expect(within(dialog).getByRole("heading", { name: "Files · App" })).toBeInTheDocument();
     expect(within(dialog).getByText("link · unavailable")).toBeInTheDocument();
+    expect(dialog.querySelector('tr[data-path="docs"]')).toHaveTextContent("1 file");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Name" }));
+    expect(rowNames(dialog)).toEqual(["data", "docs", "empty", "zz", ".hidden", "link", "Makefile", "page.html", "tool.ts"]);
+    expect(within(dialog).getByRole("columnheader", { name: "Name" })).toHaveAttribute("aria-sort", "ascending");
   });
 
-  it("combines case-insensitive search, type badges and folder scope", async () => {
+  it("goes into a folder and back by keyboard, keeping focus in the list", async () => {
     const dialog = await openFiles();
+    const zz = dialog.querySelector<HTMLElement>('tr[data-path="zz"]')!;
+    fireEvent.keyDown(zz, { key: "Enter" });
+    expect(rowNames(dialog)).toEqual(["zz/plan.md"]);
+    expect(trail(dialog).getByText("zz")).toHaveAttribute("aria-current", "location");
+    expect(dialog.querySelector('tr[data-path="zz/plan.md"]')).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Backspace" });
+    expect(dialog.querySelector('tr[data-path="zz"]')).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+    expect(dialog.querySelector('tr[data-path="docs"]')).toHaveFocus();
+  });
+
+  it("searches every folder with type badges, then returns to the open folder", async () => {
+    const dialog = await openFiles();
+    openRow(dialog, "data");
     const search = within(dialog).getByRole("searchbox", { name: "Search files" });
     fireEvent.change(search, { target: { value: "PLAN" } });
     expect(rowNames(dialog)).toEqual(["docs/Plan.md", "zz/plan.md"]);
+    expect(within(dialog).getByText("2 matches")).toBeInTheDocument();
+    expect(dialog.querySelector('tr[data-path="zz/plan.md"]')).toHaveTextContent("zz");
     fireEvent.change(search, { target: { value: "" } });
     const typePicker = within(dialog).getByRole("combobox", { name: "Add a file type filter" });
     fireEvent.change(typePicker, { target: { value: "md" } });
@@ -115,10 +139,11 @@ describe("Project Files dialog", () => {
     expect(within(dialog).queryByRole("button", { name: "Remove No extension filter" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove CSV filter" }));
     expect(rowNames(dialog)).toEqual(["docs/Plan.md", "zz/plan.md"]);
-    fireEvent.change(within(dialog).getByRole("combobox", { name: "Folder" }), { target: { value: "zz" } });
-    expect(rowNames(dialog)).toEqual(["zz/plan.md"]);
     fireEvent.change(search, { target: { value: "nothing" } });
     expect(within(dialog).getByText("No files match this search.")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove Markdown (.md) filter" }));
+    expect(rowNames(dialog)).toEqual(["data/Report.CSV"]);
   });
 
   // FILES-TYPE-PICKER-1: a click on the attached type picker must not move focus
@@ -133,7 +158,7 @@ describe("Project Files dialog", () => {
 
   it("distinguishes an empty folder from no matches", async () => {
     const dialog = await openFiles();
-    fireEvent.change(within(dialog).getByRole("combobox", { name: "Folder" }), { target: { value: "empty" } });
+    openRow(dialog, "empty");
     expect(within(dialog).getByText("This folder is empty.")).toBeInTheDocument();
   });
 
@@ -171,7 +196,7 @@ describe("Project Files dialog", () => {
     expect(within(dialog).queryByRole("button", { name: "Open in new tab" })).toBeNull();
     fireEvent.click(within(dialog).getByRole("button", { name: "Open in Finder" }));
     await waitFor(() => expect(reveals).toEqual(["tool.ts"]));
-    expect(rowNames(dialog)).toHaveLength(8);
+    expect(rowNames(dialog)).toHaveLength(9);
     open.mockRestore();
   });
 
@@ -240,9 +265,9 @@ describe("Project Files dialog", () => {
     expect(await within(dialog).findByText(/some entries could not be read/)).toBeInTheDocument();
   });
 
-  // TS-08.R172: the table always shows the scope the selector asked for, through a
+  // TS-08.R172: the table always shows the folder the trail names, through a
   // pending folder read and a failed scoped Refresh.
-  it("keeps the requested scope through a pending folder read and a failed Retry", async () => {
+  it("keeps the opened folder through a pending folder read and a failed Retry", async () => {
     const requests: string[] = [];
     let release = () => {};
     let folderFails = false;
@@ -252,24 +277,43 @@ describe("Project Files dialog", () => {
       if (folder === "") return HttpResponse.json({ ...catalog, partial: true, partial_reason: "limit" });
       if (folderFails) return HttpResponse.json({ error: { code: "file_unreadable", message: "that folder could not be read" } }, { status: 422 });
       await new Promise<void>((resolve) => { release = resolve; });
-      return HttpResponse.json({ project_id: "app", folder, partial: false, entries: [entry("docs/Plan.md")] });
+      return HttpResponse.json({ project_id: "app", folder, partial: false, entries: [entry("docs/Plan.md"), entry("docs/late.md")] });
     }));
     const dialog = await openFiles();
-    const picker = within(dialog).getByRole("combobox", { name: "Folder" });
-    fireEvent.change(picker, { target: { value: "docs" } });
+    // An incomplete read promises no counts.
+    expect(dialog.querySelector('tr[data-path="docs"]')).not.toHaveTextContent("1 file");
+    openRow(dialog, "docs");
     await waitFor(() => expect(requests).toEqual(["", "docs"]));
-    fireEvent.change(picker, { target: { value: "" } });
+    fireEvent.click(trail(dialog).getByRole("button", { name: "Shared folder" }));
     await waitFor(() => expect(requests).toEqual(["", "docs", ""]));
     await within(dialog).findByRole("table");
     release();
     await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(rowNames(dialog)).toHaveLength(8);
+    expect(rowNames(dialog)).toHaveLength(9);
+
+    openRow(dialog, "docs");
+    await waitFor(() => expect(requests).toHaveLength(4));
+    release();
+    await waitFor(() => expect(rowNames(dialog)).toEqual(["docs/Plan.md", "docs/late.md"]));
+    expect(dialog.querySelector('tr[data-path="docs/Plan.md"]')).toHaveFocus();
+    expect(within(dialog).getByPlaceholderText("Search this folder")).toBeInTheDocument();
 
     folderFails = true;
-    fireEvent.change(picker, { target: { value: "docs" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Refresh" }));
     expect(await within(dialog).findByText("that folder could not be read")).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(requests).toEqual(["", "docs", "", "docs", "docs"]));
+    await waitFor(() => expect(requests).toEqual(["", "docs", "", "docs", "docs", "docs"]));
+  });
+
+  it("explains a folder removed before Refresh and offers the way back", async () => {
+    const dialog = await openFiles();
+    openRow(dialog, "zz");
+    catalogBody = { ...catalog, entries: catalog.entries.filter((e) => !e.path.startsWith("zz")) };
+    fireEvent.click(within(dialog).getByRole("button", { name: "Refresh" }));
+    expect(await within(dialog).findByText(/no longer exists/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Back to shared folder" }));
+    await within(dialog).findByRole("table");
+    expect(rowNames(dialog)).toHaveLength(8);
   });
 
   // FS-11.R13, INV §1: a route change to another project closes the dialog, so
@@ -306,7 +350,9 @@ describe("Project Files dialog", () => {
       hold = pending;
       fireEvent.click(await screen.findByRole("button", { name: "Files" }));
       const dialog = await screen.findByRole("dialog");
-      fireEvent.click(await within(dialog).findByText("Plan.md"));
+      await within(dialog).findByRole("table");
+      openRow(dialog, "docs");
+      openRow(dialog, "docs/Plan.md");
       if (!pending) await within(dialog).findByRole("heading", { name: "Plan" });
       fireEvent.click(screen.getByRole("button", { name: "go /project/other", hidden: true }));
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

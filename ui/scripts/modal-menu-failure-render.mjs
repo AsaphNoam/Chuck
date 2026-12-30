@@ -148,6 +148,7 @@ try {
   await project.goto(`${BASE}/project/demo`);
   await project.getByRole("button", { name: "Files", exact: true }).click();
   const files = project.getByRole("dialog");
+  await files.locator('tr[data-path="notes"]').click();
   const row = files.locator('tr[data-path="notes/plan.md"]');
   await row.waitFor();
   await row.click({ button: "right" });

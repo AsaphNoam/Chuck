@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from "vitest";
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within, cleanup } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
 import { FilesTab } from "./FilesTab";
@@ -40,57 +40,79 @@ beforeAll(() => server.listen({ onUnhandledRequest: "bypass" }));
 afterEach(() => { cleanup(); server.resetHandlers(); });
 afterAll(() => server.close());
 
-describe("FilesTab", () => {
-  it("renders file rows with path and edit count", async () => {
-    render(<FilesTab agentId="a_1" />);
-    expect(await screen.findByText("src/auth.ts")).toBeInTheDocument();
-    expect(screen.getByText("src/db.ts")).toBeInTheDocument();
+const tracked = (path: string, extra: Partial<TrackedFile> = {}): TrackedFile => ({ ...mockFiles[1], path, ...extra });
+const list = (files: TrackedFile[], workspace_root?: string) =>
+  server.use(http.get("/api/sessions/:id/files", () => HttpResponse.json({ agent_id: "a_1", files, workspace_root })));
+const openFolder = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+const trail = () => within(screen.getByRole("navigation", { name: "Current folder" }));
+
+// FS-05.R56/A35: one folder at a time, names rather than paths.
+describe("FilesTab folders", () => {
+  it("groups files by where they live and shows only names inside a folder", async () => {
+    list([
+      tracked("ui/src/chat/Turn.tsx", { edit_count: 3 }),
+      tracked("/work/app/docs/plan.md"),
+      tracked("/home/shared/app/notes/idea.md"),
+      tracked("/tmp/scratch.txt"),
+    ], "/work/app");
+    render(<FilesTab agentId="a_1" sharedRoot="/home/shared/app" onOpenFile={() => {}} />);
+    expect((await screen.findAllByRole("heading")).map((h) => h.textContent)).toEqual(["app", "Shared folder", "Other locations"]);
+    // ui holds one folder holding one folder: a single press passes all three.
+    openFolder(/^ui \/ src \/ chat folder/);
+    expect(screen.getByRole("button", { name: "Turn.tsx" })).toHaveAttribute("title", "ui/src/chat/Turn.tsx");
     expect(screen.getByText("3 edits")).toBeInTheDocument();
-    expect(screen.getByText("1 edit")).toBeInTheDocument();
+    expect(screen.queryByText("plan.md")).toBeNull();
+    expect(trail().getByText("chat")).toHaveAttribute("aria-current", "location");
+    fireEvent.click(trail().getByRole("button", { name: "All files" }));
+    openFolder(/^docs folder/);
+    expect(screen.getByRole("button", { name: "plan.md" })).toBeInTheDocument();
   });
 
-  it("shows has-diff indicator and Diff button for files with diffs", async () => {
-    render(<FilesTab agentId="a_1" />);
-    await screen.findByText("src/auth.ts");
-    expect(screen.getByText("has diff")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /Diff/i })).toBeInTheDocument();
+  it("keeps focus in the list: into the first row, back to the folder left", async () => {
+    list([tracked("a/x/one.md"), tracked("a/y/two.md")], "/work/app");
+    render(<FilesTab agentId="a_1" onOpenFile={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^a folder/ }));
+    expect(screen.getByRole("button", { name: /^x folder/ })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+    expect(screen.getByRole("button", { name: /^y folder/ })).toHaveFocus();
+    fireEvent.click(document.activeElement!);
+    expect(screen.getByRole("button", { name: "two.md" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Backspace" });
+    expect(screen.getByRole("button", { name: /^y folder/ })).toHaveFocus();
   });
 
-  it("filter narrows the list", async () => {
-    render(<FilesTab agentId="a_1" />);
-    await screen.findByText("src/auth.ts");
-    const input = screen.getByRole("searchbox");
-    fireEvent.change(input, { target: { value: "auth" } });
-    await waitFor(() => expect(screen.queryByText("src/db.ts")).not.toBeInTheDocument());
-    expect(screen.getByText("src/auth.ts")).toBeInTheDocument();
+  it("searches every folder and tells same-named files apart", async () => {
+    list([tracked("a/x/y/plan.md"), tracked("b/x/y/plan.md"), tracked("b/other.md")], "/work/app");
+    render(<FilesTab agentId="a_1" onOpenFile={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^a \/ x \/ y folder/ }));
+    const search = screen.getByRole("searchbox", { name: "Search files" });
+    fireEvent.change(search, { target: { value: "PLAN" } });
+    expect(screen.getByText("2 matches")).toBeInTheDocument();
+    expect(screen.getByText("… / a / x / y")).toBeInTheDocument();
+    expect(screen.getByText("… / b / x / y")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "zzz" } });
+    expect(screen.getByText("No files match this search.")).toBeInTheDocument();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(trail().getByText("y")).toHaveAttribute("aria-current", "location");
   });
 
-  it("shows count label", async () => {
-    render(<FilesTab agentId="a_1" />);
-    await screen.findByText("2 files");
-  });
-
-  it("copy button is present for each file", async () => {
-    render(<FilesTab agentId="a_1" />);
-    await screen.findByText("src/auth.ts");
-    const copyBtns = screen.getAllByRole("button", { name: /Copy/i });
-    expect(copyBtns.length).toBeGreaterThanOrEqual(2);
-  });
-
-  it("Diff button calls onReveal with the diff seq", async () => {
-    const onReveal = vi.fn();
-    render(<FilesTab agentId="a_1" onReveal={onReveal} />);
-    await screen.findByText("src/auth.ts");
-    fireEvent.click(screen.getByRole("button", { name: /Diff/i }));
-    expect(onReveal).toHaveBeenCalledWith(5);
+  it("returns to the same folder and search after a file was shown instead", async () => {
+    list([tracked("a/one.md"), tracked("b/two.md")], "/work/app");
+    const place = { current: { folder: "", filter: "", scroll: 0 } };
+    const first = render(<FilesTab agentId="a_1" place={place} onOpenFile={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: /^b folder/ }));
+    first.unmount();
+    const second = render(<FilesTab agentId="a_1" place={place} onOpenFile={() => {}} />);
+    expect(await screen.findByRole("button", { name: "two.md" })).toBeInTheDocument();
+    second.unmount();
+    // The folder's only file is no longer listed: the nearest folder left shows.
+    list([tracked("a/one.md")], "/work/app");
+    render(<FilesTab agentId="a_1" place={place} onOpenFile={() => {}} />);
+    expect(await screen.findByRole("button", { name: /^a folder/ })).toBeInTheDocument();
   });
 
   it("shows empty state when no files", async () => {
-    server.use(
-      http.get("/api/sessions/:id/files", () =>
-        HttpResponse.json({ agent_id: "a_1", files: [] }),
-      ),
-    );
+    list([]);
     render(<FilesTab agentId="a_1" />);
     await screen.findByText(/No files tracked yet/);
   });
@@ -106,20 +128,22 @@ describe("tracked rows as a file-viewer entry point", () => {
     Object.assign(navigator, { clipboard: { writeText } });
     render(<FilesTab agentId="a_1" onReveal={onReveal} onOpenFile={onOpenFile} />);
 
-    const path = await screen.findByRole("button", { name: "src/auth.ts" });
-    fireEvent.click(path);
+    fireEvent.click(await screen.findByRole("button", { name: /^src folder/ }));
+    fireEvent.click(screen.getByRole("button", { name: "auth.ts" }));
     expect(onOpenFile).toHaveBeenCalledWith({ path: "src/auth.ts" });
 
-    fireEvent.click(screen.getAllByRole("button", { name: "Copy" })[0]);
+    fireEvent.click(screen.getByRole("button", { name: "Copy path of auth.ts" }));
     expect(writeText).toHaveBeenCalledWith("src/auth.ts");
-    fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+    expect(screen.queryByRole("button", { name: "Diff db.ts" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Diff auth.ts" }));
     expect(onReveal).toHaveBeenCalledWith(5);
   });
 
-  it("leaves the path inert on a surface with no viewer", async () => {
+  it("leaves the name inert on a surface with no viewer", async () => {
     render(<FilesTab agentId="a_1" />);
-    expect(await screen.findByText("src/auth.ts")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "src/auth.ts" })).not.toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /^src folder/ }));
+    expect(screen.getByTitle("src/auth.ts")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "auth.ts" })).not.toBeInTheDocument();
   });
 });
 
@@ -128,7 +152,8 @@ describe("FilesTab Open in Finder", () => {
     resetRevealSupportedForTest();
     server.use(http.get("/api/capabilities", () => HttpResponse.json({ reveal_in_finder: supported })));
     render(<RevealInFinderProvider agentId="a_1"><FilesTab agentId="a_1" /></RevealInFinderProvider>);
-    const path = await screen.findByText("src/auth.ts");
+    fireEvent.click(await screen.findByRole("button", { name: /^src folder/ }));
+    const path = screen.getByTitle("src/auth.ts");
     await new Promise((resolve) => setTimeout(resolve, 20));
     fireEvent.contextMenu(path);
   }

@@ -25,7 +25,7 @@ import { TranscriptView } from "./TranscriptView";
 import { QuestionLinks, QuestionTarget } from "./QuestionNavigation";
 import { useQuestionActions } from "./useQuestionActions";
 import { AgentStage, type PanelSlots } from "./AgentStage";
-import { FilesTab } from "./FilesTab";
+import { FilesTab, type FilesPlace } from "./FilesTab";
 import { PermissionModeToggle } from "./PermissionModeToggle";
 import { RuntimeSlider } from "./RuntimeSlider";
 import { TerminalTab } from "./TerminalTab";
@@ -173,6 +173,8 @@ function AgentPanel({ id }: { id: string }) {
   // The reader's pinned views: the Files list and Follow-ups (FS-23.R1); one shows at a time.
   const [pinnedView, setPinnedView] = useState<PinnedView | null>(legacyListAddress ? "files" : null);
   const filesList = pinnedView === "files";
+  // The list unmounts while a file shows; its folder, filter and scroll wait here (FS-05.R56).
+  const filesPlace = useRef<FilesPlace>({ folder: "", filter: "", scroll: 0 });
   const setFilesList = (open: boolean) => setPinnedView((view) => open ? "files" : view === "files" ? null : view);
   const setFollowUpsOpen = (open: boolean) => setPinnedView((view) => open ? "follow-ups" : view === "follow-ups" ? null : view);
   const wasLegacyFiles = useRef(legacyFiles);
@@ -612,7 +614,7 @@ function AgentPanel({ id }: { id: string }) {
           {selectedQuestion && transcriptSettled && questionSeq === undefined &&
             <QuestionTarget agentId={id} questionId={selectedQuestion} offline={offline} />}
           <TranscriptView agentId={id} events={events} sharedRoot={projects?.[agent.project]?.resource_dir ?? ""} sourceActive={!agent.archived} annotationsEnabled={agent.interface === "chat"} forkActionsEnabled={agent.interface === "chat" && !agent.archived} busy={agent.state === "busy"} fileTabs={fileTabs} onOpenFile={openFileInViewer} taskControl={agent.running && Boolean(agent.runtime_capabilities?.background_task_stop)} reveal={followUpSource.reveal ?? reveal} searchReveal={search.reveal} readingSearch={search.requested} panelSlots={panelSlots}
-            filesList={{ open: filesList, setOpen: setFilesList, content: <FilesTab agentId={id} onReveal={revealInTranscript} onOpenFile={openFileInViewer} /> }}
+            filesList={{ open: filesList, setOpen: setFilesList, content: <FilesTab agentId={id} place={filesPlace} sharedRoot={projects?.[agent.project]?.resource_dir ?? ""} onReveal={revealInTranscript} onOpenFile={openFileInViewer} /> }}
             followUpsList={agent.project ? { open: pinnedView === "follow-ups", setOpen: setFollowUpsOpen, count: followUpCount, project: agent.project, origin: { agent_id: id, name: agent.name }, onOpenSource: openFollowUpSource } : undefined} />
         </Tabs.Content>
         {inRooms && (
