@@ -67,7 +67,8 @@ Follow the selected skill. Archives are not live queues.
   The new real CLI check failed at launch before repair and passed discovery,
   launch and native resume on 1.6.6 with a placeholder key. The release script
   passed after separating first execution from the timed version probe.
-  Full Go checks and build follow. Signed-in Mac and WSL2 acceptance remain open.
+  Both Go variants, spec checks and the build passed on isolated `1f754273`.
+  Signed-in Mac, WSL2 and hosted release acceptance remain open.
 
 - Combined architectural review of `99d93c93` completed on 2026-12-26.
   [Assessment](../archive/reviews/architecture/v0.31.0-next-evidence.md) covers all five
@@ -696,7 +697,10 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-No units awaiting review.
+- **AGY-READBACK** — Review [Antigravity model import](../ready-changes/antigravity-model-import.md)
+  at `1f754273` for FS-09.R109/A75, TS-04.R152 and TS-06.R52. Check fresh paired
+  readback on launch and load, mismatch refusal, and the isolated real-CLI release
+  check. Evidence and limits are under Active change.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
