@@ -1752,47 +1752,25 @@ Combined release verification owns embed, full suites, UI build and final spec c
 
 ## Review findings
 
-### GROUP-ORDER — `abf286a0` reviewed at `31720611` — open — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+### GROUP-ORDER — closed by /fix
 
-Route the whole unit to /fix. FS-02.R94/A76 governs all four Must fix findings.
+GROUP-ORDER-1–4 (FS-02.R94/A76, TS-03.R98/R102, TS-08.R202; INV §§1/4/8/13/15/17)
+are repaired in `27a06f2f`, `864940f2` and the archive lock-order correction `ceb7ef3e`.
+Lost pointer ownership cancels without saving. Fresh renames remove stale destination slots;
+existing unplaced destinations keep their place. Durable staging is adopted only with the
+SQLite membership receipt, including after failed finalization. Settings and archive/restore
+resolve current order under config serialization, with configMu before the source-manager lock.
+Focus cancels older reads before refetching shared project readers.
 
-Repair checkpoint on `release/v035-codex`: lost-pointer cancellation and shared project-reader
-focus refresh are implemented. Rename stages the order before the SQLite membership commit,
-records its token atomically, and resolves committed staging on project reads and settings edits.
-Repair is committed in `27a06f2f`. Focused plain Go server/state checks, three UI regressions,
-spec checks and focused FTS5 race checks passed; combined release verification owns embed/full suites. Independent check
-`tk_541004a26b844127` (fresh Codex gpt-6.3-astra, medium, Fast off) passed rendered drag
-verification, but found stale saved destinations, archive/restore recovery and overlapping focus
-reads. Follow-up repairs and distinguishing regressions are implemented; bounded residual
-confirmation is queued as `tk_b3d736b2aaf91f9f`. Findings stay open pending confirmation.
-
-- **Must fix** — GROUP-ORDER-1 (INV §4, §13). In `useGroupReorder.ts`, a missed pointerup leaves
-  the drag listeners and scroll loop active. In Chrome, drag Beta, release in another page and
-  return a mouse move with buttons=0. The grid stayed folded and the held heading followed the
-  idle cursor to y=606. A later click can commit it. Cancel on lost ownership, including blur
-  and buttonless mouse movement. Verify restoration without a PUT and a working next drag.
-- **Must fix** — GROUP-ORDER-2 (INV §1, §17). `renameInGroupOrder` in `internal/server/group_order.go`
-  treats absence from the saved list as absence from the project. Save [B, A], add C, merge B
-  into C. This gives [C, A] instead of [A, C]. Distinguish an existing unplaced destination
-  from a fresh name before relabeling. Reconcile TS-03.R98 with the merge rule and extend
-  TestProjectGroupOrder beyond its two already placed labels.
-- **Must fix** — GROUP-ORDER-3 (INV §8, §15, TS-03.R98). `handleProjectGroupRename` in
-  `internal/server/groups.go` commits membership before writing the project file. A file write
-  failure only logs a warning and returns success with the old order. The source group is
-  gone so repeating the rename cannot repair it. Inject a failed config write with a placed
-  source. Ensure the two changes commit together or recover durably across restart.
-- **Must fix** — GROUP-ORDER-4 (INV §1, TS-08.R202). The window focus refresh in
-  `ui/src/api/config.ts` lives in useSaveGroupOrder, mounted by CardGrid only. Keep an agent
-  page visible in a second window, reorder in the first, then focus the agent window without
-  hiding it. ChatPanel reads the cached project and its sibling switcher stays stale.
-  Share focus refresh across readers and check the switcher without remounting it.
-
-Rendered verdict **FAIL** on interrupted drag. At 1024×768 the focused grip had a clear ring,
-the folded stack showed a dashed landing slot and Ungrouped last. Escape restored cards and
-reduced-motion ArrowUp retained focus. Chrome used fixture API data on port 53849.
-TestProjectGroupOrder and 51 focused UI tests passed. Paired phone unverified.
-Shared suites and embed deferred to combined verification.
-
+Fresh Codex gpt-6.3-astra Medium, Fast off independent check `tk_541004a26b844127`
+and bounded residual confirmation `tk_b3d736b2aaf91f9f` passed after repair. Rendered PASS:
+Chromium 1024×768 interrupted drag restores cards without PUT, next drag saves once, Escape
+and reduced-motion keyboard focus work. Mounted ChatPanel retains new sibling order after
+held old responses release. The overlapping-read regression fails against `27a06f2f`.
+Focused plain Go, FTS5 race, three UI regressions, spec checks and diff checks passed.
+SQLite reopen tests cover committed and uncommitted staging; restore recovery also has shared
+helper inspection. No separate process restart or Go mutation run was performed.
+Combined release verification owns full suites and embed; paired phone remains unverified.
 
 ### ARCH-POST033 — v0.34.0 combined review at `41cb5030` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
