@@ -278,7 +278,6 @@ function respellSavedTabs(owner: string, tracked: TrackedFilesResult) {
 export function AgentScreen({ agentId }: { agentId: string }) {
   const { data: roles } = useRoles();
   const agent = useConnection((state) => state.agents[agentId]);
-  useMarkReplyOpened(agent);
   const allAgents = useConnection((state) => state.agents);
   const screen = useRef<HTMLDivElement>(null);
   const parentName = useConnection((state) => state.agents[agent?.side_chat?.parent_agent_id ?? ""]?.name);
@@ -310,6 +309,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const [runtimeOpen, setRuntimeOpen] = useState(false);
   const runtimeOptions = useQuery({ queryKey: ["runtime-options"], queryFn: getRuntimeOptions });
   const [tab, setTab] = useState<"chat" | "files" | "manage">("chat");
+  useMarkReplyOpened(tab === "chat" ? agent : undefined);
   const [questionId, setQuestionId] = useState(() => new URLSearchParams(window.location.search).get("question"));
   useEffect(() => {
     const read = () => {

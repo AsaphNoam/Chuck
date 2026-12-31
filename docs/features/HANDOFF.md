@@ -1769,6 +1769,15 @@ was checked in an isolated FilesTab mount with stubbed data. Full suites and emb
 
 ### AGENT-CARDS — `d6853615` reviewed at `31720611` — open — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
+Repair checkpoint: displayed-tab gating, shared rendered-root expansion eligibility and legacy
+Status projection exclusion are implemented. Focused CardGrid and phone suites passed (169 tests);
+desktop suite passed except the new regression's tab activation setup, corrected and confirmed
+with the focused compact-room case. Focused Go opened/projection/history replay checks,
+`make check-specs` and `git diff --check` passed. Fresh blankslate Codex gpt-6.3-astra medium,
+Fast off independent check is queued as `tk_15e69c200674a664`; findings remain open pending
+that result and regression sensitivity evidence. Combined release verification owns embed,
+UI build and full suites. No push.
+
 Route the whole unit to /fix. Independent visual verdict **PASS** for the inspected states.
 At 1024px with four columns the bold question fit below its task and the footers aligned
 with empty cards. Boring Night kept the hollow waiting dot distinct from tinted statuses.

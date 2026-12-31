@@ -55,6 +55,13 @@ func lastUserMessage(ev runtime.Event) string {
 	var prompt *runtime.UserPromptData
 	switch ev.Type {
 	case runtime.EvUserPrompt:
+		// Retained pre-redesign Status requests remain readable but are not work.
+		var legacy struct {
+			StatusCheck bool `json:"status_check"`
+		}
+		if json.Unmarshal(ev.Data, &legacy) != nil || legacy.StatusCheck {
+			return ""
+		}
 		if json.Unmarshal(ev.Data, &prompt) != nil {
 			return ""
 		}

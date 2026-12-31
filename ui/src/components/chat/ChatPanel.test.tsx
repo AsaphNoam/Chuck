@@ -1136,6 +1136,11 @@ it("shows a compact room cue and a Think Tank tab for room membership", async ()
   expect(screen.queryByRole("link", { name: "Nova" })).toBeNull();
   expect(screen.queryByText("A long goal about caches")).toBeNull();
   expect(screen.queryByText(/most recent Think Tanks/)).toBeNull();
+  act(() => useAgentStore.getState().applyStateUpdate({ ...liveAgent("a_room"), new_reply_at: 42 }));
+  expect(fetchSpy.mock.calls.filter(([url]) => String(url).endsWith("/opened"))).toHaveLength(0);
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Transcript" }));
+  fireEvent.click(screen.getByRole("tab", { name: "Transcript" }));
+  await waitFor(() => expect(fetchSpy.mock.calls.filter(([url]) => String(url).endsWith("/opened"))).toHaveLength(1));
   fetchSpy.mockRestore();
 });
 

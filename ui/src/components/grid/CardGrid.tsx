@@ -218,6 +218,10 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
   }, [agents, ids, dragging, filter, reorder.order]);
 
   const namedGroups = grouped.filter((group) => group.key !== UNGROUPED_KEY).map((group) => group.key);
+  const renderedGroups = useMemo(() => grouped.map((group) => {
+    const { roots, children } = placeSideChats(group.agents);
+    return { group, children, roots: filter ? roots.filter((agent) => [agent, ...(children.get(agent.agent_id) ?? [])].some((one) => matchesCardFilter(one, filter))) : roots };
+  }), [grouped, filter]);
   const canReorder = orderable && !filter && namedGroups.length > 1;
   Object.assign(groupOrderRef.current, {
     moves: (group: string) => canReorder ? { up: namedGroups.indexOf(group) > 0, down: namedGroups.indexOf(group) < namedGroups.length - 1, sort: reorder.order.length > 0 } : null,
@@ -233,13 +237,13 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
   // terminal agent has no pane to open (R46). No second copy of what is on screen.
   const openableIDs = useMemo(
     () => new Set(
-      grouped
-        .filter((group) => !groupCollapsed({ groupLayout, projectGroupLayout }, group.key, projectID))
-        .flatMap((group) => group.agents)
+      renderedGroups
+        .filter(({ group }) => !groupCollapsed({ groupLayout, projectGroupLayout }, group.key, projectID))
+        .flatMap(({ roots }) => roots)
         .filter((agent) => agent.interface === "chat")
         .map((agent) => agent.agent_id),
     ),
-    [grouped, groupLayout, projectGroupLayout, projectID],
+    [renderedGroups, groupLayout, projectGroupLayout, projectID],
   );
 
   // The transition is read from the durable `state` every `state_update` carries, not
@@ -302,7 +306,7 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
       : expandPane(current, agentId));
   };
 
-  const hasExpandedOnGrid = expanded.some((id) => ids.includes(id));
+  const hasExpandedOnGrid = expanded.some((id) => openableIDs.has(id));
   const collapseAll = () => {
     const gridIDs = new Set(ids);
     setExpanded((current) => current.filter((id) => !gridIDs.has(id)));
@@ -430,11 +434,8 @@ export function CardGrid({ projectID, projectTitle, fixedProject, openersRef, pr
       />
       <DndContext collisionDetection={(args) => args.pointerCoordinates ? pointerWithin(args) : rectIntersection(args)} onDragStart={() => setDragging(true)} onDragEnd={onDragEnd} onDragOver={onDragOver} onDragCancel={() => { setDragging(false); setRefusedDrop(false); setDropGroup(null); }}>
           <div ref={reorder.stack} className={`group-stack${reorder.held ? " group-stack-folded" : ""}`} data-slot="groups" data-drop={refusedDrop ? "refused" : undefined} onKeyDown={cyclePaneFocus}>
-            {grouped.map((group) => {
+            {renderedGroups.map(({ group, roots, children }) => {
               const collapsed = groupCollapsed({ groupLayout, projectGroupLayout }, group.key, projectID);
-              const placed = placeSideChats(group.agents);
-              const { children } = placed;
-              const roots = filter ? placed.roots.filter((agent) => [agent, ...(children.get(agent.agent_id) ?? [])].some((one) => matchesCardFilter(one, filter))) : placed.roots;
               return (
                 <GroupDropSection group={group.key} disabled={moving} key={group.key}>
                 <section className={`agent-group${dropGroup === group.key ? " agent-group-drop" : ""}${reorder.held?.key === group.key ? " agent-group-slot" : ""}`} data-ui="agent-group" data-agent-group={group.key} data-state={collapsed ? "collapsed" : "expanded"} aria-label={`Group ${group.label}`}>

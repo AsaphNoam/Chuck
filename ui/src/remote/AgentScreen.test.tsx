@@ -155,6 +155,20 @@ function renderScreen(agentId = "a1", reactStrictMode = false) {
 }
 
 describe("AgentScreen", () => {
+  it.each(["Files", "Manage"])("keeps a new reply unopened on %s until Chat is shown", async (tab) => {
+    const opened: unknown[] = [];
+    server.use(http.post("/api/sessions/a1/opened", async ({ request }) => {
+      opened.push(await request.json());
+      return new HttpResponse(null, { status: 204 });
+    }));
+    renderScreen();
+    fireEvent.click(await screen.findByRole("tab", { name: tab }));
+    act(() => useConnection.setState({ agents: { a1: { ...agent, new_reply_at: 42 } } }));
+    await screen.findByRole("tab", { name: tab, selected: true });
+    expect(opened).toEqual([]);
+    fireEvent.click(screen.getByRole("tab", { name: "Chat" }));
+    await waitFor(() => expect(opened).toEqual([{ replied_at: 42 }]));
+  });
   it("reconciles recovery pages on phone stream invalidation (ARCH-POST029-3)", async () => {
     const agentId = "a_recovery";
     useConnection.setState({ agents: { [agentId]: { ...agent, agent_id: agentId } } });

@@ -507,6 +507,18 @@ describe("CardGrid", () => {
     expect(document.querySelector('[data-ui="agent-group"][data-state="collapsed"]')).not.toBeNull();
   });
 
+  it("does not spend a pane on a waiting agent excluded by Busy", async () => {
+    const agents = Object.fromEntries(["a1", "a2", "a3", "a4", "a5"].map((id) => [id, agent(id, { state: "busy" })]));
+    seedHydratedGrid(Object.keys(agents), agents);
+    renderWithQuery(<CardGrid projectID="my-app" />);
+    await layoutRead();
+    for (const id of ["a1", "a2", "a3", "a4"]) fireEvent.click(await cardOf(id));
+    fireEvent.click(screen.getByRole("button", { name: /busy/ }));
+    act(() => useAgentStore.getState().applyStateUpdate({ ...agents.a5, state: "waiting_input" }));
+    for (const id of ["a1", "a2", "a3", "a4"]) expect(screen.getByLabelText(`Composer ${id}`)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Composer a5")).not.toBeInTheDocument();
+  });
+
   it("does not persist a waiting transition received before a collapsed layout finishes loading", async () => {
     let release!: () => void;
     const layoutReady = new Promise<void>((resolve) => { release = resolve; });

@@ -264,7 +264,7 @@ function AgentPanel({ id, side }: { id: string; side: ReactNode }) {
   }, [id]);
 
   useHeldProjection(id, agent);
-  useMarkReplyOpened(agent);
+  useMarkReplyOpened(shownTab === "transcript" ? agent : undefined);
 
   // The conversation's saved file tabs; ?file=/?fileLine= name the active one,
   // so a file URL opens it and Back hides the reader (FS-03.R101–R106). Opening

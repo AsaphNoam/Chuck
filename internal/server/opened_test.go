@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/runtime"
 	"github.com/AsaphNoam/Chuck/internal/state"
+	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
 // FS-02.A74, TS-13.R36 — a paired phone opening the chat clears the marker the
@@ -67,6 +69,7 @@ func TestLastUserMessage(t *testing.T) {
 	long := strings.Repeat("é", 300)
 	for name, c := range map[string]struct{ typ, data, activity, want string }{
 		"prompt":         {runtime.EvUserPrompt, `{"text":" Fix\n  this "}`, "", "Fix this"},
+		"legacy Status":  {runtime.EvUserPrompt, `{"text":"Report progress","status_check":true}`, "", ""},
 		"bounded":        {runtime.EvUserPrompt, `{"text":"` + long + `"}`, "", long[:240*len("é")]},
 		"unsettled":      {runtime.EvUserPrompt, `{"text":"x","steer_pending":true}`, "", ""},
 		"answer":         {runtime.EvUserPrompt, `{"text":"x","question_id":"q"}`, "", ""},
@@ -79,5 +82,25 @@ func TestLastUserMessage(t *testing.T) {
 		if got != c.want {
 			t.Errorf("%s = %q, want %q", name, got, c.want)
 		}
+	}
+}
+
+func TestHistoryRecencyIgnoresLegacyStatus(t *testing.T) {
+	s := testServer(t, true)
+	w, err := transcript.Open(s.configStore.Home(), "a_legacy", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, data := range []string{`{"text":"Repair the card"}`, `{"text":"Report progress","status_check":true}`} {
+		if err := w.Append(runtime.Event{Type: runtime.EvUserPrompt, Data: json.RawMessage(data)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, text := s.historyRecency(context.Background(), "a_legacy")
+	if text != "Repair the card" {
+		t.Fatalf("replayed card text = %q", text)
 	}
 }
