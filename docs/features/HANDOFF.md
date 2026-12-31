@@ -722,14 +722,6 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
 
 ## Review queue
 
-- **PROJECT-NEW-AGENT** — Review the commit introducing this entry (FS-02.R43/A25,
-  FS-01.R65). The desktop project dashboard opens Name and Group first, omits the
-  project row and Advanced, and launches Chat in the current project. Other callers
-  keep their existing controls. The scoped dashboard test failed on the old project
-  row and passed after the change. Chromium covered all four appearances, focus,
-  refusal and retry into chat with fake ACP. Screenshots are in project resources
-  under `project-new-agent/`. See the commit message for suite results.
-
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
