@@ -21,7 +21,7 @@ describe("folder tree", () => {
 
   it("folds the middle of a deep trail and keeps every step's path", () => {
     expect(trailOf("a/b", "All").map((c) => [c.path, c.label])).toEqual([["", "All"], ["a", "a"], ["a/b", "b"]]);
-    expect(trailOf("a/b/c/d", "All").map((c) => [c.path, c.shortened ?? false])).toEqual([["", false], ["a/b", true], ["a/b/c", false], ["a/b/c/d", false]]);
+    expect(trailOf("a/b/c/d", "All").flatMap((c) => (c.folded ?? [c]).map((step) => step.path))).toEqual(["", "a", "a/b", "a/b/c", "a/b/c/d"]);
   });
 });
 
@@ -35,7 +35,8 @@ describe("search locations", () => {
   });
 
   it("ends when a folder shares the top level's label", () => {
-    expect(shortLocations(["n.md", "Top/n.md"], "Top").size).toBe(2);
+    const locations = shortLocations(["n.md", "Top/n.md"], "Top");
+    expect(locations.get("n.md")).not.toBe(locations.get("Top/n.md"));
   });
 });
 

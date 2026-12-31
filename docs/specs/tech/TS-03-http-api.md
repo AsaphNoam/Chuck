@@ -1799,7 +1799,7 @@ catalog for the default scope. An invalid project, unusable root, or missing sel
 the existing typed errors; a selected folder that exists but cannot be opened is
 `file_unreadable`, distinct from `not_a_file` for a file or link. The request changes no filesystem
 state. Sort file rows by the filesystem's full-precision modification time descending (the wire
-`mod_time` is second precision), then name and path ascending. Provide a null-safe client schema and use
+`mod_time` preserves nanoseconds with nine fractional digits), then name and path ascending. Provide a null-safe client schema and use
 `Cache-Control: no-store` for catalog and content responses.
 
 Bound one catalog request to 20,000 visited entries, 8 MiB encoded response, 64 directory levels

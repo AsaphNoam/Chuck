@@ -172,6 +172,14 @@ func TestProjectResourceCatalogSubsecondOrder(t *testing.T) {
 		}
 	}
 	want := []string{"sub/b-newer.md", "sub/a-older.md", "sub/c-tie.md", "sub/x/c-tie.md", "sub/d-tie-too.md"}
+	for _, e := range cat.Entries {
+		if e.Kind == "file" {
+			parsed, err := time.Parse(time.RFC3339Nano, *e.ModTime)
+			if err != nil || parsed.Nanosecond() == 0 {
+				t.Fatalf("wire timestamp lost subsecond precision: %v", e.ModTime)
+			}
+		}
+	}
 	if strings.Join(files, ",") != strings.Join(want, ",") {
 		t.Fatalf("file order = %v, want %v", files, want)
 	}

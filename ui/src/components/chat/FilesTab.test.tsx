@@ -48,6 +48,19 @@ const trail = () => within(screen.getByRole("navigation", { name: "Current folde
 
 // FS-05.R56/A35: one folder at a time, names rather than paths.
 describe("FilesTab folders", () => {
+  it.each([
+    ["/work", "/work/shared", "shared/docs/plan.md", "Shared folder"],
+    ["/work/app", "/work/shared", "../shared/docs/plan.md", "Shared folder"],
+    ["/work/app", "/work", "docs/plan.md", "app"],
+  ])("classifies relative paths with nested roots %s %s", async (cwd, shared, path, heading) => {
+    list([tracked(path)], cwd);
+    const open = vi.fn();
+    render(<FilesTab agentId="a_1" sharedRoot={shared} onOpenFile={open} />);
+    expect(await screen.findByRole("heading")).toHaveTextContent(heading);
+    openFolder(/^docs folder/);
+    fireEvent.click(screen.getByRole("button", { name: "plan.md" }));
+    expect(open).toHaveBeenCalledWith({ path });
+  });
   it("groups files by where they live and shows only names inside a folder", async () => {
     list([
       tracked("ui/src/chat/Turn.tsx", { edit_count: 3 }),

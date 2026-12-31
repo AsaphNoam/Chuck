@@ -23,7 +23,12 @@ const PLACES = [WORKSPACE, SHARED, OTHER];
 
 /** A tracked path as a place plus the folders below it. Paths are compared as spelled. */
 function placedPath(path: string, workspaceRoot: string, sharedRoot: string): string {
-  const key = pathKey(path);
+  const resolved: string[] = [];
+  for (const part of (path.startsWith("/") ? path : `${workspaceRoot}/${path}`).split("/")) {
+    if (part === "..") resolved.pop();
+    else if (part && part !== ".") resolved.push(part);
+  }
+  const key = workspaceRoot || path.startsWith("/") ? `/${resolved.join("/")}` : pathKey(path);
   const below = (root: string) => root !== "" && root !== "/" && key.startsWith(`${root}/`) ? key.slice(root.length + 1) : null;
   if (!key.startsWith("/")) return key.startsWith("../") ? `${OTHER}/${key}` : `${WORKSPACE}/${key}`;
   // Either root may sit inside the other, so the longer one is asked first.
@@ -62,7 +67,7 @@ function FolderRow({ node, onOpen }: { node: FolderNode<TrackedFile>; onOpen: (p
   const names = joinedNames(node, end);
   return (
     <li className="explorer-row" data-slot="row">
-      <button type="button" className="explorer-open" data-explorer-row="" data-kind="directory" data-path={end.path} title={names.join("/")} onClick={() => onOpen(end.path)}>
+      <button type="button" className="explorer-open" data-explorer-row="" data-kind="directory" data-path={end.path} title={end.path.replace(/^@[^/]+\//, "")} onClick={() => onOpen(end.path)}>
         <EntryIcon name={node.name} folder />
         <span className="explorer-label"><FolderName names={names} /></span>
         <span className="explorer-meta">{end.count} file{end.count !== 1 ? "s" : ""}</span>

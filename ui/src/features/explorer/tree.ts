@@ -68,7 +68,7 @@ export function joinedNames(from: { path: string }, to: { path: string }): strin
   return to.path.slice(from.path.length - baseName(from.path).length).split("/");
 }
 
-export interface Crumb { path: string; label: string; shortened?: boolean }
+export interface Crumb { path: string; label: string; shortened?: boolean; folded?: Crumb[] }
 
 /** Root, then the last folders; the middle of a deep trail folds into one step. */
 export function trailOf(folder: string, rootLabel: string, labelOf: (path: string) => string = baseName): Crumb[] {
@@ -76,7 +76,7 @@ export function trailOf(folder: string, rootLabel: string, labelOf: (path: strin
   for (let at = folder; at !== ""; at = parentPath(at)) steps.unshift({ path: at, label: labelOf(at) });
   const root = { path: "", label: rootLabel };
   if (steps.length <= 3) return [root, ...steps];
-  return [root, { ...steps[steps.length - 3], shortened: true }, ...steps.slice(-2)];
+  return [root, { ...steps[steps.length - 3], shortened: true, folded: steps.slice(0, -2) }, ...steps.slice(-2)];
 }
 
 /**
@@ -97,7 +97,7 @@ export function shortLocations(paths: string[], topLabel: string): Map<string, s
       const seen = new Map<string, string[]>();
       for (const path of open) {
         const folders = parentPath(path).split("/").filter(Boolean);
-        const label = folders.length === 0 ? topLabel : `${folders.length > depth ? "… / " : ""}${folders.slice(-depth).join(" / ")}`;
+        const label = folders.length === 0 ? topLabel : `${folders.length > depth ? "… / " : ""}${folders.slice(-depth).join(" / ")}${folders.join(" / ") === topLabel ? " /" : ""}`;
         add(seen, label, path);
       }
       open = [];

@@ -238,7 +238,7 @@ func (sc *resourceScan) walk(dirfd int, rel string, depth int) {
 			}
 			entry := resourceEntry{Path: entryPath, Name: name, Kind: resourceKind(uint32(st.Mode))}
 			modTime := time.Unix(st.Mtim.Unix())
-			mod := modTime.UTC().Format(time.RFC3339)
+			mod := modTime.UTC().Format("2006-01-02T15:04:05.000000000Z")
 			entry.ModTime = &mod
 			entry.modNanos = modTime.UnixNano()
 			encoded, _ := json.Marshal(entry)

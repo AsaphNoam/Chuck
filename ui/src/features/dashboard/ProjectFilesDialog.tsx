@@ -100,6 +100,9 @@ export function ProjectFilesDialog({ projectId, title, resourceDir, onClose, ret
   const searching = needle !== "" || types.length > 0;
   const node = tree.get(folder);
   const folderMissing = catalog !== null && !node && catalog.folder !== folder;
+  useEffect(() => {
+    if (folderMissing && catalog?.partial && folder !== scope) load(folder);
+  }, [folderMissing, catalog, folder, scope, load]);
 
   // Search is flat across everything loaded; otherwise one folder's own rows.
   // Files arrive newest first from the server, which orders finer than mod_time.
@@ -134,7 +137,7 @@ export function ProjectFilesDialog({ projectId, title, resourceDir, onClose, ret
     setFolder(next);
     if (!catalog || (next !== scope && (catalog.partial || !isWithin(next, scope)))) load(next);
   };
-  const refresh = () => load(scope);
+  const refresh = () => load(folder);
   const showAll = () => { setFolder(""); load(""); };
 
   const openEntry = (entry: ResourceEntry) => {

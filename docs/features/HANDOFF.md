@@ -1741,6 +1741,14 @@ Shared suites and embed deferred to combined verification.
 
 ### FILES-EXPLORER — `4ae12b98` reviewed at `31720611` — open — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
+Repair checkpoint: FILES-EXPLORER-1–6 implemented; findings remain open pending fresh
+independent fix check `tk_bfbd9316757caabb` (Codex gpt-6.3-astra medium, Fast off).
+38 focused UI tests and the Go catalog subsecond wire test passed. Rendered matrix
+passed 153/153 assertions, including focused row clearance and header stacking;
+screenshots and report: `/private/tmp/files-explorer-render`. Combined release
+verification owns embed, full suites and builds. Regression sensitivity and independent
+visual verdict remain owed before closure.
+
 Route the whole unit to /fix. 107 focused tests and 137 Chromium assertions passed across
 four appearances at 1024 and 1440 px. Independent visual verdict **FAIL**. The long name kept
 its .md extension and the trail fit, but the scrolled list overlapped the heading. Agent grouping

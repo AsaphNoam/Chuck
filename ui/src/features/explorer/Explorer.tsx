@@ -47,7 +47,7 @@ export function FolderTrail({ crumbs, onOpen }: { crumbs: Crumb[]; onOpen: (path
         ? <span key={crumb.path} className="explorer-here" aria-current="location" title={crumb.label}>{crumb.label}</span>
         : (
           <Fragment key={crumb.path}>
-            <button type="button" title={crumb.label} aria-label={crumb.shortened ? crumb.label : undefined} onClick={() => onOpen(crumb.path)}>{crumb.shortened ? "…" : crumb.label}</button>
+            {crumb.folded ? <details className="explorer-folded"><summary aria-label="Ancestor folders">…</summary><div>{crumb.folded.map((step) => <button key={step.path} type="button" onClick={(event) => { event.currentTarget.closest("details")?.removeAttribute("open"); onOpen(step.path); }}>{step.label}</button>)}</div></details> : <button type="button" title={crumb.label} onClick={() => onOpen(crumb.path)}>{crumb.label}</button>}
             <MoveRightIcon />
           </Fragment>
         ))}

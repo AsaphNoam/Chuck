@@ -139,6 +139,13 @@ try {
       const search = await dialog.locator(".project-files-search").boundingBox();
       record(`${label}: header and search stay visible while scrolling`, header && wrapBox && header.y >= wrapBox.y - 1 && inside(search, box), `${header?.y} vs ${wrapBox?.y}`);
       await page.screenshot({ path: join(outDir, `list-${name}-${width}.png`) });
+      await wrap.evaluate((el) => { el.scrollTop = 360; });
+      await dialog.locator('tr[data-path="notes/note-10.md"]').focus();
+      await page.keyboard.press("ArrowUp");
+      const focusedBox = await dialog.locator('tr[data-path="notes/note-09.md"]').boundingBox();
+      const headingBox = await dialog.locator("thead th").first().boundingBox();
+      record(`${label}: focused row clears sticky heading`, focusedBox && headingBox && focusedBox.y >= headingBox.y + headingBox.height - 1);
+      record(`${label}: heading paints above labels`, await dialog.locator("thead th").first().evaluate((el) => Number(getComputedStyle(el).zIndex) > 0));
       // Keyboard preview and return to the same row and scroll position.
       const row = dialog.locator('tr[data-path="notes/note-37.md"]');
       await row.focus();

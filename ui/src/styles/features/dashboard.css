@@ -1189,9 +1189,10 @@
 .project-files-note,
 .project-files-state { color: var(--ad-text-muted); margin: 0; }
 .project-files-state { display: grid; gap: var(--ad-space-3); justify-items: start; padding: var(--ad-space-6) 0; }
-.project-files-table-wrap { flex: 1; min-height: 0; overflow: auto; }
+.project-files-table-wrap { flex: 1; min-height: 0; overflow: auto; scroll-padding-top: 2.5rem; }
 .project-files-table { border-collapse: collapse; font-size: var(--ad-size-menu); table-layout: fixed; width: 100%; }
 .project-files-table th {
+  z-index: 2;
   background: var(--ad-surface-panel);
   border-bottom: var(--ad-border-thin) solid var(--ad-border-default);
   color: var(--ad-text-secondary);
