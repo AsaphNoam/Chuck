@@ -53,7 +53,7 @@ export function SideChatControls({ agent, parentName, parentPath, offline, promo
   const requestedPromotion = promotion?.linkVersion;
   const closePromotion = promotion?.onClose;
   const promotionValid = live && requestedPromotion === version && requestedPromotion !== undefined && !offline && !read.isError;
-  const decisionValid = link?.active && decision?.version === version && decision.agentId === agent.agent_id
+  const decisionValid = link?.active && decision && decision.version === version && decision.agentId === agent.agent_id
     && decision.archived === Boolean(agent.archived) && !offline && !read.isError;
   useEffect(() => {
     if (requestedPromotion !== undefined && !promotionValid) closePromotion?.();
