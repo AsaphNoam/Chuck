@@ -71,7 +71,10 @@ On Apple silicon, the public installer upgraded isolated v0.34.0 application and
 data roots to v0.35.0. Rollback restored the v0.34.0 binary, and `update --yes`
 returned to v0.35.0 at `fc2478e3`. The loopback dashboard returned HTTP 200 before
 upgrade, after upgrade and after updating forward. The home marker survived and
-SQLite integrity_check returned ok. The old dashboard was not run against the
-newer database. No signed-in provider or physical-device acceptance is claimed.
+SQLite integrity_check returned ok. The database advanced from schema 116 to 119.
+Rollback restores the application binary and preserves the migrated database;
+it does not restore schema 116. The v0.34.0 dashboard cannot open that newer home;
+use `chuck update --yes` to return to a compatible release. The old dashboard was
+not run against the newer database. No signed-in provider or physical-device acceptance is claimed.
 All isolated dashboards were stopped. Logs and CI snapshots are retained in shared
 resources `release-v0.35.0/`; no unrelated release work was performed.

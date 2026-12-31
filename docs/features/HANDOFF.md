@@ -8,6 +8,9 @@ All five implementation reviews and repairs are closed. Both full Go variants,
 2,114 UI tests, specs, combined embed/dist and hosted Release CI passed.
 All seven public assets matched published digests; archive/manifest verification
 and isolated Mac upgrade, rollback and update-forward passed. Main CI also passed all verification.
+The database migrated from schema 116 to 119. Rollback restores only the binary,
+preserving schema 119; the v0.34.0 dashboard cannot open that home. Update forward
+to a compatible release. The older dashboard was not run against the migrated home.
 
 The original dirty checkout and its separate new commits were preserved.
 [Prior handoff and detailed repair evidence](../archive/state/HANDOFF-through-2026-12-31.md).
