@@ -36,7 +36,7 @@ jobs:
         run: bash scripts/release/check-antigravity.sh
       - name: Verify architectural review and finding closure
         # Explicit operator waivers for these versions only. See their release notes.
-        if: ${{ !contains(fromJSON('["v0.18.0","0.18.0","v0.24.0","0.24.0","v0.29.0","0.29.0"]'), inputs.version || github.ref_name) }}
+        if: ${{ !contains(fromJSON('["v0.18.0","0.18.0","v0.24.0","0.24.0","v0.29.0","0.29.0","v0.35.0","0.35.0"]'), inputs.version || github.ref_name) }}
         env:
           VERSION: ${{ inputs.version || github.ref_name }}
         run: |

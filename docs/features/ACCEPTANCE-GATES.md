@@ -558,3 +558,11 @@ Antigravity distribution cancelled. Installed Antigravity qualification remains 
 - **TS-06.R32:** two-point Claude/Codex smoke on ACP 0.85.1/2.1.1 and Codex 0.159.3, one notice,
   Steer during a running command, and refused model switch where policy allows. Automated assembly,
   fake-runtime, release-CI assembly, and native-provider proofs passed; live receipts are owed.
+
+## v0.35.0 publication exceptions
+
+The operator explicitly renewed the v0.34 Android SKILL-PICK-IME-1, Ubuntu desktop,
+SSH and signed-in provider rows on x64/ARM64, and Side Chat signed-in packaged
+Claude/Codex and physical paired-phone waivers for v0.35.0 only. All remain
+unverified and owed. Architectural review is separately waived for v0.35.0 only;
+this does not establish architectural acceptance or waive other checks.
