@@ -60,7 +60,7 @@ Follow the selected skill. Archives are not live queues.
 ## Active change
 
 - [Side Chat](../ready-changes/side-chat.md) — FS-25 and TS-17. The Status action described here
-  was removed by SIDE-CHAT-REDESIGN in the [review queue](#review-queue).
+  was removed by SIDE-CHAT-REDESIGN in [Review findings](#review-findings).
   The original work was
   reviewed through `7674fd65` and repaired in `1a34ed9a`. See [Review findings](#review-findings).
   The four checkpoints cover
@@ -730,20 +730,6 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   refusal and retry into chat with fake ACP. Screenshots are in project resources
   under `project-new-agent/`. See the commit message for suite results.
 
-- **SIDE-CHAT-REDESIGN** — the side chat has a header button with a count, a full-height panel with a
-  switcher and actions menu, a start screen and a quiet project-card link (operator approved the
-  mockup on 2026-12-31). The Status action and the starting-context choice are gone: the server forks
-  natively when it can and otherwise starts from the transcript. FS-25.R2–R4/R11/R12/R16/R18–R20,
-  TS-17.R2–R5/R10–R14, FS-12.R78, migration 118. Look closely at migration 118 on a database with
-  unsent Status requests, at `RestartSideChatAllocation`, which relaunches the same reserved child only
-  after a proven refusal, and at a saved start from an older client, whose `route` field is refused and
-  returns the draft. The project card no longer lists its side chats. A side chat is now named after its
-  first message. Checks: both Go variants, focused race runs, all UI tests, styles, types, spec checks,
-  build, and a Chromium journey (`side-chat/live.sh` in project resources) in four appearances at
-  1440 px, at 1100 px and in the phone bundle. The journey's fake provider only reached the transcript
-  start; Go tests cover the native start and the fallback. `TestAntigravityModelCallIsBounded` missed
-  its one-second startup limit while suites ran in parallel and passed in both variants when the
-  package ran alone. No live provider or paired phone was used.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).
@@ -1817,6 +1803,42 @@ tests and focused Go checks passed. Combined verification owns embed and full su
   generated report request when the side chat is promoted. Keep past messages readable
   per TS-17.R10 and exclude that legacy field in card projection. Replay both events
   and assert the person's text survives.
+
+### SIDE-CHAT-REDESIGN at `31720611` — open for /fix — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+- **Must fix** **SIDE-CHAT-REDESIGN-1** (FS-25.R12–R15, TS-17.R14, INV §§1, 23).
+  `SideChatPanel.tsx` retains only the action while `useSideChats.ts` falls back to the first
+  remaining child. Open Stop on B, then archive B from another client. The open dialog now
+  targets A. Archive and Promote share that mutable selection. Bind confirmation to the original
+  child and applicable generation or link version. Invalidate on replacement and verify confirming
+  after the update never affects A.
+- **Must fix** **SIDE-CHAT-REDESIGN-2** (FS-25.R11/R17, INV §§8, 20).
+  `SideChatControls.tsx` computes “Up to date” from prior coverage even when
+  `side_chat_follow.go` reports unavailable parent history and cannot establish newer activity.
+  The generic warning drops the server's last reliable event. Give unavailable history and failed
+  refresh precedence over freshness claims. Check both clients with earlier coverage, missing
+  history and recovery.
+- **Must fix** **SIDE-CHAT-REDESIGN-3** (FS-25.R8/R16, TS-17.R4/R11–R12, INV §§11, 19).
+  Upgrade with a published child and retained annotation batch. `StartSideChat.tsx` skips lookup
+  for `publishedChild` and resends its saved command with `route`. `side_chat_launch.go` rejects
+  it before replay. Removing the field alone still conflicts with the old hash, which included
+  the route. The dialog keeps the rejected command and blocks later starts from annotations.
+  Preserve strict new-start admission. Provide a compatible adoption path for an exact retained
+  command and test upgrade, resume and retry with one child and one delivery.
+- **Must fix** **SIDE-CHAT-REDESIGN-4** (FS-25.R2, TS-17.R14, INV §13).
+  At 1024 × 768 in Core, focus Resize side chat and press Shift+Left four times.
+  The parent name disappears, Files overlaps the avatar and Follow-ups overlaps Idle.
+  Adjust `side-chat.css` or the width limit in `SideChatPanel.tsx` to fit the parent
+  controls at both extremes. Check actual element bounds, since the header does not scroll.
+
+Independent visual verdict **FAIL**. At the default split both cards align and the switcher
+wraps long names cleanly. The maximum split breaks the parent header. Chromium used the
+isolated Vite build, fake ACP, four appearances, a stubbed unavailable response for #2 and
+phone bundle with simulated hydration. The Stop dialog retargeted after a real archive.
+An older message draft returned editable. #3 is from code inspection. Eight UI tests and
+focused sqlite_fts5 state and server tests passed including migration 118 and wrong-cut
+fallback. Full suites and embed await combined verification. Live providers and paired
+phones remain acceptance gates.
 
 ### ARCH-POST033 — v0.34.0 combined review at `41cb5030` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
