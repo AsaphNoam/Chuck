@@ -2,24 +2,23 @@
 
 ## Current position
 
-v0.35.0 preparation is on isolated `release/v035-codex`, based on `31720611`
-with all five reviews and repairs through `37cf979c`. The original dirty checkout,
-its separate commits, website.zip and dist/ are excluded and preserved.
+v0.35.0 is published at `fc2478e3` with annotated tag `fdfa28f9`.
+[Release and installation evidence](../archive/state/RELEASE-v0.35.0-notes.md).
+All five implementation reviews and repairs are closed. Both full Go variants,
+2,114 UI tests, specs, combined embed/dist and hosted Release CI passed.
+All seven public assets matched published digests; archive/manifest verification
+and isolated Mac upgrade, rollback and update-forward passed. Main CI also passed all verification.
+
+The original dirty checkout and its separate new commits were preserved.
 [Prior handoff and detailed repair evidence](../archive/state/HANDOFF-through-2026-12-31.md).
-[Release evidence](../archive/state/RELEASE-v0.35.0-notes.md).
 
 ## Active change
 
-Release owner: combined embed, full suites, dist, main and annotated tag publication,
-hosted verification and scoped closeout for v0.35.0 only. User authorized main and tag
-push after the five units close, with no force push. Architecture review is explicitly
-waived for this version; release CI skips its receipt step for exactly v0.35.0/0.35.0.
-Do not represent that waiver as a passing architectural gate.
-
-PROJECT-NEW-AGENT closed cleanly in `12269600`. AGENT-CARDS closed in `15edcd9f`;
-FILES-EXPLORER repairs `4d07ccb6`/`5772cb8e` passed independent residual verification;
-SIDE-CHAT-REDESIGN closed in `cbe48c8f`; GROUP-ORDER closed in `37cf979c` after
-`ceb7ef3e`. Detailed independent rendered and regression evidence is archived above.
+No additional release task is authorized. Publication used isolated release/v035-codex
+from 31720611 with reviews and repairs through 37cf979c, plus Side Chat build guard
+a10f9088 and verified release preparation. The user waived architecture review
+for v0.35.0 only; its missing-receipt gate was waived, not passed. CI excludes
+exactly v0.35.0/0.35.0 from that step, following v0.29.0.
 
 ## Review queue
 
@@ -62,7 +61,6 @@ WSL2, other signed-in provider and native/device checks remain owed as listed in
 
 ## Release record
 
-Both full Go variants, all 2,114 UI tests, final specs, diff checks, focused knowledge
-checks and make dist VERSION=0.35.0 passed. Candidate d0a5303a rebuilt with clean embed.
-The missing architecture receipt gate is waived, not passed. Publication pending;
-see release evidence above. Logs are retained in shared resources `release-v0.35.0/`.
+v0.35.0 published with 27 commits atomically to main and its annotated tag.
+Release CI and main CI passed. Owed native/provider/device gates retain their
+existing owners in acceptance gates.
