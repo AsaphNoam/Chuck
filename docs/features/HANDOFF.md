@@ -730,15 +730,6 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   refusal and retry into chat with fake ACP. Screenshots are in project resources
   under `project-new-agent/`. See the commit message for suite results.
 
-- **GROUP-ORDER** — a project's named groups can be reordered by drag, arrow keys or the header menu
-  (operator approved the mockup on 2026-12-30). FS-02.R94/A76, TS-02.R27, TS-03.R98/R102,
-  TS-08.R202. The order is a `group_order` list on the project file, not in `layout.json`, so the
-  phone can read it and a stale desktop window cannot overwrite it. Look closely at
-  `useGroupReorder` (folding, pointer tracking, edge scrolling), at group rename keeping the place,
-  and at concurrent project writes under `configMu`. Another open desktop window shows a new order
-  only when next focused. Checks: both Go variants, all UI tests, styles, types, spec checks, build,
-  and a real-server Chromium journey (`group-order/live.sh` in project resources). The phone order is
-  covered by a component test, not a paired phone.
 - **SIDE-CHAT-REDESIGN** — the side chat has a header button with a count, a full-height panel with a
   switcher and actions menu, a start screen and a quiet project-card link (operator approved the
   mockup on 2026-12-31). The Status action and the starting-context choice are gone: the server forks
@@ -1730,6 +1721,37 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### GROUP-ORDER — `abf286a0` reviewed at `31720611` — open — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Route the whole unit to /fix. FS-02.R94/A76 governs all four Must fix findings.
+
+- **Must fix** — GROUP-ORDER-1 (INV §4, §13). In `useGroupReorder.ts`, a missed pointerup leaves
+  the drag listeners and scroll loop active. In Chrome, drag Beta, release in another page and
+  return a mouse move with buttons=0. The grid stayed folded and the held heading followed the
+  idle cursor to y=606. A later click can commit it. Cancel on lost ownership, including blur
+  and buttonless mouse movement. Verify restoration without a PUT and a working next drag.
+- **Must fix** — GROUP-ORDER-2 (INV §1, §17). `renameInGroupOrder` in `internal/server/group_order.go`
+  treats absence from the saved list as absence from the project. Save [B, A], add C, merge B
+  into C. This gives [C, A] instead of [A, C]. Distinguish an existing unplaced destination
+  from a fresh name before relabeling. Reconcile TS-03.R98 with the merge rule and extend
+  TestProjectGroupOrder beyond its two already placed labels.
+- **Must fix** — GROUP-ORDER-3 (INV §8, §15, TS-03.R98). `handleProjectGroupRename` in
+  `internal/server/groups.go` commits membership before writing the project file. A file write
+  failure only logs a warning and returns success with the old order. The source group is
+  gone so repeating the rename cannot repair it. Inject a failed config write with a placed
+  source. Ensure the two changes commit together or recover durably across restart.
+- **Must fix** — GROUP-ORDER-4 (INV §1, TS-08.R202). The window focus refresh in
+  `ui/src/api/config.ts` lives in useSaveGroupOrder, mounted by CardGrid only. Keep an agent
+  page visible in a second window, reorder in the first, then focus the agent window without
+  hiding it. ChatPanel reads the cached project and its sibling switcher stays stale.
+  Share focus refresh across readers and check the switcher without remounting it.
+
+Rendered verdict **FAIL** on interrupted drag. At 1024×768 the focused grip had a clear ring,
+the folded stack showed a dashed landing slot and Ungrouped last. Escape restored cards and
+reduced-motion ArrowUp retained focus. Chrome used fixture API data on port 53849.
+TestProjectGroupOrder and 51 focused UI tests passed. Paired phone unverified.
+Shared suites and embed deferred to combined verification.
 
 ### FILES-EXPLORER — `4ae12b98` reviewed at `31720611` — open — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
