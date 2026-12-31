@@ -52,6 +52,7 @@ describe("FilesTab folders", () => {
     ["/work", "/work/shared", "shared/docs/plan.md", "Shared folder"],
     ["/work/app", "/work/shared", "../shared/docs/plan.md", "Shared folder"],
     ["/work/app", "/work", "docs/plan.md", "app"],
+    ["/", "/shared", "docs/plan.md", "Project files"],
   ])("classifies relative paths with nested roots %s %s", async (cwd, shared, path, heading) => {
     list([tracked(path)], cwd);
     const open = vi.fn();

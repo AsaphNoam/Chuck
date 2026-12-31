@@ -137,7 +137,7 @@ export function ProjectFilesDialog({ projectId, title, resourceDir, onClose, ret
     setFolder(next);
     if (!catalog || (next !== scope && (catalog.partial || !isWithin(next, scope)))) load(next);
   };
-  const refresh = () => load(folder);
+  const refresh = () => load(scope);
   const showAll = () => { setFolder(""); load(""); };
 
   const openEntry = (entry: ResourceEntry) => {
@@ -231,7 +231,7 @@ export function ProjectFilesDialog({ projectId, title, resourceDir, onClose, ret
               </div>
               <CatalogBody
                 state={state}
-                folderMissing={folderMissing}
+                folderMissing={folderMissing && !catalog?.partial}
                 filtered={searching}
                 folder={folder}
                 rows={rows}

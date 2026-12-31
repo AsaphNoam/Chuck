@@ -93,6 +93,35 @@ const trail = (dialog: HTMLElement) => within(within(dialog).getByRole("navigati
 const rowNames = (dialog: HTMLElement) => within(dialog).getAllByRole("row").slice(1).map((row) => row.getAttribute("data-path"));
 
 describe("Project Files dialog", () => {
+  it("retains project-wide search scope through Refresh inside a folder", async () => {
+    const dialog = await openFiles();
+    openRow(dialog, "zz");
+    fireEvent.change(within(dialog).getByRole("searchbox"), { target: { value: "tool.ts" } });
+    const scopes: string[] = [];
+    server.use(http.get("/api/projects/:id/resource-files", ({ request }) => {
+      const folder = new URL(request.url).searchParams.get("folder") ?? "";
+      scopes.push(folder);
+      return HttpResponse.json(folder === "" ? catalog : { ...catalog, folder, entries: [] });
+    }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Refresh" }));
+    await within(dialog).findByText("tool.ts");
+    expect(scopes).toEqual([""]);
+    expect(within(dialog).getByPlaceholderText("Search all files")).toBeInTheDocument();
+  });
+
+  it("confirms a missing folder directly after a partial refresh before reporting removal", async () => {
+    const dialog = await openFiles();
+    openRow(dialog, "zz");
+    const scopes: string[] = [];
+    server.use(http.get("/api/projects/:id/resource-files", ({ request }) => {
+      const folder = new URL(request.url).searchParams.get("folder") ?? "";
+      scopes.push(folder);
+      return folder === "" ? HttpResponse.json({ ...catalog, partial: true, partial_reason: "limit", entries: [] }) : HttpResponse.json({ error: { code: "not_found", message: "missing" } }, { status: 404 });
+    }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Refresh" }));
+    await within(dialog).findByText(/no longer exists/);
+    expect(scopes).toEqual(["", "zz"]);
+  });
   it("keeps subsecond folder order and breaks exact ties by name", async () => {
     catalogBody = { ...catalog, entries: [
       entry("z/new.md", "file", "2026-11-02T09:00:00.900000000Z"),
@@ -113,7 +142,7 @@ describe("Project Files dialog", () => {
     }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Refresh" }));
     await within(dialog).findByText("still.md");
-    expect(scopes).toEqual(["zz"]);
+    expect(scopes).toEqual(["", "zz"]);
     expect(within(dialog).queryByText(/no longer exists/)).toBeNull();
   });
   it("opens on the shared folder: folders first, newest first, and focuses search", async () => {

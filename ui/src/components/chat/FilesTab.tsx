@@ -29,7 +29,7 @@ function placedPath(path: string, workspaceRoot: string, sharedRoot: string): st
     else if (part && part !== ".") resolved.push(part);
   }
   const key = workspaceRoot || path.startsWith("/") ? `/${resolved.join("/")}` : pathKey(path);
-  const below = (root: string) => root !== "" && root !== "/" && key.startsWith(`${root}/`) ? key.slice(root.length + 1) : null;
+  const below = (root: string) => root === "/" && key.startsWith("/") ? key.slice(1) : root !== "" && key.startsWith(`${root}/`) ? key.slice(root.length + 1) : null;
   if (!key.startsWith("/")) return key.startsWith("../") ? `${OTHER}/${key}` : `${WORKSPACE}/${key}`;
   // Either root may sit inside the other, so the longer one is asked first.
   const roots = [[WORKSPACE, pathKey(workspaceRoot)], [SHARED, pathKey(sharedRoot)]].sort((a, b) => b[1].length - a[1].length);

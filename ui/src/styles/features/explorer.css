@@ -25,7 +25,8 @@
 .explorer-trail .ad-icon { flex: none; height: 12px; width: 12px; }
 .explorer-folded { position: relative; flex: none; }
 .explorer-folded summary { cursor: pointer; padding: var(--ad-space-1); }
-.explorer-folded > div { position: absolute; z-index: 3; display: grid; background: var(--ad-surface-panel); border: 1px solid var(--ad-border-default); padding: var(--ad-space-2); }
+.explorer-folded > div { position: absolute; z-index: 3; display: grid; max-height: 40vh; max-width: 60vw; overflow: auto; background: var(--ad-surface-panel); border: 1px solid var(--ad-border-default); padding: var(--ad-space-2); }
+.explorer-folded > div > button { flex: none; overflow: visible; text-align: start; }
 
 .explorer-trail button {
   background: none;

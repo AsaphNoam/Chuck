@@ -22,7 +22,7 @@ mkdirSync(outDir, { recursive: true });
 const PORT = 5198;
 const BASE = `http://localhost:${PORT}`;
 const LONG_NAME = `a-deliberately-long-generated-report-name-${"segment-".repeat(8)}final.md`;
-const LONG_DIR = `research/${"nested-folder-with-a-long-name/".repeat(3)}leaf`;
+const LONG_DIR = `research/${Array.from({ length: 40 }, (_, i) => `d${i}`).join("/")}/leaf`;
 const entries = [
   { path: `${LONG_DIR}/${LONG_NAME}`, name: LONG_NAME, kind: "file", mod_time: "2026-11-20T10:00:00Z" },
   { path: "results/table.csv", name: "table.csv", kind: "file", mod_time: "2026-11-20T09:30:00Z" },
@@ -125,6 +125,16 @@ try {
       record(`${label}: deep trail stays on one line inside the dialog`, inside(trailBox, box) && trailBox.height < 40, JSON.stringify(trailBox));
       await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== "running"));
       await page.screenshot({ path: join(outDir, `deep-${name}-${width}.png`) });
+      await trail.locator("summary").click();
+      const ancestorMenu = trail.locator(".explorer-folded > div");
+      const lateAncestor = ancestorMenu.getByRole("button", { name: "d37", exact: true });
+      await lateAncestor.focus();
+      const lateBox = await lateAncestor.boundingBox();
+      const menuBox = await ancestorMenu.boundingBox();
+      record(`${label}: deep ancestor is reachable inside bounded menu`, inside(menuBox, box) && inside(lateBox, menuBox));
+      await page.screenshot({ path: join(outDir, `ancestors-${name}-${width}.png`) });
+      await page.keyboard.press("Enter");
+      record(`${label}: keyboard ancestor jump keeps row focus`, await page.evaluate(() => document.activeElement?.hasAttribute("data-explorer-row")));
       await page.keyboard.press("Tab"); await page.keyboard.press("Shift+Tab");
       await trail.getByRole("button", { name: "Shared folder" }).click();
       record(`${label}: the trail returns with focus on the folder left`, await page.evaluate(() => document.activeElement?.getAttribute("data-path")) === LONG_DIR);
