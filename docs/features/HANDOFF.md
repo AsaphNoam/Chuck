@@ -730,14 +730,6 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   refusal and retry into chat with fake ACP. Screenshots are in project resources
   under `project-new-agent/`. See the commit message for suite results.
 
-- **FILES-EXPLORER** — the agent's Files tab and the project Files window show one folder at a
-  time, by name, with a trail and a search across every folder (operator chose mockup A on
-  2026-12-30). FS-05.R56/A35, FS-11.R12/R13/A6/A7, TS-08.R172/R200. UI only, landed after v0.34.0.
-  The folder selector and the window's Path column are gone. Look closely at incomplete listings, where a
-  folder is read on its own and shows no counts, and at tracked paths outside the working
-  directory. Checks: all UI tests, spec checks, embed, `project-files-render.mjs` in four
-  appearances (its follow-ups stub was stale and is repaired) and a real-server Chromium journey.
-  Evidence is in project resources under `files-explorer/`. No live provider session was used.
 - **AGENT-CARDS** — project-page cards share one height, carry a tint for their status and show the
   current work instead of the agent's last output; the header counts filter the grid (operator chose
   mockup round 5 on 2026-12-30). FS-02.R91–R93/A73–A75, FS-12.R78/A47, TS-02.R74 (migration 117),
@@ -1749,6 +1741,42 @@ project resources. The [ready change](../ready-changes/asynchronous-codex-questi
 retains host integration, live Codex and paired-phone verification for implementation.
 
 ## Review findings
+
+### FILES-EXPLORER — `4ae12b98` reviewed at `31720611` — open — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Route the whole unit to /fix. 107 focused tests and 137 Chromium assertions passed across
+four appearances at 1024 and 1440 px. Independent visual verdict **FAIL**. The long name kept
+its .md extension and the trail fit, but the scrolled list overlapped the heading. Agent grouping
+was checked in an isolated FilesTab mount with stubbed data. Full suites and embed await combined verification.
+
+- **Must fix** **FILES-EXPLORER-1** (FS-11.R12, TS-08.R172, INV §13/§17). In dashboard.css and
+  explorer.css, positioned labels paint over sticky headers. In the render script's notes folder
+  at 1024 px, scroll 360 px, focus note-10 and press Up. note-09 overlaps Name at y=145 while
+  the header ends at 176.5. Stack headers above labels and reserve scroll space for focus.
+  Check unobscured text and focused row bounds in addition to the current header position check.
+- **Must fix** **FILES-EXPLORER-2** (FS-05.R56, TS-08.R200, INV §17). FilesTab.placedPath
+  assigns relative paths before comparing roots. With cwd /work and shared root /work/shared,
+  indexer.normalizePath emits shared/docs/plan.md for an absolute edit there. Chromium grouped
+  it under work. Resolve relative paths for classification, including ../ to a sibling shared
+  root, and preserve the original tracked string for actions. Test both nested root directions.
+- **Must fix** **FILES-EXPLORER-3** (FS-11.R12/R14, TS-08.R172, INV §8). ProjectFilesDialog
+  refreshes scope. If a previously complete root hits a limit before the open folder, folderMissing
+  renders “no longer exists” and suppresses the incomplete warning. Reproduce with a complete
+  listing containing docs, enter docs, then Refresh with a partial root omitting docs. Read docs
+  directly before claiming removal and test both success and actual not_found.
+- **Must fix** **FILES-EXPLORER-4** (FS-11.R12, FS-05.R56, INV §2/§17). tree.trailOf drops
+  ancestors. In a/b/c/d, the ellipsis opens b and cannot select a. The test titled “keeps every
+  step” expects a to be absent. Make all folded steps selectable by pointer and keyboard and
+  verify focus after jumping to a. FilesTab.FolderRow also titles nested folders with only
+  the joined segment. Include the full folder path on hover.
+- **Must fix** **FILES-EXPLORER-5** (FS-11.R12, TS-03.R93, INV §17). ProjectFilesDialog sorts
+  folders by second-resolution newest strings. If z/new is newer than a/old within one second,
+  the server returns z/new first but the UI puts a first. Preserve full-precision ordering for
+  folder comparisons with name tie-breaking for true ties. Test both cases across the wire.
+- **Must fix** **FILES-EXPLORER-6** (FS-11.R12/A6, INV §17). tree.shortLocations assigns the
+  same “Shared folder” label to plan.md and Shared folder/plan.md. The collision test checks
+  only map size. Distinguish root from a literal folder of that name and assert distinct visible
+  locations in search.
 
 ### ARCH-POST033 — v0.34.0 combined review at `41cb5030` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
