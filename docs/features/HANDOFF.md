@@ -768,6 +768,24 @@ remaining acceptance and native-rewind slice 4 work are recorded separately abov
 
 ## Confirmed investigations
 
+### CODEX-STEER-1 — Missing Steer on desktop (2026-12-31) — **Fix model** none, working as specified
+
+**Confirmed.** Busy Codex chat `a_1eb231` showed Edit and Withdraw on a queued
+follow-up and no Steer beside Send. The macOS dashboard ran the checkout's
+`bin/chuck` (modified build at `abf286a0`). Its child used the installed v0.32.0
+runtime. The Codex ACP 2.13.0 entrypoint matched the v0.32.0 SHA-256
+(`4d8deb311dee…`), while the binary required the v0.34.0 patch (`337b29b2d366…`).
+The 14:11 resume had `running.steering_available=0`. Under TS-04.R101,
+`ChatRuntime.readAdapterIdentity` requires the reviewed artifact to prevent
+an unintended separate turn. Composer hides Steer per FS-03.R50 even when busy.
+
+Dashboard logs show Send accepted at 14:36:18 local. Transcript events
+45304–45306 show the turn ended and the follow-up was written at 14:36:57.
+Both runtime proof cases and the backend artifact check passed. No later
+change through `abf286a0` relaxes the check. To restore Steer, the operator
+can align the managed runtime with the dashboard and resume in a fresh
+process after active work finishes. Verify steering on the new handshake.
+
 ### AGY-IMPORT-13 — [GitHub #13](https://github.com/AsaphNoam/Chuck/issues/13) — **Fix model** none, working as specified
 
 **Confirmed.** In Settings → Backends → Antigravity → Import models, Chuck v0.32.0
