@@ -1900,6 +1900,11 @@ describe("AgentScreen management and views", () => {
   });
 
   it("opens transcript file links in the phone reader with their requested line", async () => {
+    const opened: unknown[] = [];
+    server.use(http.post("/api/sessions/a1/opened", async ({ request }) => {
+      opened.push(await request.json());
+      return new HttpResponse(null, { status: 204 });
+    }));
     live = {
       agent_id: "a1", has_more: false,
       events: [{ agent_id: "a1", seq: 1, type: "assistant_text", ts: "", data: { text: "Read [the guide](docs/guide.md:12)." } }],
@@ -1915,6 +1920,10 @@ describe("AgentScreen management and views", () => {
     fireEvent.click(link);
     const reader = await screen.findByRole("dialog", { name: "File content" });
     await within(reader).findByRole("heading", { name: "Linked guide" });
+    act(() => useConnection.setState({ agents: { a1: { ...agent, new_reply_at: 42 } } }));
+    // Let effects and their requests settle while the full-screen reader covers Chat.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(opened).toEqual([]);
     expect(paths).toEqual(["docs/guide.md"]);
     expect(useFileTabsStore.getState().owners["conversation:a1"].tabs).toEqual([
       expect.objectContaining({ path: "docs/guide.md", line: 12 }),
@@ -1923,6 +1932,7 @@ describe("AgentScreen management and views", () => {
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "File content" })).not.toBeInTheDocument());
     expect(screen.getByRole("button", { name: "the guide" })).toBeVisible();
     expect(screen.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(opened).toEqual([{ replied_at: 42 }]));
   });
 
   // The reader preserves saved tabs and the tracked-file link restriction.

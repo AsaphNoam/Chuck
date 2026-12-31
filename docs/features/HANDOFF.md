@@ -1698,6 +1698,26 @@ probe delivered to B when the modeled host admitted B early and returned
 project resources. The [ready change](../ready-changes/asynchronous-codex-questions.md)
 retains host integration, live Codex and paired-phone verification for implementation.
 
+## AGENT-CARDS — `d6853615` reviewed at `31720611` — closed by /fix
+
+AGENT-CARDS-1/2/3 are repaired in `31c3814a` and the phone reader follow-up.
+Opened tracking requires the displayed chat, including no full-screen phone reader.
+Expansion eligibility and Collapse all use the same rendered roots as the filtered grid;
+hidden waiting transitions cannot evict a visible pane. Retained legacy Status requests
+remain readable and do not replace the person's card preview during history replay.
+Requirements: FS-02.R61/R91–R93/A74, TS-03.R101, TS-08.R201; INV §§1/2/8/11/17.
+
+Fresh blankslate Codex gpt-6.3-astra medium, Fast off independent check
+`tk_15e69c200674a664` passed -2/-3 and found the full-screen phone reader residual in -1.
+The reviewer independently checked the reader gate with an in-memory patch. The committed
+reader regression fails before the follow-up and passes after it, including one POST on Back;
+Files and Manage regressions also pass. The reviewer confirmed all four original UI regressions
+and both legacy Status cases fail against old source. Focused grid/phone suites, corrected
+desktop regression, Go opened/projection/history replay, spec checks and diff checks passed.
+Independent rendered verdict **PASS**: Chromium at 1024×800 in Core and Boring Night,
+keyboard Busy transition with stubbed API/SSE, visible focus, legible aligned card and no
+phantom Collapse all. Combined release verification owns embed, UI build and full suites.
+
 ## SIDE-CHAT-REDESIGN repair
 
 Closed SIDE-CHAT-REDESIGN-1 through -4 from `31720611`.
@@ -1715,6 +1735,20 @@ Evidence: shared resources `side-redesign-independent/` (bounds, before/after sc
 phone and panel missing-history recovery, regression logs). No live end-to-end restart
 was exercised. Combined release verification owns full suites and embed; signed-in
 providers and physical paired phones remain acceptance gates.
+
+## FILES-EXPLORER — closed by /fix
+
+FILES-EXPLORER-1–6 repaired in `4d07ccb6` and `5772cb8e` (FS-11.R12/R14,
+FS-05.R56, TS-03.R93, TS-08.R172/R200; INV §§2/8/13/17).
+41 focused UI tests, catalog subsecond wire test and 169 rendered assertions passed.
+Four root/Refresh regressions failed with old source restored. Fresh blankslate Codex
+gpt-6.3-astra medium, Fast off independent check `tk_bfbd9316757caabb` found three
+residuals and confirmed their repair in targeted follow-up: seven cases passed,
+independent visual verdict **PASS** in light/dark at 1024×800, real wheel/pointer
+navigation to d37 retained row focus. Screenshots: `/private/tmp/files-explorer-render2`
+and `/private/tmp/explorer-independent-bfbd/wheel.png`. Initial spec and diff checks
+passed. Latest spec check encountered concurrent Side Chat handoff formatting.
+Combined release verification owns embed, full suites, UI build and final spec checks.
 
 ## Review findings
 
@@ -1759,87 +1793,6 @@ reduced-motion ArrowUp retained focus. Chrome used fixture API data on port 5384
 TestProjectGroupOrder and 51 focused UI tests passed. Paired phone unverified.
 Shared suites and embed deferred to combined verification.
 
-### FILES-EXPLORER — `4ae12b98` reviewed at `31720611` — open — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Repair checkpoint: FILES-EXPLORER-1–6 implemented; findings remain open pending fresh
-independent fix check `tk_bfbd9316757caabb` (Codex gpt-6.3-astra medium, Fast off).
-38 focused UI tests and the Go catalog subsecond wire test passed. Rendered matrix
-passed 153/153 assertions, including focused row clearance and header stacking;
-screenshots and report: `/private/tmp/files-explorer-render`. Combined release
-verification owns embed, full suites and builds. Regression sensitivity and independent
-visual verdict remain owed before closure.
-
-Route the whole unit to /fix. 107 focused tests and 137 Chromium assertions passed across
-four appearances at 1024 and 1440 px. Independent visual verdict **FAIL**. The long name kept
-its .md extension and the trail fit, but the scrolled list overlapped the heading. Agent grouping
-was checked in an isolated FilesTab mount with stubbed data. Full suites and embed await combined verification.
-
-- **Must fix** **FILES-EXPLORER-1** (FS-11.R12, TS-08.R172, INV §13/§17). In dashboard.css and
-  explorer.css, positioned labels paint over sticky headers. In the render script's notes folder
-  at 1024 px, scroll 360 px, focus note-10 and press Up. note-09 overlaps Name at y=145 while
-  the header ends at 176.5. Stack headers above labels and reserve scroll space for focus.
-  Check unobscured text and focused row bounds in addition to the current header position check.
-- **Must fix** **FILES-EXPLORER-2** (FS-05.R56, TS-08.R200, INV §17). FilesTab.placedPath
-  assigns relative paths before comparing roots. With cwd /work and shared root /work/shared,
-  indexer.normalizePath emits shared/docs/plan.md for an absolute edit there. Chromium grouped
-  it under work. Resolve relative paths for classification, including ../ to a sibling shared
-  root, and preserve the original tracked string for actions. Test both nested root directions.
-- **Must fix** **FILES-EXPLORER-3** (FS-11.R12/R14, TS-08.R172, INV §8). ProjectFilesDialog
-  refreshes scope. If a previously complete root hits a limit before the open folder, folderMissing
-  renders “no longer exists” and suppresses the incomplete warning. Reproduce with a complete
-  listing containing docs, enter docs, then Refresh with a partial root omitting docs. Read docs
-  directly before claiming removal and test both success and actual not_found.
-- **Must fix** **FILES-EXPLORER-4** (FS-11.R12, FS-05.R56, INV §2/§17). tree.trailOf drops
-  ancestors. In a/b/c/d, the ellipsis opens b and cannot select a. The test titled “keeps every
-  step” expects a to be absent. Make all folded steps selectable by pointer and keyboard and
-  verify focus after jumping to a. FilesTab.FolderRow also titles nested folders with only
-  the joined segment. Include the full folder path on hover.
-- **Must fix** **FILES-EXPLORER-5** (FS-11.R12, TS-03.R93, INV §17). ProjectFilesDialog sorts
-  folders by second-resolution newest strings. If z/new is newer than a/old within one second,
-  the server returns z/new first but the UI puts a first. Preserve full-precision ordering for
-  folder comparisons with name tie-breaking for true ties. Test both cases across the wire.
-- **Must fix** **FILES-EXPLORER-6** (FS-11.R12/A6, INV §17). tree.shortLocations assigns the
-  same “Shared folder” label to plan.md and Shared folder/plan.md. The collision test checks
-  only map size. Distinguish root from a literal folder of that name and assert distinct visible
-  locations in search.
-
-### AGENT-CARDS — `d6853615` reviewed at `31720611` — open — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-Repair checkpoint: displayed-tab gating, shared rendered-root expansion eligibility and legacy
-Status projection exclusion are implemented. Focused CardGrid and phone suites passed (169 tests);
-desktop suite passed except the new regression's tab activation setup, corrected and confirmed
-with the focused compact-room case. Focused Go opened/projection/history replay checks,
-`make check-specs` and `git diff --check` passed. Fresh blankslate Codex gpt-6.3-astra medium,
-Fast off independent check is queued as `tk_15e69c200674a664`; findings remain open pending
-that result and regression sensitivity evidence. Combined release verification owns embed,
-UI build and full suites. No push.
-
-Route the whole unit to /fix. Independent visual verdict **PASS** for the inspected states.
-At 1024px with four columns the bold question fit below its task and the footers aligned
-with empty cards. Boring Night kept the hollow waiting dot distinct from tinted statuses.
-Chromium used the release UI with stubbed API and SSE in four appearances at 1024 and 1440px
-with three and four columns. Keyboard filtering showed both busy agents. All 32 focused UI
-tests and focused Go checks passed. Combined verification owns embed and full suites.
-
-- **Must fix** **AGENT-CARDS-1** (FS-02.R92/A74, TS-08.R201, INV §1/§17).
-  `AgentScreen.tsx:281` and `ChatPanel.tsx:267` report opened whenever the document is
-  visible, even while phone Files or Manage or desktop Think Tank replaces the conversation.
-  A completed reply then loses its marker on every device without the chat being shown.
-  Gate the hook on the displayed chat. Exercise the actual tabs with an incoming reply and
-  assert no POST until switching back. The hook test varies only document visibility.
-- **Must fix** **AGENT-CARDS-2** (FS-02.R61/R93, INV §2/§17).
-  `CardGrid.tsx:234–242,435–437` derives automatic expansion from entire matching groups
-  while rendering only matching roots. In Chromium, filter two busy peers to Busy, then
-  move a2 to waiting_input. Only a1 remained visible but layout saved `expanded: ["a2"]`
-  and Collapse all appeared. This can evict a visible pane at the four-pane cap.
-  Derive eligibility from the same rendered roots and test that transition at capacity.
-- **Must fix** **AGENT-CARDS-3** (FS-02.R91, TS-03.R101, INV §8/§11).
-  `internal/server/message_recency.go:lastUserMessage` lost its Status exclusion at
-  `31720611` along with the negative test. After upgrade, a retained `user_text` with
-  `status_check: true` following a person's message replaces the work preview with the
-  generated report request when the side chat is promoted. Keep past messages readable
-  per TS-17.R10 and exclude that legacy field in card projection. Replay both events
-  and assert the person's text survives.
 
 ### ARCH-POST033 — v0.34.0 combined review at `41cb5030` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

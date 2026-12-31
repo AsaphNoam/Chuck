@@ -309,7 +309,6 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const [runtimeOpen, setRuntimeOpen] = useState(false);
   const runtimeOptions = useQuery({ queryKey: ["runtime-options"], queryFn: getRuntimeOptions });
   const [tab, setTab] = useState<"chat" | "files" | "manage">("chat");
-  useMarkReplyOpened(tab === "chat" ? agent : undefined);
   const [questionId, setQuestionId] = useState(() => new URLSearchParams(window.location.search).get("question"));
   useEffect(() => {
     const read = () => {
@@ -345,6 +344,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   // The reader opens only over a file the saved set admitted; a refusal leaves
   // the current view, its scrolling and the selected file as they were (FS-03.R105).
   const showReader = readerOpen && !archived && fileTabs.tabs.length > 0;
+  useMarkReplyOpened(tab === "chat" && !showReader ? agent : undefined);
   const openFile = (target: FileLink, from = document.activeElement as HTMLElement | null) => {
     setFileRefusal(null);
     if (!fileTabs.open(target)) return;
