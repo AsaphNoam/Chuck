@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { archiveAgent, expectCreatedAgent, stopAgent } from "../../api/client";
 import type { AgentState } from "../../api/types";
 import { WorkspaceDivider } from "../../components/chat/WorkspaceDivider";
 import { ConfirmDialog, IconButton } from "../../components/ui";
 import { CloseIcon, ExpandIcon, MoreIcon, PlusIcon } from "../../components/ui/icons";
-import type { Creation } from "./api";
+import type { Creation, SideChatLink } from "./api";
 import { SideChatControls } from "./SideChatControls";
 import { StartSideChat } from "./StartSideChat";
 import { sideChatDesktopPath } from "./placement";
@@ -12,6 +13,7 @@ import { useSideChats } from "./useSideChats";
 
 const MIN_WIDTH = 340;
 const DEFAULT_WIDTH = 460;
+type ChatAction = "promote" | "stop" | "archive";
 
 // The panel beside the chat card (FS-25.R2): one header that names the chat and
 // switches between them, then either that chat or the start screen.
@@ -27,21 +29,30 @@ export function SideChatPanel({ parent, agents, initialChild, renderChat, openCh
   const panel = useRef<HTMLElement>(null);
   const nameButton = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
+  const client = useQueryClient();
   const { list, chats, selected, select } = useSideChats(parent.agent_id, agents, { paused: offline, initial: initialChild });
   const [wantsNew, setWantsNew] = useState(false);
   const [created, setCreated] = useState<Creation>();
   const [menu, setMenu] = useState<"chats" | "more">();
-  const [dialog, setDialog] = useState<"promote" | "stop" | "archive">();
+  const [target, setTarget] = useState<{ action: ChatAction; agent: AgentState; linkVersion: number }>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const { range, setWidth } = usePanelWidth(panel);
   const closeMenu = useCallback(() => setMenu(undefined), []);
+  const closeDialog = useCallback(() => setTarget(undefined), []);
 
   // A chat created here can arrive a moment before its live record does.
   const opening = created && !agents[created.child_agent_id] ? created : undefined;
   const starting = wantsNew || (!selected && !opening && list.isSuccess);
   const chat = starting || opening ? undefined : selected;
   const agent = chat?.agent;
+  const dialog = target && agent && !offline && target.agent.agent_id === agent.agent_id
+    && target.agent.generation === agent.generation
+    && target.agent.side_chat?.link_version === agent.side_chat?.link_version
+    && (target.action !== "stop" || agent.running) ? target : undefined;
+  useEffect(() => {
+    if (target && !dialog) setTarget(undefined);
+  }, [target, dialog]);
   const createdBusy = created && agents[created.child_agent_id]?.state === "busy";
   useEffect(() => {
     if (createdBusy) setCreated(undefined);
@@ -59,13 +70,13 @@ export function SideChatPanel({ parent, agents, initialChild, renderChat, openCh
     void list.refetch();
   };
   const confirm = async () => {
-    if (!agent || pending) return;
+    if (!dialog || pending) return;
     setPending(true);
     setError("");
     try {
-      if (dialog === "stop") await stopAgent(agent.agent_id, agent.generation || undefined);
-      else await archiveAgent(agent.agent_id);
-      setDialog(undefined);
+      if (dialog.action === "stop") await stopAgent(dialog.agent.agent_id, dialog.agent.generation || undefined);
+      else if (dialog.action === "archive") await archiveAgent(dialog.agent.agent_id);
+      setTarget(undefined);
       void list.refetch();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : String(failure));
@@ -73,9 +84,11 @@ export function SideChatPanel({ parent, agents, initialChild, renderChat, openCh
       setPending(false);
     }
   };
-  const ask = (next: typeof dialog) => {
+  const ask = (action: ChatAction) => {
+    if (!agent || pending) return;
     setError("");
-    setDialog(next);
+    const refreshed = client.getQueryData<SideChatLink>(["side-chat-link", agent.agent_id]);
+    setTarget({ action, agent, linkVersion: Math.max(refreshed?.link_version ?? 0, agent.side_chat?.link_version ?? 0) });
   };
   const title = opening ? opening.link?.agent?.name ?? "Side chat" : chat?.name ?? "New side chat";
 
@@ -112,14 +125,14 @@ export function SideChatPanel({ parent, agents, initialChild, renderChat, openCh
       {starting ? <StartSideChat parent={parent} onCreated={onCreated} disabled={offline} />
         : agent ? <>
           <SideChatControls key={agent.agent_id} agent={agent} parentName={parent.name} parentPath={sideChatDesktopPath} offline={offline}
-            promotion={{ open: dialog === "promote", onClose: () => setDialog(undefined) }} onPromoted={() => openChat(agent.agent_id)} />
+            promotion={{ linkVersion: dialog?.action === "promote" ? dialog.linkVersion : undefined, onClose: closeDialog }} onPromoted={() => openChat(agent.agent_id)} />
           {created?.input_pending && <p className="side-chat-notice" role="status">{created.reason || "Your first message has not been delivered yet."}</p>}
           {renderChat(agent)}
         </>
         : (list.isPending || opening || chat) && <p className="side-chat-notice" role="status">{opening ? "Starting the side chat…" : "Loading side chats…"}</p>}
-      <ConfirmDialog open={dialog === "stop" || dialog === "archive"} title={`${dialog === "stop" ? "Stop" : "Archive"} ${agent?.name ?? "side chat"}?`} confirmLabel={dialog === "stop" ? "Stop" : "Archive"}
-        destructive pending={pending} onCancel={() => { if (!pending) setDialog(undefined); }} onConfirm={() => void confirm()}>
-        <p>{dialog === "stop" ? "This stops the side chat. You can resume it later." : "The conversation will be available in Archive."}</p>
+      <ConfirmDialog open={dialog?.action === "stop" || dialog?.action === "archive"} title={`${dialog?.action === "stop" ? "Stop" : "Archive"} ${dialog?.agent.name ?? "side chat"}?`} confirmLabel={dialog?.action === "stop" ? "Stop" : "Archive"}
+        destructive pending={pending} onCancel={() => { if (!pending) setTarget(undefined); }} onConfirm={() => void confirm()}>
+        <p>{dialog?.action === "stop" ? "This stops the side chat. You can resume it later." : "The conversation will be available in Archive."}</p>
         {error && <p className="form-error" role="alert">{error}</p>}
       </ConfirmDialog>
     </aside>

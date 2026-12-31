@@ -84,14 +84,21 @@
     color: var(--ad-surface-raised);
   }
 
-  /* Beside an open side chat the header stays on one row; the meters and then
-     the button labels give way before the agent's name does. */
+  /* At narrow splits, let the tools move below the parent identity. */
   .side-chat-split[data-open] .chat-header {
-    flex-wrap: nowrap;
+    gap: var(--ad-space-3);
+    padding-inline: var(--ad-space-4);
   }
 
   .side-chat-split[data-open] .chat-header [data-slot="identity"] {
-    flex-basis: 0;
+    flex-basis: 10rem;
+  }
+
+  .side-chat-split[data-open] .chat-header-tools {
+    flex: 0 1 auto;
+    flex-wrap: wrap;
+    gap: var(--ad-space-2);
+    min-width: 0;
   }
 
   .side-chat-split[data-open] .chat-header :is(h1, .agent-heading p) {

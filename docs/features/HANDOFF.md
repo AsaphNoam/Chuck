@@ -1698,6 +1698,24 @@ probe delivered to B when the modeled host admitted B early and returned
 project resources. The [ready change](../ready-changes/asynchronous-codex-questions.md)
 retains host integration, live Codex and paired-phone verification for implementation.
 
+## SIDE-CHAT-REDESIGN repair
+
+Closed SIDE-CHAT-REDESIGN-1 through -4 from `31720611`.
+
+Repair: `07e7bd9c` adopts exact legacy route-bearing commands without new allocation.
+The UI repair binds confirmations to child identity and applicable version, preserves archived
+promotion, and prioritizes unavailable history and failed refresh with the last reliable event.
+The parent header wraps its tools at narrow splits. Fresh Codex gpt-6.3-astra Medium,
+Fast off independent check `tk_53a4294b9ac92bf4` found two adjacent gaps, now repaired:
+archived promotion and temporary-history event evidence. All 17 focused UI tests pass;
+eight of nine new tests fail on `31720611`. Focused FTS5 server Side Chat tests,
+TypeScript and presentation checks pass. Independent visual verdict **PASS** at both
+1024×768 keyboard resize limits in Core using real Vite UI with simulated API/SSE.
+Evidence: shared resources `side-redesign-independent/` (bounds, before/after screenshots,
+phone and panel missing-history recovery, regression logs). No live end-to-end restart
+was exercised. Combined release verification owns full suites and embed; signed-in
+providers and physical paired phones remain acceptance gates.
+
 ## Review findings
 
 ### GROUP-ORDER — `abf286a0` reviewed at `31720611` — open — **Fix model:** difficult — Codex Sol 6.1/6.2 or Claude Opus 5.5.
@@ -1822,42 +1840,6 @@ tests and focused Go checks passed. Combined verification owns embed and full su
   generated report request when the side chat is promoted. Keep past messages readable
   per TS-17.R10 and exclude that legacy field in card projection. Replay both events
   and assert the person's text survives.
-
-### SIDE-CHAT-REDESIGN at `31720611` — open for /fix — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
-
-- **Must fix** **SIDE-CHAT-REDESIGN-1** (FS-25.R12–R15, TS-17.R14, INV §§1, 23).
-  `SideChatPanel.tsx` retains only the action while `useSideChats.ts` falls back to the first
-  remaining child. Open Stop on B, then archive B from another client. The open dialog now
-  targets A. Archive and Promote share that mutable selection. Bind confirmation to the original
-  child and applicable generation or link version. Invalidate on replacement and verify confirming
-  after the update never affects A.
-- **Must fix** **SIDE-CHAT-REDESIGN-2** (FS-25.R11/R17, INV §§8, 20).
-  `SideChatControls.tsx` computes “Up to date” from prior coverage even when
-  `side_chat_follow.go` reports unavailable parent history and cannot establish newer activity.
-  The generic warning drops the server's last reliable event. Give unavailable history and failed
-  refresh precedence over freshness claims. Check both clients with earlier coverage, missing
-  history and recovery.
-- **Must fix** **SIDE-CHAT-REDESIGN-3** (FS-25.R8/R16, TS-17.R4/R11–R12, INV §§11, 19).
-  Upgrade with a published child and retained annotation batch. `StartSideChat.tsx` skips lookup
-  for `publishedChild` and resends its saved command with `route`. `side_chat_launch.go` rejects
-  it before replay. Removing the field alone still conflicts with the old hash, which included
-  the route. The dialog keeps the rejected command and blocks later starts from annotations.
-  Preserve strict new-start admission. Provide a compatible adoption path for an exact retained
-  command and test upgrade, resume and retry with one child and one delivery.
-- **Must fix** **SIDE-CHAT-REDESIGN-4** (FS-25.R2, TS-17.R14, INV §13).
-  At 1024 × 768 in Core, focus Resize side chat and press Shift+Left four times.
-  The parent name disappears, Files overlaps the avatar and Follow-ups overlaps Idle.
-  Adjust `side-chat.css` or the width limit in `SideChatPanel.tsx` to fit the parent
-  controls at both extremes. Check actual element bounds, since the header does not scroll.
-
-Independent visual verdict **FAIL**. At the default split both cards align and the switcher
-wraps long names cleanly. The maximum split breaks the parent header. Chromium used the
-isolated Vite build, fake ACP, four appearances, a stubbed unavailable response for #2 and
-phone bundle with simulated hydration. The Stop dialog retargeted after a real archive.
-An older message draft returned editable. #3 is from code inspection. Eight UI tests and
-focused sqlite_fts5 state and server tests passed including migration 118 and wrong-cut
-fallback. Full suites and embed await combined verification. Live providers and paired
-phones remain acceptance gates.
 
 ### ARCH-POST033 — v0.34.0 combined review at `41cb5030` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 

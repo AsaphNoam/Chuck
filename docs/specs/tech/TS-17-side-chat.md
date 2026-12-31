@@ -187,7 +187,8 @@ Parent-scoped reads and creation use `/api/sessions/{id}/side-chats`, with
 `/preflight` and `/commands/{command}` for the plan and replay.
 Preflight returns `plan_id`, the inherited configuration, `available` and a `reason` when
 creation would be refused. Creation sends `command_id`, `plan_id` and one first input. A body
-with any other field, such as an older client's `route`, is refused before reservation.
+with any other field is refused before reservation. A legacy body with `route` can only
+replay an existing command matching the original route, plan and input.
 The same POST command can continue adoption of a retained annotation after
 publication. A creation carries exactly one first input: a message or a normalized
 annotation batch. Child-scoped link operations use
@@ -226,7 +227,9 @@ session identity. Carry recipient identity through navigation, notification and 
 responses. Render the approved panel, Follow Parent row, accessible split
 and phone Back flow per FS-25. The panel shares the chat card's row through the workspace
 divider (TS-08.R128) and keeps the requested width apart from the width that fits. Reopening performs only reads. Retain the last
-selection by parent and validate it on hydration. Render unavailable and partial states.
+selection by parent and validate it on hydration. Bind confirmations to the original child,
+applicable generation or link version and archived state; invalidate them when those change.
+Render unavailable and partial states with the last reliable evidence through failed refresh.
 
 ## 4. Invariants
 

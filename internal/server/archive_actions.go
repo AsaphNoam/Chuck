@@ -222,7 +222,7 @@ func (s *Server) handleArchiveProjectAction(w http.ResponseWriter, r *http.Reque
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
-	if updated, err := s.writeArchiveProject(id, true); err != nil {
+	if err := s.commitAntigravityProjectScope(id, func() error { var err error; project, err = s.writeArchiveProject(id, true); return err }); err != nil {
 		if restoreErr := s.restoreAgentArchiveStates(priorArchived); restoreErr != nil {
 			for _, agentID := range ids {
 				_, _ = s.stateMgr.Touch(agentID)
@@ -233,8 +233,6 @@ func (s *Server) handleArchiveProjectAction(w http.ResponseWriter, r *http.Reque
 		}
 		writeAPIError(w, apiError(runtime.CodeInternal, "write project archive state: "+err.Error()))
 		return
-	} else {
-		project = updated
 	}
 	// Checkout deletion runs last, inside this same claim and after every process
 	// is stopped and the archive is durably committed (TS-12.R7). A failure here
@@ -289,11 +287,9 @@ func (s *Server) handleRestoreProjectAction(w http.ResponseWriter, r *http.Reque
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
-	if updated, err := s.writeArchiveProject(id, false); err != nil {
+	if err := s.commitAntigravityProjectScope(id, func() error { var err error; project, err = s.writeArchiveProject(id, false); return err }); err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
-	} else {
-		project = updated
 	}
 	writeJSON(w, http.StatusOK, s.toProjectResponse(id, project, nil))
 }
@@ -309,8 +305,6 @@ func (s *Server) readArchiveProject(id string) (config.Project, error) {
 }
 
 func (s *Server) writeArchiveProject(id string, archived bool) (config.Project, error) {
-	// Match settings/token writers: configMu precedes the source manager lock.
-	// Keep the scope commit inside this serialized read/resolve/write.
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
 	p, err := s.configStore.ReadProject(id)
@@ -321,8 +315,7 @@ func (s *Server) writeArchiveProject(id string, archived bool) (config.Project, 
 		return p, err
 	}
 	p.Archived = archived
-	err = s.commitAntigravityProjectScope(id, func() error { return s.writeProject(id, p) })
-	return p, err
+	return p, s.writeProject(id, p)
 }
 
 type archiveProjectActionResponse struct {
