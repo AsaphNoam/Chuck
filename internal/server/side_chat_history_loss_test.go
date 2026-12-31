@@ -91,14 +91,14 @@ func TestSideChatRefusesLostParentHistory(t *testing.T) {
 			// Loss between the offer and the submit refuses before a child exists.
 			var plan sideChatPlan
 			get(parentPath+"/side-chats/preflight", &plan)
-			if !plan.Transcript.Available {
-				t.Fatalf("intact parent was not offered: %+v", plan.Transcript)
+			if !plan.Available {
+				t.Fatalf("intact parent was not offered: %+v", plan.Reason)
 			}
-			create, _ := json.Marshal(sideChatCreateRequest{CommandID: "child-first", PlanID: plan.ID, Route: "transcript", Message: "my question"})
+			create, _ := json.Marshal(sideChatCreateRequest{CommandID: "child-first", PlanID: plan.ID, Message: "my question"})
 			lose()
 			var lost sideChatPlan
 			get(parentPath+"/side-chats/preflight", &lost)
-			if lost.Transcript.Available || lost.Native.Available || !strings.Contains(lost.Transcript.Reason, "history") {
+			if lost.Available || !strings.Contains(lost.Reason, "history") {
 				t.Fatalf("lost history was offered: %+v", lost)
 			}
 			refused := sideChatAction(t, srv, parentPath+"/side-chats", string(create), http.StatusConflict)
@@ -120,20 +120,6 @@ func TestSideChatRefusesLostParentHistory(t *testing.T) {
 			if calls() != 1 || strings.Count(string(wire), "parent-only evidence") != 2 {
 				t.Fatalf("first child input lacked restored evidence: %s", wire)
 			}
-			status := func(command string, code int) state.SideChatStatusResult {
-				t.Helper()
-				out := sideChatAction(t, srv, childPath+"/side-chat/status", `{"command_id":"`+command+`","link_version":1}`, code)
-				var result state.SideChatStatusResult
-				_ = json.Unmarshal(out.Body.Bytes(), &result)
-				return result
-			}
-			status("status-one", http.StatusOK)
-			waitTurnReleased(t, srv, child)
-			answer := status("status-one", http.StatusOK)
-			if answer.Phase != "completed" || answer.AnswerSeq == 0 {
-				t.Fatalf("first Status = %+v", answer)
-			}
-
 			lose()
 			before := calls()
 			var link sideChatContextProjection
@@ -141,7 +127,6 @@ func TestSideChatRefusesLostParentHistory(t *testing.T) {
 			if link.FollowState != "unavailable" || link.CoveredSeq == 0 || link.Reason == "" {
 				t.Fatalf("loss was not surfaced with the last reliable point: %+v", link)
 			}
-			status("status-lost", http.StatusConflict)
 			sideChatAction(t, srv, childPath+"/prompt", `{"text":"while lost","request_id":"while-lost"}`, http.StatusConflict)
 			if calls() != before {
 				t.Fatal("provider was called with lost parent evidence")
@@ -153,15 +138,12 @@ func TestSideChatRefusesLostParentHistory(t *testing.T) {
 			}
 			uncovered.CoveredSeq = 0
 			if view, err := srv.readSideChatParent(context.Background(), uncovered, 0, state.SideChatPosition{}, false); err == nil {
-				t.Fatalf("lost uncovered history read as evidence through %d, fresh %v", view.block.Through, view.fresh)
+				t.Fatalf("lost uncovered history read as evidence through %d", view.block.Through)
 			}
 			restore()
 			get(childPath+"/side-chat", &link)
 			if link.FollowState != "following" {
 				t.Fatalf("restored history stayed unavailable: %+v", link)
-			}
-			if again := status("status-restored", http.StatusOK); again.Phase != "reused" || again.AnswerSeq != answer.AnswerSeq {
-				t.Fatalf("Status after restore = %+v", again)
 			}
 			sideChatAction(t, srv, childPath+"/prompt", `{"text":"while lost","request_id":"while-lost"}`, http.StatusAccepted)
 			waitTurnReleased(t, srv, child)

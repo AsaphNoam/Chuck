@@ -30,7 +30,7 @@ var statusTableWriters = map[string]map[string]int{
 		"internal/state/pipeline_tasks.go":      1,
 		"internal/state/question_receipts.go":   3, // Own possible dispatch, peer settlement and verified retirement on the same question receipt (TS-04.R146).
 		"internal/state/quota.go":               2,
-		"internal/state/side_chat_context.go":   4, // Bind and cancel the typed Status receipt with its link decision (TS-17.R10).
+		"internal/state/side_chat_context.go":   2, // Released schema text and its migration retiring undelivered Status checks (TS-17.R10).
 		"internal/state/side_chats.go":          1, // Adopt the first prompt receipt in the child publication transaction (TS-17.R4).
 	},
 	"think_tank_attempts": {

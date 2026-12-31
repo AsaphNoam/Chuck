@@ -141,6 +141,15 @@ func (s *Store) BeginSideChatAllocation(childID string) error {
  WHERE child_agent_id=? AND phase='allocating' AND allocation_started=0 AND pid<>0`, childID))
 }
 
+// RestartSideChatAllocation clears a refused native fork so the same reserved
+// child can start from the transcript. It needs proof that the first attempt
+// left no provider session; anything else stays uncertain (TS-17.R4).
+func (s *Store) RestartSideChatAllocation(childID string, provenRefused bool) error {
+	return requireForkRow(s.db.Exec(`UPDATE side_chat_creations SET allocation_started=0,native_session_id='',
+ pid=0,process_birth_us=0,boot_id='',start_ticks=0
+ WHERE child_agent_id=? AND phase='allocating' AND (allocation_started=0 OR ?)`, childID, provenRefused))
+}
+
 func (s *Store) FailSideChat(childID, reason string, provenRefused bool) error {
 	return requireForkRow(s.db.Exec(`UPDATE side_chat_creations SET
  phase=CASE WHEN allocation_started=0 OR ? THEN 'refused' ELSE 'uncertain' END,reason=?
@@ -154,7 +163,7 @@ func (s *Store) DismissSideChat(parentID, commandID string) error {
 }
 
 func (s *Store) ReleasePreparedSideChatInput(childID, commandID string) error {
-	_, err := s.db.Exec(`UPDATE attachment_receipts SET delivery=CASE WHEN action='side_chat_status' THEN 'failed' ELSE 'released' END,release_reason='unsent',updated_at=?
+	_, err := s.db.Exec(`UPDATE attachment_receipts SET delivery='released',release_reason='unsent',updated_at=?
  WHERE agent_id=? AND request_id=? AND delivery='prepared'`, formatTime(timeNow()), childID, commandID)
 	return err
 }
@@ -235,21 +244,10 @@ func PublishSideChat(tx *sql.Tx, link SideChatLink, agent Agent, running Running
 	if err := writeStatus(tx, status); err != nil {
 		return err
 	}
-	now := formatTime(timeNow())
-	var inputKind string
-	if kind == SideChatStatusKind {
-		inputKind = SideChatStatusKind
-		inputHash = command
-	}
 	if kind != "annotation" {
 		if _, err := tx.Exec(`INSERT INTO attachment_receipts
- (agent_id,request_id,payload_hash,message_json,action,delivery,updated_at,input_kind)
- VALUES (?,?,?,?,'prompt','prepared',?,?)`, agent.AgentID, command, inputHash, input, now, inputKind); err != nil {
-			return err
-		}
-	}
-	if kind == SideChatStatusKind {
-		if err := BindInitialSideChatStatus(tx, agent.AgentID, command); err != nil {
+ (agent_id,request_id,payload_hash,message_json,action,delivery,updated_at)
+ VALUES (?,?,?,?,'prompt','prepared',?)`, agent.AgentID, command, inputHash, input, formatTime(timeNow())); err != nil {
 			return err
 		}
 	}

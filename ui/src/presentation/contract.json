@@ -376,7 +376,8 @@
       "states": [],
       "variants": [
         "file",
-        "annotations"
+        "annotations",
+        "side-chat"
       ]
     },
     "annotation-tray": {

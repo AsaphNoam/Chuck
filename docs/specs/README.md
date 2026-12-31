@@ -50,7 +50,7 @@ review-run reports are records, and [`../archive/`](../archive/) is history. See
 | FS-22 | [features/FS-22-operator-cli.md](features/FS-22-operator-cli.md) | Partial | Full nonvisual operator CLI parity, composable input/output, explicit consent and transcript recovery, last-message Edit and status commands; agent-question commands; planned chat queue commands |
 | FS-23 | [features/FS-23-follow-ups.md](features/FS-23-follow-ups.md) | Partial | Project follow-ups: retained storage, scoped service, CLI and agent tools, contextual formulation, desktop capture, views and receipt-owned revisit; retained-collection discovery |
 | FS-24 | [features/FS-24-contextual-sidecars.md](features/FS-24-contextual-sidecars.md) | Partial | Bounded Chuck-initiated operations using an originating conversation's context: native Claude and Codex forks, same-model fresh route and read-only retrieval; planned provenance revalidation and warm-chat acceptance |
-| FS-25 | [features/FS-25-side-chat.md](features/FS-25-side-chat.md) | Partial | Planned persistent linked agents, Follow Parent, Status, annotation targeting and promotion |
+| FS-25 | [features/FS-25-side-chat.md](features/FS-25-side-chat.md) | Partial | Planned persistent linked agents, automatic starting context, Follow Parent, annotation targeting and promotion |
 
 ### Technical specs
 
@@ -95,7 +95,7 @@ Potential work that has not reached an FS/TS update belongs only in `docs/ideas.
 | Core agent operation | FS-00 product concepts; FS-01 lifecycle; FS-02 dashboard; FS-03 chat | Shipped |
 | Configuration and providers | FS-04 configuration/onboarding; FS-09 backends; FS-10 installation | Shipped core; first-chat setup planned |
 | Durable supervision | FS-05 archive/tracking; FS-06 coordination; FS-13 annotations | Shipped, including waking/deferred bounded inline mail |
-| Side Chat | FS-25 linked agents and parent status | Planned |
+| Side Chat | FS-25 linked agents that follow their parent | Planned |
 | Configurable pipelines | FS-14 templates, task-backed ordered runs, recovery, and supervision | Shipped; run detail browser acceptance pending |
 | Dependent work | FS-16 durable tasks, prerequisite arms, host-started work, task context | Shipped |
 | Extension boundaries | FS-07 terminal; FS-08 federation | Shipped core with explicitly tagged planned work; Partial |

@@ -10,17 +10,17 @@ On 2026-12-30 the operator deferred the two checks below for v0.34.0 only. Both 
 The provider qualification operator owns the signed-in runs, and the paired-device operator
 owns the physical phone run.
 
-- **FS-25.A5, TS-17.R3:** On signed-in packaged Claude and Codex, verify explicit
-  transcript start, independent tool and permission effects, Stop and native resume,
-  promotion, and the Status answer. Record separate receipts for native cuts from a
+- **FS-25.A5, TS-17.R3:** On signed-in packaged Claude and Codex, verify an
+  automatic native start, a transcript start on a busy first turn, independent tool and
+  permission effects, Stop and native resume, and promotion. Record separate receipts for native cuts from a
   fresh adapter, proving replay through completed turn K and exclusion of K+1 before
   Follow Parent delivery. Claude ACP 0.115.1 passed 20 synthetic helper replays.
   Codex ACP 2.13.0 refused the in-progress standard cursor in the offline fixture.
   If a provider needs a metadata cut, obtain operator approval before enabling it.
   Offline receipts are in project resources under `side-chat-42a0c57f/`.
 - **FS-25.A1/A6, TS-17.R14:** On a physically paired phone, verify touch navigation,
-  draft recovery, child-specific attention and permission routing, Follow Parent, and
-  Status reuse. Chromium used authenticated paired routes against isolated fake ACP.
+  draft recovery, child-specific attention and permission routing and Follow Parent.
+  Chromium used authenticated paired routes against isolated fake ACP.
 
 ## Five-message chat queue
 

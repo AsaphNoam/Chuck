@@ -2,11 +2,8 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -27,13 +24,8 @@ const (
 var errSideChatEvidence = errors.New("Parent evidence is unavailable. Retry the input or turn Follow Parent off.")
 
 type sideChatObservedParent struct {
-	Revision    int64  `json:"revision"`
-	Incarnation string `json:"incarnation"`
-	Native      string `json:"native_session"`
-	Generation  string `json:"generation"`
-	Turn        string `json:"turn"`
-	State       string `json:"state"`
-	Attention   int64  `json:"attention_revision"`
+	Revision int64
+	State    string
 }
 
 func (s *Server) observeSideChatParent(link state.SideChatLink) (sideChatObservedParent, error) {
@@ -42,7 +34,6 @@ func (s *Server) observeSideChatParent(link state.SideChatLink) (sideChatObserve
 	if err != nil || parent.Project != link.Project || parent.Interface != "chat" {
 		return out, errSideChatEvidence
 	}
-	out.Incarnation = parent.CreatedAt.UTC().Format(time.RFC3339Nano)
 	out.Revision, err = s.stateStore.SettledHistoryRevision(link.ParentAgentID)
 	if err != nil {
 		return out, err
@@ -51,17 +42,12 @@ func (s *Server) observeSideChatParent(link state.SideChatLink) (sideChatObserve
 	if err != nil {
 		return out, err
 	}
-	out.State, out.Attention = status.State, status.UpdatedAt
+	out.State = status.State
 	if parent.Archived {
 		out.State = "archived"
 	}
 	running, err := s.stateStore.ReadRunning(link.ParentAgentID)
 	if errors.Is(err, state.ErrNotFound) {
-		session, err := s.stateStore.ReadSession(link.ParentAgentID)
-		if err != nil {
-			return out, err
-		}
-		out.Native = session.LastSessionID
 		switch out.State {
 		case "done":
 			out.State = "stopped"
@@ -74,13 +60,7 @@ func (s *Server) observeSideChatParent(link state.SideChatLink) (sideChatObserve
 	if err != nil || running.Interface != "chat" || running.Generation == "" || running.SessionID == "" {
 		return out, errSideChatEvidence
 	}
-	out.Native, out.Generation = running.SessionID, running.Generation
-	turn, err := s.stateStore.ReadConversationTurn(link.ParentAgentID, running.Generation)
-	if errors.Is(err, state.ErrNotFound) {
-		return out, nil
-	}
-	out.Turn = turn.TurnID
-	return out, err
+	return out, nil
 }
 
 type sideChatScanBudget struct {
@@ -166,10 +146,8 @@ type sideChatEvidenceBlock struct {
 }
 
 type sideChatParentSnapshot struct {
-	block       sideChatEvidenceBlock
-	fingerprint string
-	fresh       bool
-	unresolved  string
+	block      sideChatEvidenceBlock
+	unresolved string
 }
 
 func (b *sideChatEvidenceBlock) omit(from, through int64) {
@@ -221,10 +199,6 @@ func (s *Server) readSideChatParent(ctx context.Context, link state.SideChatLink
 	block := sideChatEvidenceBlock{Source: link.ParentAgentID, Revision: parent.Revision,
 		ObservedAt: time.Now().UTC().Format(time.RFC3339Nano), Activity: parent.State,
 		GapFrom: last.GapFrom, GapThrough: last.GapThrough, Reset: reset}
-	digest := sha256.New()
-	if err := json.NewEncoder(digest).Encode(parent); err != nil {
-		return sideChatParentSnapshot{}, err
-	}
 	prior, unsettled := map[int64]string{}, map[int64]string{}
 	if last.Unresolved != "" && json.Unmarshal([]byte(last.Unresolved), &prior) != nil {
 		return sideChatParentSnapshot{}, errSideChatEvidence
@@ -277,7 +251,6 @@ func (s *Server) readSideChatParent(ctx context.Context, link state.SideChatLink
 	}
 	var windowBytes int
 	var firstSeq int64
-	encode := json.NewEncoder(digest)
 	prefix, err := s.scanSideChatHistory(ctx, link.ParentAgentID, opts, func(ev runtime.Event) error {
 		if receiptErr != nil {
 			return receiptErr
@@ -296,9 +269,6 @@ func (s *Server) readSideChatParent(ctx context.Context, link state.SideChatLink
 			return nil
 		}
 		item := sideChatEvidenceEvent{First: ev.Seq, Last: ev.Seq, Kind: kind, Text: text, Partial: partial}
-		if err := encode.Encode(item); err != nil {
-			return err
-		}
 		if ev.Seq <= since {
 			if id, wasUnsettled := prior[ev.Seq]; !wasUnsettled || request != id || ev.Type != runtime.EvUserPrompt {
 				return nil
@@ -362,15 +332,8 @@ func (s *Server) readSideChatParent(ctx context.Context, link state.SideChatLink
 	if err != nil || rev != parent.Revision {
 		return sideChatParentSnapshot{}, errSideChatEvidence
 	}
-	// Fingerprint only eligible content and the observed execution. Delivery
-	// markers, time stamps and tool arguments never participate in reuse.
 	pending, _ := json.Marshal(unsettled)
-	digest.Write(pending)
-	current, statusErr := s.observeSideChatParent(link)
-	budget := sideChatScanBudget{ctx: ctx, remaining: 64 << 10}
-	currentPrefix, prefixErr := transcript.CompletePrefixWithBudget(s.configStore.Home(), link.ParentAgentID, &budget)
-	return sideChatParentSnapshot{block: block, fingerprint: hex.EncodeToString(digest.Sum(nil)), unresolved: string(pending),
-		fresh: statusErr == nil && prefixErr == nil && current == parent && prefix == currentPrefix && parent.State != "unknown"}, nil
+	return sideChatParentSnapshot{block: block, unresolved: string(pending)}, nil
 }
 
 func (b *sideChatEvidenceBlock) render(limit int) string {
@@ -401,9 +364,6 @@ func (s *Server) prepareSideChatEvidence(ctx context.Context, prompt runtime.Sid
 	var empty runtime.SideChatEvidence
 	link, err := s.stateStore.ReadSideChatLink(prompt.Child)
 	if errors.Is(err, state.ErrNotFound) || err == nil && (!link.Active || !link.FollowEnabled) {
-		if prompt.StatusCheck {
-			return empty, state.ErrSideChatContextChanged
-		}
 		return empty, nil
 	}
 	if err != nil {
@@ -430,24 +390,7 @@ func (s *Server) prepareSideChatEvidence(ctx context.Context, prompt runtime.Sid
 	}
 	limit := min(sideChatEvidenceBytes, sideChatPromptBudget-prompt.PrimaryBytes)
 	evidence := view.block.render(limit)
-	fingerprint := ""
-	if prompt.StatusCheck && view.fresh {
-		fingerprint = view.statusFingerprint()
-		reuse, err := s.reusableSideChatStatus(ctx, link, fingerprint)
-		if err != nil {
-			return empty, err
-		}
-		if reuse.AnswerSeq != 0 {
-			if err := s.stateStore.SetSideChatStatusResult(prompt.Child, prompt.RequestID, reuse); err != nil {
-				return empty, errSideChatEvidence
-			}
-			return empty, runtime.ErrSideChatStatusReused
-		}
-	}
 	if strings.TrimSpace(evidence) == "" {
-		if prompt.StatusCheck {
-			return empty, errSideChatEvidence
-		}
 		return empty, nil
 	}
 	block := view.block
@@ -457,18 +400,14 @@ func (s *Server) prepareSideChatEvidence(ctx context.Context, prompt runtime.Sid
 			RevisitSeq: block.Revisit, Unresolved: view.unresolved, GapFrom: block.GapFrom, GapThrough: block.GapThrough, ObservedAt: block.ObservedAt,
 		},
 		Child: prompt.Child, Generation: prompt.Generation, Turn: prompt.Turn, RequestID: prompt.RequestID,
-		ParentRevision: link.ParentRevision, LinkVersion: link.LinkVersion, StatusFingerprint: fingerprint, StatusCheck: prompt.StatusCheck,
+		ParentRevision: link.ParentRevision, LinkVersion: link.LinkVersion,
 	})
 	if err != nil {
 		return empty, errSideChatEvidence
 	}
-	return runtime.SideChatEvidence{Text: evidence, ObservedAt: block.ObservedAt, Claim: func() error {
+	return runtime.SideChatEvidence{Text: evidence, Claim: func() error {
 		return s.stateStore.ClaimSideChatContext(prompt.Child, prompt.Generation, prompt.Turn)
 	}}, nil
-}
-
-func (v sideChatParentSnapshot) statusFingerprint() string {
-	return fmt.Sprintf("%s:%d:%d", v.fingerprint, v.block.GapFrom, v.block.GapThrough)
 }
 
 func (s *Server) preflightSideChatInput(ctx context.Context, child string, message runtime.Message) error {

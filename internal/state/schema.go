@@ -1568,6 +1568,10 @@ CREATE TABLE agent_replies (
   opened_at INTEGER NOT NULL DEFAULT 0
 );`,
 	},
+	{
+		version: 118,
+		sql:     sideChatStatusRemovalSchema,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

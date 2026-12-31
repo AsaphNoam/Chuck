@@ -18,11 +18,6 @@ export interface SideChatLink {
   context_pending?: boolean;
   context?: { observed_at?: string; examined_seq: number; gap_from?: number; gap_through?: number };
   newer_activity?: boolean;
-  pending_status_request_id?: string;
-}
-
-export interface SideChatContext extends SideChatLink {
-  status?: SideChatStatus;
 }
 
 export interface SideChatDirectoryEntry extends SideChatLink {
@@ -30,38 +25,23 @@ export interface SideChatDirectoryEntry extends SideChatLink {
   status?: Pick<AgentState, "state" | "detail">;
 }
 
-export interface SideChatStatus {
-  phase: string;
-  request_id?: string;
-  answer_seq?: number;
-  evidence_at?: string;
-  answered_at?: string;
-  reason?: string;
-}
-
-export type StartRoute = SideChatLink["route"];
-type Route = { available: boolean; reason?: string };
 export interface StartPlan {
   parent_agent_id: string;
   plan_id: string;
-  native_plan_id?: string;
   project: string;
-  group: string;
   cwd: string;
   backend: string;
   model: string;
   effort?: string;
   skip_permissions?: boolean;
-  native: Route;
-  transcript: Route;
+  available: boolean;
+  reason?: string;
 }
 
 export interface CreationCommand {
   command_id: string;
   plan_id: string;
-  route: StartRoute;
   message?: string;
-  start_with_status?: boolean;
   annotation?: Omit<AnnotationBatch, "target" | "command_id">;
 }
 
@@ -89,7 +69,7 @@ export const readChildren = (id: string, after = "", signal?: AbortSignal) =>
 export const createSideChat = (id: string, command: CreationCommand) => post<Creation>(childrenPath(id), command);
 export const readCreation = (id: string, command: string) => json<Creation>(commandPath(id, command));
 export const dismissCreation = (id: string, command: string) => post<Creation>(`${commandPath(id, command)}/dismiss`, {});
-export const readSideChat = (id: string, signal?: AbortSignal) => json<SideChatContext>(`${session(id)}/side-chat`, { signal });
+export const readSideChat = (id: string, signal?: AbortSignal) => json<SideChatLink>(`${session(id)}/side-chat`, { signal });
 export function changeSideChat<T = SideChatLink>(link: SideChatLink, action: string, commandId: string, fields = {}) {
   return post<T>(`${session(link.child_agent_id)}/side-chat/${action}`, {
     command_id: commandId,

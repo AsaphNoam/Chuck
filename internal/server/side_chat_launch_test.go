@@ -34,8 +34,8 @@ func TestSideChatTranscriptPublicationAndReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan := readSideChatTestPlan(t, base)
-	if plan.Native.Available || !strings.Contains(plan.Native.Reason, "budget") || plan.ID != before.ID {
-		t.Fatalf("long history should only affect the native route: %+v", plan)
+	if plan.ID != before.ID {
+		t.Fatalf("history length changed the plan: %+v", plan)
 	}
 	t.Setenv("FAKEACP_SESSION_ID", "fixture-side-child")
 	fence := filepath.Join(t.TempDir(), "release")
@@ -44,7 +44,7 @@ func TestSideChatTranscriptPublicationAndReplay(t *testing.T) {
 		status int
 		out    sideChatCreationResponse
 	}
-	req := sideChatCreateRequest{CommandID: "side-chat-first", PlanID: plan.ID, Route: "transcript", Message: "what changed?"}
+	req := sideChatCreateRequest{CommandID: "side-chat-first", PlanID: plan.ID, Message: "what changed?"}
 	finished := make(chan result, 1)
 	go func() {
 		res, raw := post(t, base, req)
@@ -87,7 +87,7 @@ func TestSideChatTranscriptPublicationAndReplay(t *testing.T) {
 		if result.status != http.StatusOK || result.out.Phase != "published" || result.out.ChildAgentID != pending.ChildAgentID {
 			t.Fatalf("publication = %+v", result)
 		}
-		if result.out.Link == nil || result.out.Link.ParentAgentID != parent || result.out.Link.CoveredSeq != 0 {
+		if result.out.Link == nil || result.out.Link.ParentAgentID != parent || result.out.Link.Route != "transcript" || result.out.Link.CoveredSeq != 0 {
 			t.Fatalf("link = %+v", result.out.Link)
 		}
 	case <-time.After(10 * time.Second):
@@ -128,14 +128,16 @@ func readSideChatTestPlan(t *testing.T, base string) sideChatPlan {
 	}
 	defer response.Body.Close()
 	var plan sideChatPlan
-	if err := json.NewDecoder(response.Body).Decode(&plan); err != nil || response.StatusCode != http.StatusOK || !plan.Transcript.Available {
+	if err := json.NewDecoder(response.Body).Decode(&plan); err != nil || response.StatusCode != http.StatusOK || !plan.Available {
 		t.Fatalf("preflight = %d %+v %v", response.StatusCode, plan, err)
 	}
 	return plan
 }
 
-func TestSideChatStopInterruptsNativePreflightFold(t *testing.T) {
+func TestSideChatStopInterruptsNativePlanning(t *testing.T) {
 	srv, ts, parent := cloneServer(t, map[string]string{"FAKEACP_CAPS": "1"})
+	base := ts.URL + "/api/sessions/" + parent + "/side-chats"
+	plan := readSideChatTestPlan(t, base)
 	entered := make(chan struct{}, 1)
 	cancelled := make(chan struct{}, 1)
 	transcript.SetPromptVisibility(func(ctx context.Context, agent, request string) (bool, bool) {
@@ -149,15 +151,10 @@ func TestSideChatStopInterruptsNativePreflightFold(t *testing.T) {
 		return srv.stateStore.ChatPromptVisibility(ctx, agent, request)
 	})
 	t.Cleanup(func() { transcript.SetPromptVisibility(nil) })
-	preflight := make(chan int, 1)
+	created := make(chan int, 1)
 	go func() {
-		response, err := http.Get(ts.URL + "/api/sessions/" + parent + "/side-chats/preflight")
-		if err != nil {
-			preflight <- 0
-			return
-		}
-		_ = response.Body.Close()
-		preflight <- response.StatusCode
+		response, _ := post(t, base, sideChatCreateRequest{CommandID: "interrupted", PlanID: plan.ID, Message: "my question"})
+		created <- response.StatusCode
 	}()
 	select {
 	case <-entered:
@@ -173,8 +170,11 @@ func TestSideChatStopInterruptsNativePreflightFold(t *testing.T) {
 	default:
 		t.Fatal("Stop did not cancel the native fold")
 	}
-	if status := <-preflight; status != http.StatusConflict {
-		t.Fatalf("interrupted native preflight = %d", status)
+	if status := <-created; status != http.StatusConflict {
+		t.Fatalf("interrupted creation = %d", status)
+	}
+	if _, err := srv.stateStore.ReadSideChatCreation(parent, "interrupted"); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("interrupted planning reserved a child: %v", err)
 	}
 }
 
@@ -185,7 +185,7 @@ func TestSideChatLostNewReplyKeepsOneUncertainCommand(t *testing.T) {
 	dump := filepath.Join(t.TempDir(), "allocation")
 	t.Setenv("FAKEACP_NEW_DUMP", dump)
 	t.Setenv("FAKEACP_NEW_DROP_REPLY", "1")
-	req := sideChatCreateRequest{CommandID: "lost-reply", PlanID: plan.ID, Route: "transcript", Message: "my question"}
+	req := sideChatCreateRequest{CommandID: "lost-reply", PlanID: plan.ID, Message: "my question"}
 	res, raw := post(t, base, req)
 	var first sideChatCreationResponse
 	if err := json.Unmarshal(raw, &first); err != nil || res.StatusCode != http.StatusOK || first.Phase != "uncertain" {
@@ -216,32 +216,11 @@ func TestSideChatLostNewReplyKeepsOneUncertainCommand(t *testing.T) {
 	}
 }
 
-func TestSideChatStartWithStatusOwnsTypedFirstReceipt(t *testing.T) {
-	srv, ts, parent := cloneServer(t, nil)
-	base := ts.URL + "/api/sessions/" + parent + "/side-chats"
-	plan := readSideChatTestPlan(t, base)
-	t.Setenv("FAKEACP_SESSION_ID", "fixture-side-status")
-	req := sideChatCreateRequest{CommandID: "first-status", PlanID: plan.ID, Route: "transcript", StartWithStatus: true}
-	res, raw := post(t, base, req)
-	var out sideChatCreationResponse
-	if err := json.Unmarshal(raw, &out); err != nil || res.StatusCode != http.StatusOK || out.Phase != "published" {
-		t.Fatalf("status creation = %d %s (%v)", res.StatusCode, raw, err)
-	}
-	rc, err := srv.stateStore.AttachmentReceipt(out.ChildAgentID, req.CommandID)
-	if err != nil || rc.InputKind != state.SideChatStatusKind {
-		t.Fatalf("missing typed first receipt: %+v %v", rc, err)
-	}
-	check, found, err := srv.stateStore.ReadSideChatStatusCommand(out.ChildAgentID, req.CommandID, "1")
-	if err != nil || !found || check.RequestID != req.CommandID {
-		t.Fatalf("missing exact first Status command: %+v %v", check, err)
-	}
-}
-
 func TestSideChatForkUsesBusyParentsCompletedCursor(t *testing.T) {
 	testBusySideChatCut(t, false)
 }
 
-func TestSideChatForkRefusesWrongNativeReplay(t *testing.T) {
+func TestSideChatWrongNativeReplayStartsFromTranscript(t *testing.T) {
 	testBusySideChatCut(t, true)
 }
 
@@ -264,33 +243,35 @@ func testBusySideChatCut(t *testing.T, wrongReplay bool) {
 	var plan sideChatPlan
 	for time.Now().Before(deadline) {
 		var err error
-		plan, err = srv.planSideChat(context.Background(), parent, true)
-		if err == nil && plan.Native.Available {
+		plan, err = srv.planSideChat(context.Background(), parent)
+		if err == nil && plan.fork != nil {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if !plan.Native.Available {
+	if plan.fork == nil {
 		t.Fatal("busy parent's completed turn did not get a verified cut plan")
 	}
 	if wrongReplay {
 		t.Setenv("FAKEACP_FORK_WRONG_CUT", "1")
+		t.Setenv("FAKEACP_SESSION_ID", "fallback-child")
 	}
 	res, raw := post(t, base+"/api/sessions/"+parent+"/side-chats", sideChatCreateRequest{
-		CommandID: "busy-cut", PlanID: plan.NativeID, Route: "native_fork", Message: "my separate question",
+		CommandID: "busy-cut", PlanID: plan.ID, Message: "my separate question",
 	})
 	var out sideChatCreationResponse
 	if err := json.Unmarshal(raw, &out); err != nil || res.StatusCode != http.StatusOK {
 		t.Fatalf("native creation = %d %s (%v)", res.StatusCode, raw, err)
 	}
 	if wrongReplay {
-		if out.Phase != "refused" || out.Link != nil {
-			t.Fatalf("wrong native replay published or silently retried: %s", raw)
+		// The bad fork is discarded and the same child starts from the transcript.
+		if out.Phase != "published" || out.Link == nil || out.Link.Route != "transcript" || out.Link.SourceSeq != 0 {
+			t.Fatalf("wrong native replay did not fall back: %s", raw)
 		}
-		if _, err := srv.stateStore.ReadAgent(out.ChildAgentID); !errors.Is(err, state.ErrNotFound) {
-			t.Fatalf("wrong replay exposed a child: %v", err)
+		if ends := rootTurnEnds(readEvents(t, srv, out.ChildAgentID)); len(ends) > 1 {
+			t.Fatalf("transcript start kept %d copied turns", len(ends))
 		}
-	} else if out.Phase != "published" || out.Link == nil || out.Link.CoveredSeq != ends[2].Seq {
+	} else if out.Phase != "published" || out.Link == nil || out.Link.Route != "native_fork" || out.Link.CoveredSeq != ends[2].Seq {
 		t.Fatalf("native child lost its verified cut: %s", raw)
 	}
 	cut, err := os.ReadFile(cursorDump)
@@ -309,5 +290,18 @@ func testBusySideChatCut(t *testing.T, wrongReplay bool) {
 	}
 	if err := os.WriteFile(hold, nil, 0600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSideChatNameComesFromFirstMessage(t *testing.T) {
+	for text, want := range map[string]string{
+		"":                             "",
+		"  Which folders\n are slow? ": "Which folders are slow?",
+		"Explain why the folder listing is slow, then suggest a fix": "Explain why the folder listing is slow, then…",
+		strings.Repeat("é", 60):                                      strings.Repeat("é", 47) + "…",
+	} {
+		if got := sideChatName(text); got != want {
+			t.Errorf("sideChatName(%q) = %q, want %q", text, got, want)
+		}
 	}
 }

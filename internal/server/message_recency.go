@@ -65,7 +65,7 @@ func lastUserMessage(ev runtime.Event) string {
 		}
 		prompt = resolution.Prompt
 	}
-	if prompt == nil || prompt.SteerPending || prompt.StatusCheck || prompt.QuestionID != "" {
+	if prompt == nil || prompt.SteerPending || prompt.QuestionID != "" {
 		return ""
 	}
 	text := []rune(strings.Join(strings.Fields(prompt.Text), " "))

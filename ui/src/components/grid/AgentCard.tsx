@@ -9,11 +9,9 @@ import { cardStatus, cardStatusTime, cardWork, pendingQuota, type CardStatus } f
 import { useNow } from "../../lib/useNow";
 import { useUiStore } from "../../store/uiStore";
 import { IconButton, VisuallyHidden } from "../ui";
-import { CollapseIcon, ExpandIcon, GripIcon, PipelineIcon, TaskIcon } from "../ui/icons";
+import { CollapseIcon, ExpandIcon, GripIcon, PipelineIcon, SideChatIcon, TaskIcon } from "../ui/icons";
 import { QuotaBanner } from "../agent/QuotaBanner";
-import { agentStatus } from "../../lib/agentStatus";
-import { sideChatDesktopPath } from "../../features/sideChat/SideChatPicker";
-import { eligibleSideChatParent } from "../../features/sideChat/placement";
+import { eligibleSideChatParent, sideChatDesktopPath } from "../../features/sideChat/placement";
 
 // The Figma session-card composition (FS-12.R65, TS-08.R116): one head region carrying
 // state, identity, runtime, context, work and footer, with the chat pane below it
@@ -32,6 +30,7 @@ export function AgentCard({ agent, projectTitle, roleLabel = agent.role, showPro
   };
   const stop = (event: MouseEvent) => event.stopPropagation();
   const status = cardStatus(agent);
+  const sideChatNeedsYou = sideChats.find((child) => cardStatus(child).kind === "needs");
   const time = cardStatusTime(status, useNow());
   const state = <><span className="agent-card-status">{status.label}</span>{time && <>{" "}<span className="agent-card-time">{time}</span></>}</>;
 
@@ -102,19 +101,11 @@ export function AgentCard({ agent, projectTitle, roleLabel = agent.role, showPro
             {agent.running && agent.background_running ? <span className="running-badge">{agent.background_running} running</span> : null}
             {agent.unread_messages ? <span className="mail-badge">Mail {agent.unread_messages}</span> : null}
             {agent.last_sent_at ? <span className="sent-pulse">Sent</span> : null}
-            {eligibleSideChatParent(agent) && <Link className="side-chat-card-link" to={sideChatDesktopPath(agent.agent_id)} onClick={stop}>Side Chat</Link>}
+            {eligibleSideChatParent(agent) && <Link className="side-chat-card-link" data-attention={sideChatNeedsYou ? "true" : undefined} to={sideChatDesktopPath(agent.agent_id, sideChatNeedsYou?.agent_id)} title={sideChats.map((child) => `${child.name}: ${cardStatus(child).label}`).join("\n") || "Start a side chat"} onClick={stop}>
+              <SideChatIcon />{sideChatNeedsYou ? "Side chat needs you" : sideChats.length > 1 ? `${sideChats.length} side chats` : "Side chat"}
+            </Link>}
           </span>
         </div>
-        {sideChats.length > 0 && <ul className="side-chat-child-list" aria-label="Linked Side Chats">
-          {sideChats.map((child) => <li key={child.agent_id}>
-            <Link to={`/agent/${encodeURIComponent(child.agent_id)}`} onClick={stop} onContextMenu={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              openContextMenu(child.agent_id, event.clientX, event.clientY, event.currentTarget);
-            }}>{child.name}</Link>
-            <span>{agentStatus(child).label}{child.unread_messages ? ` · Mail ${child.unread_messages}` : ""}</span>
-          </li>)}
-        </ul>}
       </div>
       {expanded && children}
     </article>

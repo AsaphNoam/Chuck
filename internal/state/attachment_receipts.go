@@ -13,7 +13,6 @@ import (
 // AssignmentTaskID names the assignment whose continuation will carry it.
 type AttachmentReceipt struct {
 	AgentID, RequestID, PayloadHash, MessageJSON, Action, Delivery, Outcome string
-	InputKind                                                               string
 	AssignmentTaskID                                                        string
 	// OriginTaskID identifies the paused visit, even after a replacement or
 	// delivery clears AssignmentTaskID. Its lineage identifies the run.
@@ -46,13 +45,13 @@ type AttachmentReceipt struct {
 }
 
 const attachmentReceiptColumns = `agent_id,request_id,payload_hash,message_json,action,delivery,outcome,assignment_task_id,source_agent_id,origin_task_id,origin_question,claimed_task_id,
-queue_generation,queue_entry_id,queue_order,revision,after_seq,original_json,claim_turn_id,index_pending,release_reason,manual_admission_request_id,draft_provisional,input_kind`
+queue_generation,queue_entry_id,queue_order,revision,after_seq,original_json,claim_turn_id,index_pending,release_reason,manual_admission_request_id,draft_provisional`
 
 type receiptScanner interface{ Scan(...any) error }
 
 func receiptScanTargets(r *AttachmentReceipt) []any {
 	return []any{&r.AgentID, &r.RequestID, &r.PayloadHash, &r.MessageJSON, &r.Action, &r.Delivery, &r.Outcome, &r.AssignmentTaskID, &r.SourceAgentID, &r.OriginTaskID, &r.OriginQuestion, &r.ClaimedTaskID,
-		&r.QueueGeneration, &r.QueueEntryID, &r.QueueOrder, &r.Revision, &r.AfterSeq, &r.OriginalJSON, &r.ClaimTurnID, &r.IndexPending, &r.ReleaseReason, &r.ManualAdmissionRequestID, &r.DraftProvisional, &r.InputKind}
+		&r.QueueGeneration, &r.QueueEntryID, &r.QueueOrder, &r.Revision, &r.AfterSeq, &r.OriginalJSON, &r.ClaimTurnID, &r.IndexPending, &r.ReleaseReason, &r.ManualAdmissionRequestID, &r.DraftProvisional}
 }
 
 func scanAttachmentReceipt(row receiptScanner) (AttachmentReceipt, error) {
@@ -180,7 +179,7 @@ const quotaRecoveryPending = `(delivery='unknown' AND quota_chain_id<>'' AND EXI
  SELECT 1 FROM quota_intents q WHERE q.agent_id=source.agent_id AND q.chain_id=source.quota_chain_id
  AND q.state IN ('scheduled','deferred','claimed')))`
 
-const recoveryOffered = `question_id IS NULL AND input_kind<>'side_chat_status' AND delivery IN ` + recoveringAttachmentDeliveries + ` AND dismissed=0 AND recovery_attempt_id='' AND NOT ` + quotaRecoveryPending
+const recoveryOffered = `question_id IS NULL AND delivery IN ` + recoveringAttachmentDeliveries + ` AND dismissed=0 AND recovery_attempt_id='' AND NOT ` + quotaRecoveryPending
 
 func (s *Store) AttachmentRecovery(agentID string) (AttachmentReceipt, error) {
 	return scanAttachmentReceipt(s.db.QueryRow(`SELECT `+attachmentReceiptColumns+` FROM attachment_receipts AS source
@@ -299,9 +298,6 @@ manual_admission_request_id='',handoff_token='',handoff_expires_at='',updated_at
 	}
 	// The writing commit proves the marker committed and a frame may be partial.
 	if _, err = tx.Exec(`UPDATE attachment_receipts SET delivery='unknown',updated_at=? WHERE delivery='writing'`, now); err != nil {
-		return err
-	}
-	if _, err = tx.Exec(`DELETE FROM side_chat_status_requests`); err != nil {
 		return err
 	}
 	return tx.Commit()

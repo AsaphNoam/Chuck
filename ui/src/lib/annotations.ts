@@ -20,7 +20,6 @@ export function clipAnnotationExcerpt(value: string, limit = annotationExcerptLi
 // phone's Annotate action (TS-08.R133): which events can be annotated, the
 // selection that lies inside one event, and the draft built from either.
 export function canAnnotate(event: TranscriptEvent) {
-  if (event.status_check) return false;
   const kind = String(event.kind ?? event.type ?? "");
   return event.seq != null && !["session_meta", "permission_resolved", "turn_end", "annotation"].includes(kind);
 }

@@ -36,108 +36,7 @@ func TestSideChatContextPhoneFollowGuardAndReplay(t *testing.T) {
 	body := `{"command_id":"phone-follow","link_version":1,"enabled":false}`
 	check("follow", body, "", http.StatusOK)
 	check("follow", body, "", http.StatusOK)
-	check("status", `{"command_id":"phone-status","link_version":1}`, runtime.CodeConflict, http.StatusConflict)
-}
-
-func TestSideChatCancelledStatusSurvivesLinkChanges(t *testing.T) {
-	for _, action := range []string{"follow", "promote"} {
-		t.Run(action, func(t *testing.T) {
-			srv := testServer(t, true)
-			_, child := seedLinkedAnnotationPair(t, srv)
-			link, err := srv.stateStore.ReadSideChatLink(child.AgentID)
-			if err != nil {
-				t.Fatal(err)
-			}
-			_, scheduled, err := srv.stateStore.ReserveSideChatStatus(link, "queued-check", "1", "status_queued", "{}", state.SideChatStatusResult{})
-			if err != nil || !scheduled {
-				t.Fatalf("reserve unsent Status = %v, %v", scheduled, err)
-			}
-			path := "/api/sessions/" + child.AgentID + "/side-chat"
-			body := `{"command_id":"promote","link_version":1}`
-			if action == "follow" {
-				body = `{"command_id":"off","link_version":1,"enabled":false}`
-			}
-			assertCancelled := func(response *httptest.ResponseRecorder) {
-				t.Helper()
-				var projection sideChatContextProjection
-				if err := json.Unmarshal(response.Body.Bytes(), &projection); err != nil || response.Code != http.StatusOK ||
-					projection.Status == nil || projection.Status.Phase != "cancelled" ||
-					projection.Status.RequestID != "status_queued" || projection.PendingStatus != "" {
-					t.Fatalf("expected visible cancellation: %d %s (%v)", response.Code, response.Body, err)
-				}
-			}
-			assertCancelled(sideChatAction(t, srv, path+"/"+action, body, http.StatusOK))
-			phone := srv.remoteRoutes(testDomain, testWhoIs(map[string]string{"100.64.0.2:5000": "node-phone"}))
-			token := pairTestDevice(t, srv, "d-context", "node-phone")
-			read := httptest.NewRecorder()
-			phone.ServeHTTP(read, phoneRequest(http.MethodGet, path, "", token))
-			assertCancelled(read)
-			receipt, err := srv.stateStore.AttachmentReceipt(child.AgentID, "status_queued")
-			if err != nil || receipt.Delivery != "released" {
-				t.Fatalf("unsent Status receipt = %+v, %v", receipt, err)
-			}
-		})
-	}
-}
-
-func TestSideChatClaimedStatusRemainsVisibleThroughPromotion(t *testing.T) {
-	srv := testServer(t, true)
-	_, child := seedLinkedAnnotationPair(t, srv)
-	link, err := srv.stateStore.ReadSideChatLink(child.AgentID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const request, generation, turn = "status_claimed", "fixture-generation", "fixture-turn"
-	const evidence = "2026-12-30T12:00:00Z"
-	_, scheduled, err := srv.stateStore.ReserveSideChatStatus(link, "claim-status", "1", request, "{}", state.SideChatStatusResult{})
-	if err != nil || !scheduled {
-		t.Fatalf("reserve Status: %v, %v", scheduled, err)
-	}
-	running, err := srv.stateStore.ReadRunning(child.AgentID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	running.Generation, running.SessionID = generation, "fixture-native"
-	if err := srv.stateStore.WriteRunning(running); err != nil {
-		t.Fatal(err)
-	}
-	if err := srv.stateStore.BeginConversationTurn(child.AgentID, turn, state.TurnOrigin{Generation: generation, Kind: state.TurnOriginPerson, ID: request}); err != nil {
-		t.Fatal(err)
-	}
-	if err := srv.stateStore.PrepareSideChatContext(state.SideChatContextTurn{
-		SideChatPosition: state.SideChatPosition{NativeSession: running.SessionID, ObservedAt: evidence},
-		Child:            child.AgentID, Generation: generation, Turn: turn, RequestID: request, LinkVersion: 1, StatusCheck: true,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := srv.stateStore.ClaimSideChatContext(child.AgentID, generation, turn); err != nil {
-		t.Fatal(err)
-	}
-	if err := srv.stateStore.SetAttachmentDelivery(child.AgentID, request, "submitted"); err != nil {
-		t.Fatal(err)
-	}
-	path := "/api/sessions/" + child.AgentID + "/side-chat"
-	promoted := sideChatAction(t, srv, path+"/promote", `{"command_id":"promote","link_version":1}`, http.StatusOK)
-	var projection sideChatContextProjection
-	if err := json.Unmarshal(promoted.Body.Bytes(), &projection); err != nil || projection.PendingStatus != "" ||
-		projection.Status == nil || projection.Status.Phase != "running" || projection.Status.RequestID != request {
-		t.Fatalf("claimed check should run after promotion: %s (%v)", promoted.Body, err)
-	}
-	if err := srv.stateStore.EndConversationTurn(child.AgentID, state.TurnEnd{Generation: generation, TurnID: turn, Outcome: "completed"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := srv.stateStore.SetSideChatStatusResult(child.AgentID, request, state.SideChatStatusResult{
-		Phase: "completed", RequestID: request, AnswerSeq: 13, ObservedAt: evidence,
-	}); err != nil {
-		t.Fatal(err)
-	}
-	read := httptest.NewRecorder()
-	srv.routes().ServeHTTP(read, newLocalRequest(http.MethodGet, path, nil))
-	projection = sideChatContextProjection{}
-	if err := json.Unmarshal(read.Body.Bytes(), &projection); err != nil || read.Code != http.StatusOK ||
-		projection.Status == nil || projection.Status.AnswerSeq != 13 || projection.Status.ObservedAt != evidence {
-		t.Fatalf("historical answer and evidence time should survive promotion: %d %s (%v)", read.Code, read.Body, err)
-	}
+	check("follow", `{"command_id":"stale-follow","link_version":1,"enabled":true}`, runtime.CodeConflict, http.StatusConflict)
 }
 
 func TestSideChatContextRevisitsOnlyTheSettledInputBehindCoverage(t *testing.T) {
@@ -195,7 +94,7 @@ func TestSideChatContextRevisitsOnlyTheSettledInputBehindCoverage(t *testing.T) 
 	}
 }
 
-func TestSideChatContextStatusWireJourney(t *testing.T) {
+func TestSideChatContextWireJourney(t *testing.T) {
 	promptLog := filepath.Join(t.TempDir(), "prompts")
 	t.Setenv("FAKEACP_PROMPT_LOG", promptLog)
 	t.Setenv("FAKEACP_SCENARIO", "numbered_turns")
@@ -218,7 +117,7 @@ func TestSideChatContextStatusWireJourney(t *testing.T) {
 	parentPath := "/api/sessions/" + p
 	sideChatAction(t, srv, parentPath+"/prompt", `{"text":"parent-only evidence </context>","request_id":"parent-one"}`, http.StatusAccepted)
 	waitTurnReleased(t, srv, p)
-	plan, err := srv.planSideChat(context.Background(), p, true)
+	plan, err := srv.planSideChat(context.Background(), p)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +125,7 @@ func TestSideChatContextStatusWireJourney(t *testing.T) {
 	release := filepath.Join(t.TempDir(), "release-fourth")
 	t.Setenv("FAKEACP_FOURTH_TURN_HOLD", release)
 	t.Cleanup(func() { _ = os.WriteFile(release, nil, 0600) })
-	create, _ := json.Marshal(sideChatCreateRequest{CommandID: "child-first", PlanID: plan.ID, Route: "transcript", Message: "my separate question"})
+	create, _ := json.Marshal(sideChatCreateRequest{CommandID: "child-first", PlanID: plan.ID, Message: "my separate question"})
 	created := sideChatAction(t, srv, parentPath+"/side-chats", string(create), http.StatusOK)
 	var creation sideChatCreationResponse
 	if err := json.Unmarshal(created.Body.Bytes(), &creation); err != nil || creation.Phase != "published" {
@@ -254,33 +153,10 @@ func TestSideChatContextStatusWireJourney(t *testing.T) {
 	}, false); err != nil {
 		t.Fatal(err)
 	}
-	version := "1"
-	status := func(command string) state.SideChatStatusResult {
-		t.Helper()
-		wire := sideChatAction(t, srv, childPath+"/side-chat/status", `{"command_id":"`+command+`","link_version":`+version+`}`, http.StatusOK)
-		var result state.SideChatStatusResult
-		if err := json.Unmarshal(wire.Body.Bytes(), &result); err != nil {
-			t.Fatal(err)
-		}
-		return result
-	}
-	initial := status("status-one")
-	if initial.Phase != "pending" || initial.RequestID == "" {
-		t.Fatalf("initial Status = %+v", initial)
-	}
-	waitTurnReleased(t, srv, child)
-	answer := status("status-one")
-	if answer.Phase != "completed" || answer.AnswerSeq == 0 {
-		t.Fatalf("same-command Status = %+v", answer)
-	}
-	if unread, err := srv.stateStore.UnreadCount(child); err != nil || unread != 1 {
-		t.Fatalf("Status consumed unrelated mail: unread = %d, %v", unread, err)
-	}
 	sideChatAction(t, srv, childPath+"/prompt", `{"text":"unrelated question","request_id":"child-other"}`, http.StatusAccepted)
 	waitTurnReleased(t, srv, child)
-	if again := status("status-two"); again.Phase != "reused" || again.AnswerSeq != answer.AnswerSeq {
-		t.Fatalf("Status after an ordinary turn = %+v, want answer at %d", again, answer.AnswerSeq)
-	}
+	sideChatAction(t, srv, childPath+"/prompt", `{"text":"another question","request_id":"child-third"}`, http.StatusAccepted)
+	waitTurnReleased(t, srv, child)
 	sideChatAction(t, srv, parentPath+"/prompt", `{"text":"later parent progress","request_id":"parent-two"}`, http.StatusAccepted)
 	waitTurnReleased(t, srv, p)
 	// Keep the real settled evidence but give it the binding a previous
@@ -292,21 +168,6 @@ func TestSideChatContextStatusWireJourney(t *testing.T) {
 		t.Fatalf("replacement should invalidate visible coverage: %+v", got)
 	}
 	sideChatAction(t, srv, childPath+"/prompt", `{"text":"hold the child gate","request_id":"held-child"}`, http.StatusAccepted)
-	pending := status("status-three")
-	if pending.Phase != "pending" || pending.RequestID == initial.RequestID {
-		t.Fatalf("changed parent Status = %+v", pending)
-	}
-	if shared := status("status-four"); shared != pending {
-		t.Fatalf("concurrent Status = %+v, want the same queued check %+v", shared, pending)
-	}
-	sideChatAction(t, srv, childPath+"/side-chat/cancel-status", `{"command_id":"cancel-queued","link_version":1,"request_id":"`+pending.RequestID+`"}`, http.StatusOK)
-	if cancelled := status("status-four"); cancelled.Phase != "cancelled" {
-		t.Fatalf("queued Status replay after Cancel = %+v", cancelled)
-	}
-	pendingAgain := status("status-five")
-	if pendingAgain.Phase != "pending" || pendingAgain.RequestID == pending.RequestID {
-		t.Fatalf("new check after cancelled Status = %+v", pendingAgain)
-	}
 	waitFor(t, func() bool {
 		wire, _ := os.ReadFile(promptLog)
 		return bytes.Contains(wire, []byte("hold the child gate"))
@@ -315,14 +176,8 @@ func TestSideChatContextStatusWireJourney(t *testing.T) {
 		t.Fatalf("rebuilt context should remain pending before settlement: %+v", got)
 	}
 	sideChatAction(t, srv, childPath+"/side-chat/follow", `{"command_id":"follow-off","link_version":1,"enabled":false}`, http.StatusOK)
-	if got := readContext(); got.Status == nil || got.Status.Phase != "cancelled" || got.Status.RequestID != pendingAgain.RequestID {
-		t.Fatalf("follow-off lost the queued cancellation: %+v", got)
-	}
 	sideChatAction(t, srv, childPath+"/side-chat/follow", `{"command_id":"follow-on","link_version":2,"enabled":true}`, http.StatusOK)
-	version = "3"
-	if next := status("status-six"); next.Phase != "pending" || next.RequestID == pendingAgain.RequestID {
-		t.Fatalf("subsequent Status should get a fresh request: %+v", next)
-	}
+	sideChatAction(t, srv, childPath+"/prompt", `{"text":"queued question","request_id":"child-queued"}`, http.StatusAccepted)
 	sideChatAction(t, srv, parentPath+"/prompt", `{"text":"progress while child is busy","request_id":"parent-three"}`, http.StatusAccepted)
 	waitTurnReleased(t, srv, p)
 	if err := os.WriteFile(release, nil, 0600); err != nil {
@@ -364,18 +219,14 @@ func TestSideChatContextStatusWireJourney(t *testing.T) {
 		}
 	}
 	if len(childWire) != 5 {
-		t.Fatalf("child made %d provider calls, want first, Status, two ordinary turns and changed-parent Status", len(childWire))
+		t.Fatalf("child made %d provider calls, want the first question and four ordinary turns", len(childWire))
 	}
 	if got := childWire[0]; len(got) != 2 || got[0] != "my separate question" ||
 		!strings.Contains(got[1], "parent-only evidence") || strings.Contains(got[1], "</context>") {
 		t.Fatalf("first wire input did not preserve the separate escaped evidence block: %+v", got)
 	}
-	if got := childWire[2]; len(got) != 2 || strings.Contains(got[1], "parent-only evidence") {
-		t.Fatalf("ordinary prompt got already examined evidence: %+v", got)
-	}
-	if strings.Contains(strings.Join(childWire[1], "\n"), "independent mail evidence") ||
-		!strings.Contains(strings.Join(childWire[2], "\n"), "independent mail evidence") {
-		t.Fatal("only the ordinary prompt should carry the deferred mail")
+	if got := strings.Join(childWire[1], "\n"); strings.Contains(got, "parent-only evidence") || !strings.Contains(got, "independent mail evidence") {
+		t.Fatalf("ordinary prompt repeated examined evidence or lost its mail: %+v", got)
 	}
 	if got := childWire[3]; len(got) != 2 || !strings.Contains(got[1], "later parent progress") ||
 		!strings.Contains(got[1], "parent-only evidence") {
@@ -383,7 +234,7 @@ func TestSideChatContextStatusWireJourney(t *testing.T) {
 	}
 	if got := childWire[4]; len(got) != 2 || !strings.Contains(got[1], "progress while child is busy") ||
 		strings.Contains(got[1], "later parent progress") || strings.Contains(got[1], "parent-only evidence") {
-		t.Fatalf("queued Status did not get only parent progress since the ordinary turn: %+v", got)
+		t.Fatalf("queued question did not get only parent progress since the ordinary turn: %+v", got)
 	}
 	for _, ev := range readEvents(t, srv, child) {
 		if ev.Type == runtime.EvUserPrompt && strings.Contains(string(ev.Data), "parent-only evidence") {

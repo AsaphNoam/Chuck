@@ -95,3 +95,47 @@ VALUES (?,?,?,'native_fork',0,10,10)`, child.AgentID, parent.AgentID, parent.Pro
 	end("current", "stale-parent", "completed")
 	assertCoverage(32, true)
 }
+
+// An upgrade retires Status checks without offering Chuck's own prompt back as
+// the person's input, and keeps the link, its coverage and ordinary receipts.
+func TestSideChatStatusRemovalKeepsLinksAndOrdinaryInput(t *testing.T) {
+	home := t.TempDir()
+	db := openMigrationCheckpoint(t, home, 117)
+	if _, err := db.Exec(`
+INSERT INTO agents(agent_id,name,role,project,grp,backend,model,interface,created_at,archived) VALUES
+ ('a_parent','Parent','r','p','','b','m','chat','2026-12-30T00:00:00Z',0),
+ ('a_child','Child','r','p','','b','m','chat','2026-12-30T00:00:00Z',0);
+INSERT INTO side_chat_links(child_agent_id,parent_agent_id,project,route,parent_revision,covered_seq,source_seq)
+ VALUES ('a_child','a_parent','p','transcript',0,12,0);
+INSERT INTO attachment_receipts(agent_id,request_id,payload_hash,message_json,action,delivery,updated_at,input_kind) VALUES
+ ('a_child','check','h','{"text":"status prompt"}','prompt','held','2026-12-30','side_chat_status'),
+ ('a_child','lost-check','h','{"text":"status prompt"}','prompt','unknown','2026-12-30','side_chat_status'),
+ ('a_child','question','h','{"text":"mine"}','prompt','released','2026-12-29','');
+INSERT INTO side_chat_status_requests VALUES ('a_child','check',1);
+INSERT INTO side_chat_context_commands VALUES
+ ('a_child','c1','status','1','{"phase":"pending","request_id":"check"}'),
+ ('a_child','c2','follow','{}','{"link_version":2}');`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err := Open(home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if link, err := st.ReadSideChatLink("a_child"); err != nil || !link.Active || link.CoveredSeq != 12 {
+		t.Fatalf("link = %+v, %v", link, err)
+	}
+	if rec, err := st.AttachmentRecovery("a_child"); err != nil || rec.RequestID != "question" {
+		t.Fatalf("offered recovery = %+v, %v; want only the person's question", rec, err)
+	}
+	if rec, err := st.AttachmentReceipt("a_child", "check"); err != nil || rec.Delivery != "released" {
+		t.Fatalf("queued check = %+v, %v", rec, err)
+	}
+	var kept int
+	if err := st.DB().QueryRow(`SELECT COUNT(*) FROM side_chat_context_commands WHERE operation='follow'`).Scan(&kept); err != nil || kept != 1 {
+		t.Fatalf("follow decisions kept = %d, %v", kept, err)
+	}
+}

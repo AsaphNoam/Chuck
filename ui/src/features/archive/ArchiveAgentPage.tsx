@@ -146,7 +146,7 @@ export function ArchiveAgentPage() {
         )}
       </header>
       {agent?.side_chat && <SideChatControls agent={agent} parentName={parent?.name} offline={offline}
-        parentPath={(id) => `/${parent?.archived ? "archive" : "agent"}/${encodeURIComponent(id)}`} reveal={() => {}} />}
+        parentPath={(id) => `/${parent?.archived ? "archive" : "agent"}/${encodeURIComponent(id)}`} />}
       {restoreBlocked && <p>Restore the parent first, then restore this Side Chat.</p>}
       {resumeReason && <p className="form-hint">{resumeReason}</p>}
       {error ? <p className="archive-error">{error}</p> : <LoadNotice load={load} onRetry={() => setAttempt((n) => n + 1)} />}

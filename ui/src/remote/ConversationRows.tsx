@@ -37,7 +37,7 @@ export function EventRow({ agentId, event, result, onAnnotate, onOpenFile }: { a
     case "user_text":
       return (
         <div className="phone-user">
-          {event.status_check ? "Check parent status" : String(event.text ?? "")}
+          {String(event.text ?? "")}
           <MessageAttachments agentId={agentId} attachments={event.attachments ?? []} />
           {event.steer_pending ? <div><small>Steer delivery unconfirmed</small></div> : null}
         </div>

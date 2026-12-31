@@ -19,7 +19,7 @@ import { ContextBar } from "../grid/ContextBar";
 import { SubscriptionQuotaDisclosure } from "./SubscriptionQuotaDisclosure";
 import { StateBadge, restartHint, stoppedOnError } from "../grid/StateBadge";
 import { Badge, ConfirmDialog } from "../ui";
-import { BackIcon, FileIcon } from "../ui/icons";
+import { BackIcon, FileIcon, SideChatIcon } from "../ui/icons";
 import { PointerContextMenu, type PointerMenuState } from "../ui/PointerContextMenu";
 import { Composer } from "./Composer";
 import { TranscriptView } from "./TranscriptView";
@@ -47,9 +47,10 @@ import { useSearchReference } from "../../features/dashboard/searchReference";
 import { useFollowUps, type FollowUp, type FollowUpSource } from "../../api/followUps";
 import { sourceConversationPath } from "../../features/followUps/FollowUpsPanel";
 import { useFollowUpSource } from "../../features/followUps/useFollowUpSource";
-import { SideChatPicker, sideChatDesktopPath } from "../../features/sideChat/SideChatPicker";
+import { cardStatus } from "../../lib/cardStatus";
+import { SideChatPanel } from "../../features/sideChat/SideChatPanel";
 import { SideChatControls } from "../../features/sideChat/SideChatControls";
-import { eligibleSideChatParent } from "../../features/sideChat/placement";
+import { eligibleSideChatParent, linkedChildren, sideChatDesktopPath } from "../../features/sideChat/placement";
 import { DashboardChatPane } from "../grid/DashboardChatPane";
 
 type PinnedView = "files" | "follow-ups";
@@ -102,7 +103,6 @@ export function ChatPanel() {
   const offline = useUiStore((state) => state.connection !== "open");
   const agent = agents[id];
   const navigate = useNavigate();
-  const workspace = useRef<HTMLDivElement>(null);
   const sideOpen = agent && eligibleSideChatParent(agent) && params.has("sideChat");
   const closeSide = () => {
     setParams((current) => {
@@ -110,25 +110,23 @@ export function ChatPanel() {
       next.delete("sideChat");
       return next;
     }, { replace: true });
-    workspace.current?.querySelector<HTMLButtonElement>(".side-chat-open")?.focus({ preventScroll: true });
+    document.querySelector<HTMLButtonElement>(".side-chat-open")?.focus({ preventScroll: true });
   };
-  return <div ref={workspace} className={sideOpen ? "side-chat-split" : "side-chat-layout"}>
-    <RevealInFinderProvider agentId={id}><AgentPanel key={id} id={id} /></RevealInFinderProvider>
-    {sideOpen && <aside className="side-chat-panel" aria-label={`Side Chat for ${agent.name}`}>
-      <header className="side-chat-actions"><strong>Side Chat for {agent.name}</strong><button type="button" className="ad-button-secondary" onClick={closeSide}>Close Side Chat</button></header>
-      <SideChatPicker key={id} parent={agent} agents={agents} initialChild={params.get("sideChat") ?? undefined} disabled={offline}
-        openChild={(child) => navigate(`/agent/${encodeURIComponent(child)}`)}
-        renderChild={(child) => <DashboardChatPane key={child.agent_id} agent={child} sideChatParent={agent} />} />
-    </aside>}
-  </div>;
+  const side = sideOpen && <SideChatPanel key={id} parent={agent} agents={agents} initialChild={params.get("sideChat") || undefined} offline={offline}
+    openChat={(child) => navigate(`/agent/${encodeURIComponent(child)}`)} onClose={closeSide}
+    renderChat={(child) => <DashboardChatPane key={child.agent_id} agent={child} sideChat />} />;
+  return <RevealInFinderProvider agentId={id}><AgentPanel key={id} id={id} side={side} /></RevealInFinderProvider>;
 }
 
-function AgentPanel({ id }: { id: string }) {
+function AgentPanel({ id, side }: { id: string; side: ReactNode }) {
   const [params, setParams] = useSearchParams();
   const { state: routeState, key: routeKey } = useLocation();
   const archiveSearch = typeof routeState?.archiveSearch === "string" ? routeState.archiveSearch : undefined;
   const agent = useAgentStore((state) => state.agents[id]);
   const parentName = useAgentStore((state) => state.agents[agent?.side_chat?.parent_agent_id ?? ""]?.name);
+  const sideChats = useAgentStore((state) => linkedChildren(state.agents, id).length);
+  const sideChatsNeedYou = useAgentStore((state) => linkedChildren(state.agents, id).filter((child) => cardStatus(child).kind === "needs").length);
+  const waitingSideChat = useAgentStore((state) => linkedChildren(state.agents, id).find((child) => cardStatus(child).kind === "needs")?.agent_id);
   const agentsHydrated = useAgentStore((state) => state.hydrated);
   const agentExpected = useAgentStore((state) => id in state.expected);
   // Keep the previous list while id/name/state are unchanged so other agents'
@@ -461,6 +459,7 @@ function AgentPanel({ id }: { id: string }) {
     // annotation tray already carries, not a measurement (FS-03.R53, TS-08.R57).
     <section ref={workspace} className="chat-panel" data-ui="agent-workspace" data-state="active" data-file-open={fileTabs.shown ? "true" : undefined} data-variant={agent.interface === "terminal" ? "terminal" : "chat"}>
       <AgentBreadcrumb backTarget={backTarget} backState={archiveSearch !== undefined ? { archiveReturnKey: routeState?.archiveReturnKey } : undefined} backLabel={archiveSearch !== undefined ? "Back to Archive" : projectActive ? "Back to project" : "Back"} project={projectTitle} name={agent.name} agentId={agent.agent_id} siblings={siblings} />
+      <div className="side-chat-split" data-open={side ? "true" : undefined}>
       <AgentStage source={agent.agent_id} onSlots={setPanelSlots}>
       <div className="chat-card">
       <header
@@ -478,16 +477,19 @@ function AgentPanel({ id }: { id: string }) {
           details={[personaIdentityLabel(agent.role, roles?.[agent.role]), projectTitle, ...(editableRuntime ? [] : [agent.backend, agent.model, agent.effort]), agent.fast ? "Fast mode" : "Normal speed"]}
         />
         <div className="chat-header-tools">
-        {eligibleSideChatParent(agent) && <button type="button" className="ad-button-secondary side-chat-open" aria-expanded={params.has("sideChat")} onClick={() => setParams((current) => {
-          const next = new URLSearchParams(current);
-          if (next.has("sideChat")) next.delete("sideChat");
-          else next.set("sideChat", "");
-          return next;
-        }, { replace: true })}>Side Chat</button>}
         <div data-slot="context"><ContextBar detailed value={agent.context_pct} used={agent.context_used} size={agent.context_size} /><SubscriptionQuotaDisclosure value={agent.subscription_quota} /></div>
         <button type="button" className="ad-button-secondary chat-files-button" aria-pressed={filesList && shownTab === "transcript"} title={filesList && shownTab === "transcript" ? "Hide files" : "Show files this agent touched"} onClick={() => void togglePinned("files")}><FileIcon />Files</button>
         {agent.project && <button type="button" className="ad-button-secondary chat-files-button" aria-pressed={pinnedView === "follow-ups" && shownTab === "transcript"} title="Follow-ups parked from this chat" onClick={() => void togglePinned("follow-ups")}>
           Follow-ups <span className="follow-ups-badge" aria-label={`${followUpCount} open`}>{followUpCount}</span>
+        </button>}
+        {eligibleSideChatParent(agent) && <button type="button" className="ad-button-secondary side-chat-open" aria-expanded={Boolean(side)} title={side ? "Close the side chat. It keeps working." : "Ask about this work without interrupting it"} onClick={() => setParams((current) => {
+          const next = new URLSearchParams(current);
+          if (next.has("sideChat")) next.delete("sideChat");
+          else next.set("sideChat", waitingSideChat ?? "");
+          return next;
+        }, { replace: true })}>
+          <SideChatIcon /><span>Side chat</span>
+          {sideChats > 0 && <span className="side-chat-count" data-attention={sideChatsNeedYou > 0 || undefined} aria-label={`${sideChats} open${sideChatsNeedYou ? `, ${sideChatsNeedYou} ${sideChatsNeedYou === 1 ? "needs" : "need"} you` : ""}`}>{sideChats}</span>}
         </button>}
         </div>
         {!agent.running && (
@@ -496,7 +498,7 @@ function AgentPanel({ id }: { id: string }) {
           </button>
         )}
       </header>
-      {agent.side_chat && <SideChatControls key={id} agent={agent} parentName={parentName} parentPath={sideChatDesktopPath} offline={offline} reveal={revealInTranscript} />}
+      {agent.side_chat && <SideChatControls key={id} agent={agent} parentName={parentName} parentPath={sideChatDesktopPath} offline={offline} />}
       {agent.question_dispatch === "sending" && <p className="form-info" role="status">Checking answer delivery. New turns will wait.</p>}
       {questionRecovery && <div className="archive-error" role="status">
         <p>Chuck has yet to verify that the previous Codex session ended. Retry cleanup before resuming.</p>
@@ -636,6 +638,8 @@ function AgentPanel({ id }: { id: string }) {
       {composer}
       </div>
       </AgentStage>
+      {side}
+      </div>
     </section>
   );
 }

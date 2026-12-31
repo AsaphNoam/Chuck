@@ -58,6 +58,23 @@ export function RoomIcon() {
   return <Icon><path d="M2.5 2.5h11v8.5H6l-3.5 3z" /></Icon>;
 }
 
+/** Two overlapping speech bubbles: a conversation beside the main one. */
+export function SideChatIcon() {
+  return <Icon strokeWidth="1.5"><path d="M5.5 9H5l-2.5 2V9H2V2.5h9.5V5" /><path d="M7 7.5h7V13h-.8v1.8L11 13H7z" /></Icon>;
+}
+
+export function PlusIcon() {
+  return <Icon><path d="M8 3v10M3 8h10" /></Icon>;
+}
+
+export function MoreIcon() {
+  return <Icon fill="currentColor" stroke="none"><circle cx="3" cy="8" r="1.3" /><circle cx="8" cy="8" r="1.3" /><circle cx="13" cy="8" r="1.3" /></Icon>;
+}
+
+export function PulseIcon() {
+  return <Icon strokeWidth="1.5"><path d="M1 8h3l2-4 3 8 2-4h4" /></Icon>;
+}
+
 export function GridIcon() {
   return <Icon strokeWidth="1.5"><rect x="2.5" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="9" y="2.5" width="4.5" height="4.5" rx="1" /><rect x="2.5" y="9" width="4.5" height="4.5" rx="1" /><rect x="9" y="9" width="4.5" height="4.5" rx="1" /></Icon>;
 }

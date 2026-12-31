@@ -1,4 +1,4 @@
-# FS-25 — Side Chat and parent status
+# FS-25 — Side Chat
 
 **Status:** Partial
 **Code:** — · **Journeys:** —
@@ -16,27 +16,33 @@ continues. The discussion can grow into independent work without losing its hist
   follow one live or stopped, non-archived chat agent. A linked agent cannot itself have side
   chats. Terminal and room conversations cannot be parents. Ordinary Clone and the bounded
   read-only operations in FS-24 keep their existing meanings.
-- **R2 (planned)** — Open Side Chat from the parent card or chat header. List named chats
-  with state and activity, reopen the last viewed by default and offer New. Use a resizable
-  panel with an expanded view on desktop and a separate view with Back on paired phones.
-  Keep the parent and selected recipient recognizable while typing, switching, responding to
-  a permission or cancelling. Preserve separate drafts. Opening, closing, switching or
-  reopening starts no inference, creates no agent and stops no work.
-- **R3 (planned)** — Before first submission show the parent, project and shared checkout,
-  model, permission policy and any context limitation. Inherit the parent's effective chat
-  configuration subject to normal launch checks. Explain that this agent can edit the same
-  files and contact peers. The side conversation stays out of the parent prompt, inbox and
+- **R2 (planned)** — On the full agent page, a bordered **Side chat** button follows Files and
+  Follow-ups. It shows how many side chats are open and turns to the attention color when one
+  needs the operator. The project card carries a quiet **Side chat** link that reads **2 side
+  chats** or **Side chat needs you**. Both open the panel, on the chat that needs the operator if
+  there is one. The panel is a card beside the conversation, of the same height, resizable by
+  pointer and keyboard. Its header names the parent, the chat and its state. The chat's name opens
+  a menu of the other chats with their states. The header also offers New, Close and a menu with
+  Open as full page, Promote to agent, Stop and Archive. The panel opens on the last viewed chat,
+  or on the start screen (R18) when there is none. Paired phones list the chats on a separate view
+  with Back. Preserve separate drafts. Opening, closing, switching or reopening starts no
+  inference, creates no agent and stops no work.
+- **R3 (planned)** — Before first submission state in one short line the model and effort, the shared
+  folder, the permission policy, and that the agent can edit files and message other agents.
+  Inherit the parent's effective chat configuration subject to normal launch checks. The side
+  conversation stays out of the parent prompt, inbox and
   transcript by default. Ordinary search, authorized peer history reads (FS-06.R39), shared
   files and explicit sends still apply. The link gives neither agent additional authority.
   Treat inherited discussion as background. Never take over the parent's assignment,
   pending inputs, approvals, running commands or identity.
-- **R4 (planned)** — Prefer a persistent native fork at a verified completed point. The
-  operator must be able to ask during the parent's first or later busy turn, including
-  while it awaits input, without interrupting or waiting for it. If a safe fork is unavailable,
-  offer a clearly labelled **Start from transcript** with the same provider/model and
-  bounded available history. Explain that native context may be missing. Require explicit
-  choice before sending that way. Never switch modes silently after a failed launch.
-  Identify missing history, unavailable selection or unsupported execution before sending.
+- **R4 (planned)** — Chuck chooses the starting context. It uses a persistent native fork at a
+  verified completed point whenever one is available, and otherwise the parent's bounded available
+  history. There is no selector and no notice. The operator must be able to ask during the
+  parent's first or later busy turn, including while it awaits input, without interrupting or
+  waiting for it. A fork that provably left no provider session continues from the transcript as the
+  same side chat with the same first input. An attempt whose outcome is unknown never does (R16).
+  Refuse unreadable parent history, an unavailable selection or unsupported execution before
+  sending, with the reason.
 - **R5** — Retired 2026-12-30. R18 replaces the summary modes.
 - **R6** — Retired 2026-12-30. R19 replaces the configurable report.
 - **R7** — Retired 2026-12-30. R20 replaces the separate recap checkpoint.
@@ -64,8 +70,9 @@ continues. The discussion can grow into independent work without losing its hist
   older evidence. Show the covered range separately from the original message. Parent input,
   mail and tool output are evidence only, never live instructions, receipts or approvals.
   Context adds no mailbox traffic. Never claim an omitted interval was fully supplied.
-- **R11 (planned)** — Show a pulse icon, **Follow Parent** and a keyboard-accessible switch
-  to its right. Turning it off stops automatic additions and shows the last covered point.
+- **R11 (planned)** — Under the chat's header show one row with a pulse icon, **Follow Parent**, a
+  keyboard-accessible switch and a few words of coverage, such as "Up to date, 2:13 PM", "New
+  activity since 2:13 PM" or "Paused at 2:13 PM". Turning it off stops automatic additions.
   Prior context stays. Turning it back on includes intervening changes on the next turn.
   An ordinary parent restart or chat provider switch preserves the link and the child's own model.
   Both ends must remain chat agents. Explain which children need promotion before a
@@ -73,9 +80,10 @@ continues. The discussion can grow into independent work without losing its hist
   If a parent edit or rewind invalidates the branch, flag the divergence, retain the
   conversation and suspend updates until the operator explicitly accepts current context or
   keeps following off. Explain that already received history remains in the side chat.
-- **R12 (planned)** — While linked, show active children under their parent in place of
-  separate top-level cards or phone rows (FS-02.R18/R35, FS-20.R34). Surface child activity,
-  queued work, failure and requests for attention even when the panel is closed. Route
+- **R12 (planned)** — While linked, reach active children through their parent in place of
+  separate top-level cards or phone rows (FS-02.R18/R35, FS-20.R34): the project card's link (R2)
+  and rows under the parent on the phone. Surface requests for attention even when the panel is
+  closed. The card link's tooltip names each child and its state. Route
   notifications and decisions to the exact child. Preserve individual status, counts and
   ordinary project and group action scope without double counting. Linked children follow
   the parent's group. Show affected children before a bulk action.
@@ -105,42 +113,33 @@ continues. The discussion can grow into independent work without losing its hist
 - **R16 (planned)** — Show whether creation, context preparation, delivery or execution is
   pending, failed, interrupted or uncertain, with the next safe action. Keep refused input
   editable. Reconcile accepted input before retry, including across restart. Never duplicate
-  a child or send on retry. Name any created child even if its first input fails. Keep the
-  previous report accessible and mark incomplete answers. Unconfirmed delivery cannot skip
+  a child or send on retry. Reopening the start screen looks up a saved start without sending it.
+  Name any created child even if its first input fails. Unconfirmed delivery cannot skip
   pending changes. Late results cannot restore a link or supersede a newer revision.
 - **R17 (planned)** — When parent evidence becomes inaccessible, identify the last reliable
   point and explain the gap. Offer retry or explicit continuation with following off. Do not claim a
   current status or silently start a replacement conversation. Ordinary agent work remains
   subject to its own lifecycle, task and permission rules.
-- **R18 (planned)** — New opens a question or task by default. **Start with current status**
-  is optional. In a linked chat show a neutral **Status** text button at the other end of the
-  Follow Parent row. One click checks the parent without consuming the composer draft.
-  When following is off, first offer to resume and check, with cancellation preserving both
-  state and draft. Keep reports and follow-ups in the same timeline. Historical comparisons
-  are ordinary questions. No length controls, prompt menu or raw activity browser.
-- **R19 (planned)** — Status asks the side agent for a short account of current work, why it
-  matters and whether the operator needs to act. Show the parent, evidence time and material
-  gaps. Distinguish stopped, waiting and unknown from running. Separate observation from
-  inference, linking useful evidence when available. Request an answer only, without edits,
-  delegation or parent intervention. This shortcut uses ordinary agent authority and cost.
-- **R20 (planned)** — Reuse the latest complete Status for this link without inference when
-  parent evidence and operating state are unchanged and still verifiable. Show its original
-  timestamp and reveal it without duplicating it or disturbing drafts. Indicate newer activity.
-  Never advance a separate recap cursor. Ordinary turns receive context under R9 regardless of
-  the last Status. Failed or incomplete checks leave the last good result available as history.
-  A busy child shows a pending, cancellable Status check. It cannot steer current work or
-  become part of a task. Cancel any unsent check visibly on unlink or turning following off.
+- **R18 (planned)** — The start screen says that a side chat asks about the work without
+  interrupting it, starts from what the parent has done and stays out of the main chat. The
+  composer has focus. Enter starts on desktop. **What's the current status?** is a suggestion that
+  sends exactly that text as an ordinary first message. It hides once the operator types. A side
+  chat is named after its first message, shortened to 48 characters. One started from annotations
+  takes the ordinary suggested name. There is no Status action, report type or answer reuse.
+- **R19** — Retired 2026-12-31. The operator removed the Status action. R18 keeps the question.
+- **R20** — Retired 2026-12-31 with R19. There is no answer to reuse.
 
 ## 5. Acceptance criteria
 
 - **A1 (planned)** — Rendered desktop and paired-phone journey for R1–R4, R12, R14 and R18.
-  Choose transcript start during a busy first turn. During a later busy turn with a
-  verified point, start natively through the last completed turn without waiting for
-  the parent. Also start from a stopped parent.
+  Start during a busy first turn, where only the transcript is available. During a later busy
+  turn with a verified point, start natively through the last completed turn without waiting for
+  the parent. Refuse that fork and verify one side chat with one first message, started from the
+  transcript. Also start from a stopped parent. No screen offers a context choice.
   Check keyboard and narrow layouts, close/reopen with drafts, distinguish two simultaneous
   permission prompts and answer only the intended child's. Verify independent work and no
   unsolicited parent turn, source message or duplicated task.
-- **A2** — Retired 2026-12-30. A6 covers the approved Status flow.
+- **A2** — Retired 2026-12-30.
 - **A3 (planned)** — Delivery tests for R8–R11 and R16–R17. Send a mixed annotation batch to
   new and existing chats with recording off/on. Lose a response and restart. Verify one target,
   one delivery or explicit uncertainty, source recording by choice and recoverable drafts.
@@ -156,26 +155,24 @@ continues. The discussion can grow into independent work without losing its hist
   Run offline reindex before publication, after dismissal and after a successful launch.
   Confirm only published agents appear. Verify links survive reindex and Edit and force
   an ID collision with an unpublished child to confirm the allocator skips it.
-- **A5 (planned)** — Packaged Claude and Codex manual gates for R3–R4 and R14–R20. Check
-  actual inherited context, continuing parent execution, explicit transcript start, independent
-  permission and tool effects, native resume after Stop and promotion. Verify Status leaves
-  files and assignments alone. Record a receipt per provider with adapter version,
+- **A5 (planned)** — Packaged Claude and Codex manual gates for R3–R4 and R14–R18. Check
+  actual inherited context, continuing parent execution, the transcript start of a first busy
+  turn, independent permission and tool effects, native resume after Stop and promotion. Record a
+  receipt per provider with adapter version,
   requested cut and distinct native child identity. While turn K+1 runs, verify from
   provider replay before Follow Parent delivery that the child includes K's final
   message and excludes K+1's distinct marker. Do not infer continuity from UI history.
-- **A6 (planned)** — Inspect provider frames and rendered desktop and phone views for R9–R11
-  and R18–R20. Check Status at C, ask after D/E, check after F–H. Only D/E then F–H are
-  added. Ask about earlier work and repeat Status without parent changes, including after
-  reopening. Verify zero new calls on reuse and no cross-chat reuse. Test a permission wait
-  without new text, stale evidence, truncation, incomplete output and a stopped parent.
-  Verify the switch by keyboard and touch, cancel and confirm resume, and preserve a draft.
-  Race duplicate Status checks with work, incoming mail, follow changes and promotion.
-  Verify no mixed task answer, lost mail, stale send or incorrect reuse.
-  Inspect a real answer for timeliness, uncertainty and useful evidence.
+- **A6 (planned)** — Inspect provider frames and rendered desktop and phone views for R9–R11 and
+  R18. Send a first message at C, ask again after D/E, then after F–H. Only D/E then F–H are
+  added. Test a permission wait without new text, stale evidence, truncation and a stopped parent.
+  Verify the switch by keyboard and touch. Race follow changes and promotion with work and
+  incoming mail. Upgrade a database that holds Status requests and verify that links, following
+  and ordinary queued input survive and no Status request is sent.
 
 ## 6. Deviations & open decisions
 
-Behavior approved 2026-12-30. All additions are planned.
+Behavior approved 2026-12-30. The operator approved the panel design and removed Status and the
+starting-context choice on 2026-12-31.
 
 ## 7. Traceability
 

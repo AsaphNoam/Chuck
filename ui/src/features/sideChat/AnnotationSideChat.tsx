@@ -20,7 +20,7 @@ export function AnnotationSideChat({ delivery }: { delivery: AnnotationDelivery 
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" data-ui="dialog" data-slot="overlay" />
         <Dialog.Content className="dialog-content" data-ui="dialog" data-slot="content" data-variant="default" aria-describedby={undefined}>
-          <Dialog.Title data-slot="title">Send annotations to a new Side Chat</Dialog.Title>
+          <Dialog.Title data-slot="title">Send annotations to a new side chat</Dialog.Title>
           {source && sideBatch && <StartSideChat parent={source} annotation={sideBatch} onCreated={onSideCreated} disabled={!connected} />}
           <Dialog.Close className="ad-button-secondary">Back to annotations</Dialog.Close>
         </Dialog.Content>

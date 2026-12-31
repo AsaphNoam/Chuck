@@ -557,9 +557,7 @@ type currentTurn struct {
 	// promptDecided belongs to the executing prompt through settlement. It
 	// closes once that prompt claims settlement or declines, so EOF cannot
 	// overtake a delivered result. A reservation alone has no decision.
-	promptDecided    *promptDecision
-	statusRequestID  string
-	statusEvidenceAt string
+	promptDecided *promptDecision
 	// fileReportRequest is the one report request id this turn accepts.
 	fileReportRequest string
 	// steerFallback is the one no-consumption steer waiting to become the next
@@ -849,7 +847,7 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 		as.mu.Unlock()
 		return "", ErrSteeringUnsupported
 	}
-	if as.asyncDispatch != nil || as.turn.statusRequestID != "" {
+	if as.asyncDispatch != nil {
 		as.mu.Unlock()
 		return "", ErrTurnInFlight
 	}
@@ -892,10 +890,6 @@ func (c *ChatRuntime) SteerMessage(ctx context.Context, agentID string, message 
 			return "", ErrHeldChanged
 		}
 		message = queued
-		if message.StatusCheck {
-			as.mu.Unlock()
-			return "", ErrHeldChanged
-		}
 	}
 	if !as.turn.steerFallback.message().empty() {
 		as.mu.Unlock()
@@ -1370,19 +1364,12 @@ func (c *ChatRuntime) prepareMessageTurn(as *agentState, message Message, turnID
 	if err := c.store.BeginConversationTurn(as.agentID, turnID, origin); err != nil {
 		return turnPrompt{}, err
 	}
-	var evidence SideChatEvidence
-	if message.StatusCheck {
-		evidence, err = c.prepareSideChat(as, turnID, message.RequestID, true, content)
-		if err != nil {
-			return turnPrompt{}, err
-		}
-	}
 	// A provider command must stay the whole first text block (FS-03.R33):
 	// appended peer mail would become its arguments and be consumed unseen.
 	// The mail stays pending for the next turn (COMPACT-WAIT-1).
 	promptText, deliveryKey, mailNotice := message.Text, "", (*NoticeData)(nil)
 	commandOnly := as.invokesAdvertisedCommand(message.Text)
-	if message.questionAnswer == nil && !commandOnly && !message.StatusCheck {
+	if message.questionAnswer == nil && !commandOnly {
 		promptText, deliveryKey, _, mailNotice, err = c.prepareTurnPrompt(as.agentID, message.Text, false)
 	}
 	if err != nil {
@@ -1433,7 +1420,7 @@ func (c *ChatRuntime) prepareMessageTurn(as *agentState, message Message, turnID
 		detail: "thinking", trace: "UserPromptSubmit", requestID: message.RequestID,
 		claimTurn: message.claimTurn, assignment: assignment, allowStatusFailure: true, attachments: message.Attachments,
 		confirm: task.Confirm, questionAnswer: message.questionAnswer,
-		commandOnly: commandOnly, statusCheck: message.StatusCheck, evidence: evidence,
+		commandOnly: commandOnly,
 	}, nil
 }
 
@@ -1452,8 +1439,6 @@ type turnPrompt struct {
 	attachments    []attachment.Descriptor
 	questionAnswer *asyncAnswerDispatch
 	commandOnly    bool
-	statusCheck    bool
-	evidence       SideChatEvidence
 }
 
 // beginTurn owns the provider boundary for both prepared user messages and
@@ -1533,10 +1518,6 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 		return false, nil
 	}
 	as.turn.quotaContinuation = quotaContinuation
-	if prompt.statusCheck {
-		as.turn.statusRequestID = prompt.requestID
-		as.turn.statusEvidenceAt = prompt.evidence.ObservedAt
-	}
 	as.turn.recordConsumption = nil
 	decision := &promptDecision{ch: make(chan struct{})}
 	as.turn.promptDecided = decision
@@ -1694,13 +1675,11 @@ func (c *ChatRuntime) beginTurn(as *agentState, turnID string, quotaContinuation
 				}
 			}
 			if (lead == nil || i > 0) && !prompt.commandOnly && prompt.questionAnswer == nil {
-				evidence := prompt.evidence
-				if !prompt.statusCheck {
-					evidence, err = c.prepareSideChat(as, turnID, writeID, false, content)
-					if err != nil {
-						contextFailed = true
-						break
-					}
+				var evidence SideChatEvidence
+				evidence, err = c.prepareSideChat(as, turnID, writeID, content)
+				if err != nil {
+					contextFailed = true
+					break
 				}
 				if evidence.Text != "" {
 					content = append(content, map[string]any{"type": "text", "text": evidence.Text})
@@ -1961,8 +1940,6 @@ func (c *ChatRuntime) finishTurn(as *agentState, turnID string) (Message, string
 	as.turn.execTurnID = ""
 	as.turn.promptDecided = nil
 	as.turn.quotaContinuation = false
-	as.turn.statusRequestID = ""
-	as.turn.statusEvidenceAt = ""
 	as.releaseTurnToolInputsLocked("")
 	if as.asyncDispatch != nil {
 		as.turn.turnActive = false
@@ -2010,8 +1987,6 @@ func (as *agentState) setExecTurnLocked(turnID string) {
 	as.turn.execTurnID = turnID
 	as.turn.fileReportRequest = ""
 	as.turn.quotaContinuation = false
-	as.turn.statusRequestID = ""
-	as.turn.statusEvidenceAt = ""
 	as.releaseTurnToolInputsLocked(turnID)
 	as.turn.turnFailure = nil
 	as.turn.turnRateLimit = rateLimitEvidence{}
@@ -2106,7 +2081,7 @@ func (c *ChatRuntime) runReservedHeld(as *agentState, message Message, turnID st
 	if message.claimTurn != "" && message.HeldID != "" {
 		c.observeTransition(as.agentID, message.RequestID, "claimed")
 	}
-	if err := c.runMessageTurn(as, message, turnID); err != nil && !errors.Is(err, ErrSideChatStatusReused) {
+	if err := c.runMessageTurn(as, message, turnID); err != nil {
 		if message.claimTurn == "" && !message.steerFallback {
 			_ = c.messageTransition(as.agentID, message.RequestID, "failed")
 		}
@@ -3245,10 +3220,6 @@ func (c *ChatRuntime) commitEvent(as *agentState, scope activityScope, typ strin
 		Ts:   EventTime(time.Now()),
 
 		ActivityID: scope.ActivityID, ParentActivityID: scope.ParentActivityID,
-	}
-	if scope.ActivityID == "" && turnID == as.turn.execTurnID {
-		ev.StatusRequestID = as.turn.statusRequestID
-		ev.StatusEvidenceAt = as.turn.statusEvidenceAt
 	}
 	// A root turn_end records its fork point once, with the event (TS-02.R65).
 	if typ == EvTurnEnd && scope.ActivityID == "" {

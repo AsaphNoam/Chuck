@@ -170,6 +170,13 @@ func transcriptPath(home, agentID string) string {
 	return filepath.Join(home, dirSessions, agentID, fileLog)
 }
 
+// Exists reports whether an agent's log is on disk, or may be when it cannot
+// be checked.
+func Exists(home, agentID string) bool {
+	_, err := os.Stat(transcriptPath(home, agentID))
+	return !os.IsNotExist(err)
+}
+
 // Remove deletes an agent's closed log. It is the rollback for a fresh launch
 // that was refused after its transcript was created (FS-01.R28, INV §15).
 func Remove(home, agentID string) error {

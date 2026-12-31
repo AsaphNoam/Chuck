@@ -1,5 +1,9 @@
 import type { AgentState } from "../../api/types";
 
+export const sideChatPath = (id: string) => `/side-chat/${encodeURIComponent(id)}`;
+export const sideChatDesktopPath = (id: string, child?: string) =>
+  `/agent/${encodeURIComponent(id)}?sideChat=${encodeURIComponent(child ?? "")}`;
+
 export function eligibleSideChatParent(agent: AgentState) {
   return agent.interface === "chat" && !agent.archived && !agent.side_chat?.active;
 }

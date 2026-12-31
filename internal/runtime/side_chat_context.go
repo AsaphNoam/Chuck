@@ -1,26 +1,19 @@
 package runtime
 
-import (
-	"context"
-	"errors"
-)
+import "context"
 
 // SideChatPrompt identifies the exact child turn receiving parent evidence.
 type SideChatPrompt struct {
 	Child, Generation, Session, Turn, RequestID string
-	StatusCheck                                 bool
 	PrimaryBytes                                int
 }
 
 type SideChatEvidence struct {
-	Text       string
-	ObservedAt string
-	Claim      func() error
+	Text  string
+	Claim func() error
 }
 
 type SideChatPreparer func(context.Context, SideChatPrompt) (SideChatEvidence, error)
-
-var ErrSideChatStatusReused = errors.New("side chat: existing Status answer reused")
 
 func (r *Registry) SetSideChatPreparer(prepare SideChatPreparer) {
 	if r == nil || r.chat == nil {
@@ -40,7 +33,7 @@ func (r *Registry) IsAdvertisedChatCommand(child, text string) bool {
 	return err == nil && as.invokesAdvertisedCommand(text)
 }
 
-func (c *ChatRuntime) prepareSideChat(as *agentState, turn, request string, status bool, content []map[string]any) (SideChatEvidence, error) {
+func (c *ChatRuntime) prepareSideChat(as *agentState, turn, request string, content []map[string]any) (SideChatEvidence, error) {
 	c.mu.Lock()
 	prepare := c.sideChatPrepare
 	c.mu.Unlock()
@@ -57,5 +50,5 @@ func (c *ChatRuntime) prepareSideChat(as *agentState, turn, request string, stat
 		}
 	}
 	return prepare(as.ctx, SideChatPrompt{Child: as.agentID, Generation: as.generation,
-		Session: session, Turn: turn, RequestID: request, StatusCheck: status, PrimaryBytes: primaryBytes})
+		Session: session, Turn: turn, RequestID: request, PrimaryBytes: primaryBytes})
 }

@@ -33,9 +33,8 @@ import { useConnection, watchReasoning, type OpenTranscript } from "./connection
 import { getRuntimeOptions } from "./api";
 import { navigate, navigationFromHere, usePhoneOverlay } from "./router";
 import { useMarkReplyOpened } from "../lib/useMarkReplyOpened";
-import { sideChatPath } from "../features/sideChat/SideChatPicker";
 import { SideChatControls } from "../features/sideChat/SideChatControls";
-import { eligibleSideChatParent, linkedChildren } from "../features/sideChat/placement";
+import { eligibleSideChatParent, linkedChildren, sideChatPath } from "../features/sideChat/placement";
 import { PhoneIcon } from "./PhoneIcon";
 import { PhoneSheet } from "./PhoneSheet";
 import { usePullUpRefresh } from "./pullUpRefresh";
@@ -311,8 +310,6 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   const [runtimeOpen, setRuntimeOpen] = useState(false);
   const runtimeOptions = useQuery({ queryKey: ["runtime-options"], queryFn: getRuntimeOptions });
   const [tab, setTab] = useState<"chat" | "files" | "manage">("chat");
-  const [statusReveal, setStatusReveal] = useState<{ seq: number; before?: number }>();
-  const [statusRevealError, setStatusRevealError] = useState("");
   const [questionId, setQuestionId] = useState(() => new URLSearchParams(window.location.search).get("question"));
   useEffect(() => {
     const read = () => {
@@ -531,31 +528,6 @@ export function AgentScreen({ agentId }: { agentId: string }) {
   viewRef.current = transcript.data && !transcript.isPlaceholderData ? { events, lead, rev } : null;
   useEffect(() => watchReasoning(agentId, () => viewRef.current), [agentId]);
   const choices = useTurnChoices(agentId);
-  useEffect(() => {
-    if (!statusReveal || tab !== "chat" || offline || archived || transcript.isPending || transcript.isPlaceholderData || loadingOlder) return;
-    const seq = statusReveal.seq;
-    const turn = projectTurns(nestActivities(events), "", lead).find((item) => item.seqs.has(seq));
-    if (turn) {
-      if (turn.completed) choices.setOpen(turn.key, true);
-      setStatusReveal(undefined);
-      requestAnimationFrame(() => {
-        const row = screen.current?.querySelector<HTMLElement>(`[data-place^="${seq}:"]`);
-        row?.scrollIntoView?.({ block: "center" });
-      });
-      return;
-    }
-
-    // Visit the existing bounded history windows until the answer is present.
-    // An unchanged leading event after a read means it failed to advance.
-    const before = recorded[0]?.seq;
-    if (canShowEarlier && before && before > seq && statusReveal.before !== before) {
-      setStatusReveal({ seq, before });
-      showEarlier();
-    } else {
-      setStatusReveal(undefined);
-      setStatusRevealError("The original Status answer could not be located in the available history.");
-    }
-  }, [statusReveal, tab, offline, archived, transcript.isPending, transcript.isPlaceholderData, loadingOlder, events, lead, canShowEarlier, recorded]);
   const annotation = useAnnotationNavigation(events, agentId, (seq) => {
     const turn = projectTurns(nestActivities(events), "", lead).find((item) => item.seqs.has(seq));
     if (turn?.completed) choices.setOpen(turn.key, true);
@@ -709,7 +681,7 @@ export function AgentScreen({ agentId }: { agentId: string }) {
     <div ref={screen} className="phone-agent">
       <header className="phone-agent-header">
         <div className="phone-agent-title">
-          <button type="button" className="phone-agent-back ad-button-secondary" aria-label={`Back to ${agent.side_chat?.active ? "Side Chats" : agent.project}`} onClick={() => navigate(agent.side_chat?.active ? sideChatPath(agent.side_chat.parent_agent_id) : `/project/${encodeURIComponent(agent.project)}`)}>
+          <button type="button" className="phone-agent-back ad-button-secondary" aria-label={`Back to ${agent.side_chat?.active ? "side chats" : agent.project}`} onClick={() => navigate(agent.side_chat?.active ? sideChatPath(agent.side_chat.parent_agent_id) : `/project/${encodeURIComponent(agent.project)}`)}>
             <PhoneIcon name="back" size={19} />
           </button>
           <span className="phone-eyebrow">{roleBackend}</span>
@@ -721,15 +693,9 @@ export function AgentScreen({ agentId }: { agentId: string }) {
           </span>
         </div>
         <p className="phone-agent-runtime">{agent.model}{agent.effort ? ` · ${agent.effort} effort` : ""}</p>
-        {eligibleSideChatParent(agent) && <button type="button" className="ad-button-secondary" onClick={() => navigate(sideChatPath(agentId))}>Side Chat</button>}
+        {eligibleSideChatParent(agent) && <button type="button" className="ad-button-secondary" onClick={() => navigate(sideChatPath(agentId))}>Side chats</button>}
       </header>
-      {agent.side_chat && <SideChatControls agent={agent} parentName={parentName} parentPath={(id) => `/agent/${encodeURIComponent(id)}`} offline={offline} reveal={(seq) => {
-        setTab("chat");
-        setStatusRevealError("");
-        setStatusReveal({ seq });
-      }} />}
-      {statusReveal && <p role="status">Finding the original Status answer… <button type="button" className="ad-button-secondary" onClick={() => setStatusReveal(undefined)}>Cancel</button></p>}
-      {statusRevealError && <p role="status">{statusRevealError}</p>}
+      {agent.side_chat && <SideChatControls agent={agent} parentName={parentName} parentPath={(id) => `/agent/${encodeURIComponent(id)}`} offline={offline} />}
       <ContextBar detailed value={agent.context_pct} used={agent.context_used} size={agent.context_size} />
       <SubscriptionQuotaDisclosure value={agent.subscription_quota} variant="rows" />
       <QuotaBanner value={quota} cancelPending={busy} cancelDisabled={offline} cancelError={quotaCancelError} onCancel={() => void cancelQuotaContinuation()} />

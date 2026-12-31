@@ -558,7 +558,7 @@ function TranscriptItem({ agentId, event, result, onAnnotate, onOpenFile, onOpen
   if (kind === "user_text")
     return (
       <article className="message user-message" data-ui="transcript" data-variant="user" onCopy={copyRecordedSelection}>
-        {event.status_check ? <span>Check parent status</span> : <UserMessageText text={String(event.text ?? "")} onOpenFile={onOpenFile} />}
+        <UserMessageText text={String(event.text ?? "")} onOpenFile={onOpenFile} />
         <MessageAttachments agentId={agentId} attachments={event.attachments ?? []} />
         {event.steer_pending ? <div><small>Steer delivery unconfirmed</small></div> : null}
       </article>

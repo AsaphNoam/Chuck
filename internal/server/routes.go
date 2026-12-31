@@ -192,8 +192,6 @@ func (s *Server) routeTable() []routeEntry {
 	api("GET /api/sessions/{id}/side-chat", s.handleSideChatLink)
 	api("POST /api/sessions/{id}/side-chat/follow", s.handleSideChatFollow)
 	api("POST /api/sessions/{id}/side-chat/accept-revision", s.handleSideChatAcceptRevision)
-	api("POST /api/sessions/{id}/side-chat/status", s.handleSideChatStatus)
-	api("POST /api/sessions/{id}/side-chat/cancel-status", s.handleCancelSideChatStatus)
 	api("POST /api/sessions/{id}/side-chat/promote", s.handleSideChatPromote)
 	// Last-message Edit (FS-01.R61, TS-03.R90): local operator only.
 	api("POST /api/sessions/{id}/edit-last", s.handleEditLast)

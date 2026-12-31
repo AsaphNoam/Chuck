@@ -19,30 +19,23 @@ import (
 	"github.com/AsaphNoam/Chuck/internal/transcript"
 )
 
-type sideChatRoute struct {
-	Available bool   `json:"available"`
-	Reason    string `json:"reason,omitempty"`
-}
-
 type sideChatPlan struct {
-	ParentID        string        `json:"parent_agent_id"`
-	ID              string        `json:"plan_id"`
-	NativeID        string        `json:"native_plan_id,omitempty"`
-	Project         string        `json:"project"`
-	Group           string        `json:"group"`
-	Cwd             string        `json:"cwd"`
-	Backend         string        `json:"backend"`
-	Model           string        `json:"model"`
-	Effort          string        `json:"effort"`
-	SkipPermissions bool          `json:"skip_permissions"`
-	Native          sideChatRoute `json:"native"`
-	Transcript      sideChatRoute `json:"transcript"`
+	ParentID        string `json:"parent_agent_id"`
+	ID              string `json:"plan_id"`
+	Project         string `json:"project"`
+	Cwd             string `json:"cwd"`
+	Backend         string `json:"backend"`
+	Model           string `json:"model"`
+	Effort          string `json:"effort"`
+	SkipPermissions bool   `json:"skip_permissions"`
+	Available       bool   `json:"available"`
+	Reason          string `json:"reason,omitempty"`
 	agent           state.Agent
 	session         state.SessionSnapshot
 	revision        int64
-	frozen          string
-	fork            *runtime.ForkPlan
-	forkBytes       int64
+	// fork is the verified native cut; nil starts from the transcript.
+	fork      *runtime.ForkPlan
+	forkBytes int64
 }
 
 func sideChatHash(value any) string {
@@ -75,17 +68,16 @@ func (s *Server) sideChatParent(ctx context.Context, id string) (sideChatPlan, e
 	frozen.LastSeq, frozen.LastContextPct, frozen.LastContext = 0, 0, nil
 	frozen.RuntimeCapabilities = state.RuntimeCapabilities{}
 	checkout := runtime.CheckoutIdentity(session.Cwd)
-	plan := sideChatPlan{ParentID: id, Project: a.Project, Group: a.Group, Cwd: session.Cwd,
+	plan := sideChatPlan{ParentID: id, Project: a.Project, Cwd: session.Cwd,
 		Backend: a.Backend, Model: a.Model, Effort: a.Effort, SkipPermissions: session.SkipPermissions,
-		agent: a, session: session, revision: rev,
-		Transcript: sideChatRoute{Available: true}}
+		agent: a, session: session, revision: rev}
 	var providerPath string
 	if s.attachmentStartupErr != nil {
-		plan.Transcript = sideChatRoute{Reason: "First-input recovery is unavailable. Restart after repairing local storage."}
+		plan.Reason = "First-input recovery is unavailable. Restart after repairing local storage."
 	} else if checkout == "" {
-		plan.Transcript = sideChatRoute{Reason: "The parent's checkout is unavailable."}
+		plan.Reason = "The parent's checkout is unavailable."
 	} else if selection, ae := s.sideChatLaunchSelection(a, session); ae != nil {
-		plan.Transcript = sideChatRoute{Reason: ae.Message}
+		plan.Reason = ae.Message
 	} else {
 		providerPath = selection
 		tailCtx, cancel := context.WithTimeout(ctx, sideChatScanTimeout)
@@ -95,11 +87,11 @@ func (s *Server) sideChatParent(ctx context.Context, id string) (sideChatPlan, e
 			return sideChatPlan{}, ctx.Err()
 		}
 		if err != nil {
-			plan.Transcript = sideChatRoute{Reason: "The parent's saved history is missing or incomplete. Restore it, then try again."}
+			plan.Reason = "The parent's saved history is missing or incomplete. Restore it, then try again."
 		}
 	}
-	plan.frozen = sideChatHash([]any{a, frozen, rev, project.FollowUpToken, checkout, providerPath})
-	plan.ID = sideChatHash([]any{plan.frozen, (*runtime.ForkPlan)(nil)})
+	plan.Available = plan.Reason == ""
+	plan.ID = sideChatHash([]any{a, frozen, rev, project.FollowUpToken, checkout, providerPath})
 	return plan, nil
 }
 
@@ -127,34 +119,23 @@ func (s *Server) sideChatLaunchSelection(a state.Agent, snap state.SessionSnapsh
 	return provider.Path, ae
 }
 
-func (s *Server) planSideChat(ctx context.Context, id string, discoverNative bool) (sideChatPlan, error) {
+// planSideChat adds the native cut when one can be verified. Anything short of
+// that starts from the transcript, so only a lost parent or a cancelled read
+// is an error (FS-25.R4).
+func (s *Server) planSideChat(ctx context.Context, id string) (sideChatPlan, error) {
 	plan, err := s.sideChatParent(ctx, id)
-	if err != nil {
+	if err != nil || !plan.Available {
 		return plan, err
 	}
-	plan.Native.Reason = "A verified native cut is unavailable. You can start from transcript."
-	if !plan.Transcript.Available {
-		plan.Native.Reason = plan.Transcript.Reason
-		return plan, nil
-	}
-	if !discoverNative {
-		return plan, nil
-	}
-	plan.fork, plan.forkBytes, err = s.sideChatFork(ctx, plan)
-	if errors.Is(err, errSideChatForkBudget) || errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
-		plan.Native.Reason = "The parent history could not be verified within the native cut budget. You can start from transcript."
-		return plan, nil
+	fork, size, err := s.sideChatFork(ctx, plan)
+	if ctx.Err() != nil {
+		return plan, ctx.Err()
 	}
 	if err != nil {
-		if ctx.Err() != nil {
-			return plan, ctx.Err()
-		}
+		s.log.Info("side chat starts from the transcript", "parent", id, "reason", err)
 		return plan, nil
 	}
-	if plan.fork != nil {
-		plan.Native = sideChatRoute{Available: true}
-		plan.NativeID = sideChatHash([]any{plan.frozen, plan.fork})
-	}
+	plan.fork, plan.forkBytes = fork, size
 	return plan, nil
 }
 
@@ -259,13 +240,13 @@ func (s *Server) sideChatFork(ctx context.Context, plan sideChatPlan) (*runtime.
 
 func (s *Server) handleSideChatPreflight(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	ctx, release, ok := s.claimSideChatParent(r.Context(), id, true)
+	ctx, release, ok := s.claimSideChatParent(r.Context(), id, false)
 	if !ok {
 		writeAPIError(w, apiError(runtime.CodeConflict, "The parent is changing. Try again."))
 		return
 	}
 	defer release()
-	plan, err := s.planSideChat(ctx, id, true)
+	plan, err := s.sideChatParent(ctx, id)
 	if err != nil {
 		writeAPIError(w, apiError(runtime.CodeConflict, "The parent is unavailable for Side Chat."))
 		return
@@ -289,12 +270,10 @@ func (s *Server) claimSideChatParent(ctx context.Context, id string, native bool
 }
 
 type sideChatCreateRequest struct {
-	CommandID       string          `json:"command_id"`
-	PlanID          string          `json:"plan_id"`
-	Route           string          `json:"route"`
-	Message         string          `json:"message,omitempty"`
-	StartWithStatus bool            `json:"start_with_status,omitempty"`
-	Annotation      json.RawMessage `json:"annotation,omitempty"`
+	CommandID  string          `json:"command_id"`
+	PlanID     string          `json:"plan_id"`
+	Message    string          `json:"message,omitempty"`
+	Annotation json.RawMessage `json:"annotation,omitempty"`
 }
 
 type sideChatCreationResponse struct {
@@ -321,7 +300,7 @@ func (s *Server) handleSideChatCreate(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10))
 	dec.DisallowUnknownFields()
 	if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF || !validRequestID(req.CommandID) ||
-		len(req.PlanID) != 64 || (req.Route != "transcript" && req.Route != "native_fork") {
+		len(req.PlanID) != 64 {
 		writeSideChatCreationRefusal(w, runtime.CodeValidation, "Invalid Side Chat creation request.")
 		return
 	}
@@ -329,10 +308,7 @@ func (s *Server) handleSideChatCreate(w http.ResponseWriter, r *http.Request) {
 	kind := "prompt"
 	var input string
 	switch {
-	case req.StartWithStatus && req.Message == "" && len(req.Annotation) == 0:
-		kind = state.SideChatStatusKind
-		msg.Text, msg.StatusCheck = sideChatStatusPrompt, true
-	case !req.StartWithStatus && req.Message == "" && len(req.Annotation) > 0:
+	case req.Message == "" && len(req.Annotation) > 0:
 		kind = "annotation"
 		var ae *runtime.APIError
 		input, ae = prepareSideChatCreationAnnotation(req.Annotation, req.CommandID)
@@ -341,7 +317,7 @@ func (s *Server) handleSideChatCreate(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, ae)
 			return
 		}
-	case !req.StartWithStatus && strings.TrimSpace(req.Message) != "" && len(req.Annotation) == 0:
+	case strings.TrimSpace(req.Message) != "" && len(req.Annotation) == 0:
 	default:
 		writeSideChatCreationRefusal(w, runtime.CodeValidation, "Choose one first input for the side chat.")
 		return
@@ -354,11 +330,11 @@ func (s *Server) handleSideChatCreate(w http.ResponseWriter, r *http.Request) {
 		writeSideChatCreationRefusal(w, runtime.CodeValidation, "The first message is too large.")
 		return
 	}
-	id, hash := r.PathValue("id"), sideChatHash([]string{req.PlanID, req.Route, kind, input})
+	id, hash := r.PathValue("id"), sideChatHash([]string{req.PlanID, kind, input})
 	if s.replaySideChatCreation(w, r.Context(), id, req.CommandID, hash) {
 		return
 	}
-	ctx, release, ok := s.claimSideChatParent(r.Context(), id, req.Route == "native_fork")
+	ctx, release, ok := s.claimSideChatParent(r.Context(), id, true)
 	if !ok {
 		writeAPIError(w, apiError(runtime.CodeConflict, "The parent is changing. Try again."))
 		return
@@ -368,19 +344,15 @@ func (s *Server) handleSideChatCreate(w http.ResponseWriter, r *http.Request) {
 		s.replaySideChatCreation(w, r.Context(), id, req.CommandID, hash)
 		return
 	}
-	plan, err := s.planSideChat(ctx, id, req.Route == "native_fork")
-	expected := plan.ID
-	if req.Route == "native_fork" {
-		expected = plan.NativeID
-	}
+	plan, err := s.planSideChat(ctx, id)
 	if err != nil && !errors.Is(err, state.ErrSideChatConflict) && !errors.Is(err, state.ErrNotFound) {
 		release()
 		writeAPIError(w, apiError(runtime.CodeConflict, "The parent could not be checked for Side Chat. Retry the saved command."))
 		return
 	}
-	if req.PlanID != expected || !plan.Transcript.Available {
+	if req.PlanID != plan.ID || !plan.Available {
 		release()
-		writeSideChatCreationRefusal(w, runtime.CodeConflict, "The Side Chat plan changed. Refresh and choose a start route.")
+		writeSideChatCreationRefusal(w, runtime.CodeConflict, "The parent changed. Check the details and send again.")
 		return
 	}
 	if ae := s.acquireProjectStart(plan.Project); ae != nil {
@@ -400,7 +372,7 @@ func (s *Server) handleSideChatCreate(w http.ResponseWriter, r *http.Request) {
 		writeAPIError(w, apiError(runtime.CodeInternal, "Could not reserve the side chat."))
 		return
 	}
-	ae := s.startSideChat(r.Context(), plan, req.Route, c.ChildAgentID, msg, kind)
+	ae := s.startSideChat(r.Context(), plan, c.ChildAgentID, msg, kind)
 	if ae != nil {
 		reason := ae.Message
 		if ae.Code == runtime.CodeInternal {
@@ -444,19 +416,68 @@ func (s *Server) replaySideChatCreation(w http.ResponseWriter, ctx context.Conte
 	return true
 }
 
-func (s *Server) startSideChat(ctx context.Context, plan sideChatPlan, route, childID string, msg runtime.Message, kind string) *runtime.APIError {
+// startSideChat launches the reserved child and sends its first input. A native
+// fork the provider provably refused falls back to the transcript under the
+// same reservation, unless the first attempt already wrote history (FS-25.R4).
+func (s *Server) startSideChat(ctx context.Context, plan sideChatPlan, childID string, msg runtime.Message, kind string) *runtime.APIError {
 	if !s.claimLifecycle(childID) {
 		return apiError(runtime.CodeConflict, "The child is changing.")
 	}
-	link := state.SideChatLink{ParentAgentID: plan.ParentID, Route: route, ParentRevision: plan.revision}
+	refusal, ae := s.launchSideChat(ctx, plan, childID, msg)
+	if ae != nil && plan.fork != nil && ctx.Err() == nil && !transcript.Exists(s.configStore.Home(), childID) &&
+		s.stateStore.RestartSideChatAllocation(childID, refusal != "") == nil {
+		s.log.Info("side chat fork refused; starting from the transcript", "parent", plan.ParentID, "agent", childID, "reason", ae.Message)
+		plan.fork = nil
+		refusal, ae = s.launchSideChat(ctx, plan, childID, msg)
+	}
+	if ae != nil && refusal != "" {
+		if err := s.stateStore.FailSideChat(childID, refusal, true); err != nil && !errors.Is(err, state.ErrEditConflict) {
+			s.log.Warn("settle refused side chat", "agent", childID, "err", err)
+		}
+	}
+	s.releaseLifecycle(childID)
+	if ae != nil {
+		return ae
+	}
+	if kind == "annotation" {
+		return nil
+	}
+	if _, err := s.registry.SendMessageOrHold(s.lifetime, childID, msg); err != nil {
+		if err := s.stateStore.ReleasePreparedSideChatInput(childID, msg.RequestID); err != nil {
+			s.log.Warn("release unsent side chat input", "agent", childID, "err", err)
+		}
+	}
+	return nil
+}
+
+// launchSideChat makes one launch attempt. refusal is set when the runtime
+// proved the attempt left no provider session.
+// sideChatName names a side chat after its first message, so several are easy to
+// tell apart. Empty text leaves the ordinary suggested name.
+func sideChatName(text string) string {
+	const limit = 48
+	name := []rune(strings.Join(strings.Fields(strings.ReplaceAll(text, "\x00", " ")), " "))
+	if len(name) <= limit {
+		return string(name)
+	}
+	cut := string(name[:limit-1])
+	if space := strings.LastIndex(cut, " "); space > limit/2 {
+		cut = cut[:space]
+	}
+	return strings.TrimRight(cut, " ,.;:") + "…"
+}
+
+func (s *Server) launchSideChat(ctx context.Context, plan sideChatPlan, childID string, msg runtime.Message) (refusal string, ae *runtime.APIError) {
+	link := state.SideChatLink{ParentAgentID: plan.ParentID, Route: "transcript", ParentRevision: plan.revision}
 	if plan.fork != nil {
+		link.Route = "native_fork"
 		link.SourceSeq, link.CoveredSeq = plan.fork.SourceSeq, plan.fork.SourceSeq
 	}
-	ae, _ := s.execution.StartRuntimeClaimed(ctx, childID, true, func() (runtime.LaunchSpec, *runtime.APIError) {
+	ae, _ = s.execution.StartRuntimeClaimed(ctx, childID, true, func() (runtime.LaunchSpec, *runtime.APIError) {
 		a := plan.agent
 		spec, _, ae := s.composeLaunchWithOptions(ctx, launchRequest{
 			Role: a.Role, Project: a.Project, Group: a.Group, Backend: a.Backend, Model: a.Model, Effort: a.Effort,
-			Fast: a.Fast, Interface: "chat",
+			Fast: a.Fast, Interface: "chat", Name: sideChatName(msg.Text),
 		}, launchOptions{AgentID: childID, Source: &plan.session, Fork: plan.fork,
 			ChuckAware: &plan.session.ChuckAware, SideChat: true})
 		if ae != nil {
@@ -474,7 +495,8 @@ func (s *Server) startSideChat(ctx context.Context, plan sideChatPlan, route, ch
 			},
 			BeginAllocation: func() error { return s.stateStore.BeginSideChatAllocation(childID) },
 			RecordRefusal: func(reason string) error {
-				return s.stateStore.FailSideChat(childID, reason, true)
+				refusal = reason
+				return nil
 			},
 			CanDispose: func(session string) bool {
 				return s.stateStore.SideChatOwnsUnpublishedSession(childID, session)
@@ -488,19 +510,7 @@ func (s *Server) startSideChat(ctx context.Context, plan sideChatPlan, route, ch
 		}
 		return spec, nil
 	}, nil)
-	s.releaseLifecycle(childID)
-	if ae != nil {
-		return ae
-	}
-	if kind == "annotation" {
-		return nil
-	}
-	if _, err := s.registry.SendMessageOrHold(s.lifetime, childID, msg); err != nil {
-		if err := s.stateStore.ReleasePreparedSideChatInput(childID, msg.RequestID); err != nil {
-			s.log.Warn("release unsent side chat input", "agent", childID, "err", err)
-		}
-	}
-	return nil
+	return refusal, ae
 }
 
 func (s *Server) publishSideChat(ctx context.Context, original sideChatPlan, link state.SideChatLink, agent state.Agent, running state.RunningEntry, status state.Status, inputHash string, admit func(func() error) error) error {
@@ -513,7 +523,7 @@ func (s *Server) publishSideChat(ctx context.Context, original sideChatPlan, lin
 	}
 	defer release()
 	current, err := s.sideChatParent(ctx, original.ParentID)
-	if err != nil || !current.Transcript.Available || current.frozen != original.frozen {
+	if err != nil || !current.Available || current.ID != original.ID {
 		return state.ErrSideChatConflict
 	}
 	if original.fork != nil {

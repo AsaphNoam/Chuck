@@ -31,7 +31,7 @@ operation may cascade, block or recreate links.
 
 **R2 (planned) — Admission.** Reuse session launch composition, lifecycle claims and
 the project/archive and workspace gates. Preflight parent identity, actual effective
-execution contract, history revision, checkout, group, access, launchability and route.
+execution contract, history revision, checkout, group, access and launchability.
 Revalidate on submit and at publication. Inherit the frozen session settings including
 workspace binding, directories, permission policy, model, effort, awareness and relevant
 persona. Resolve secrets normally and allocate fresh registration, mailbox, hooks,
@@ -59,19 +59,19 @@ native session, never combine formats or retry another on refusal. Require the c
 own replay to end at K's recorded final agent message with matching fingerprint before
 publication. On mismatch apply R65 cleanup and R4 recovery.
 
-Offer explicit transcript start on a busy first turn, missing or refused point,
-unqualified route or failed proof, subject to R4's unresolved attempt rules.
-Use normal persistent New and R6–R8 delivery from the start of available history, including
+The server picks the route at submit. It starts from the transcript on a busy first turn, a
+missing or refused point, an unqualified route or a failed proof, subject to R4's rules for an
+attempt already made. Use normal persistent New and R6–R8 delivery from the start of available history, including
 visible in-progress work. Never issue an ordinary Clone against the busy guard, keep a
-parent lifecycle lock over transcript launch, or silently retry native failure as New.
-A changed plan requires renewed selection. Refuse unavailable inherited configuration.
+parent lifecycle lock over transcript launch, or retry a native attempt as New without R4's proof.
+A plan token covers the inherited configuration only. A changed plan refuses creation and
+returns the draft. Refuse unavailable inherited configuration.
 While a following root turn is still running, take its fork-capable cursor from
 the current runtime's turn state, bound to the exact prompt sequence and
 native session. After the turn settles, use its durable cursor.
 Bound native discovery and prefix verification to 16 MiB, 20,000 retained events
 and a two-second history read. Stop can cancel an active native scan. A history
-outside those limits leaves explicit transcript start available. Transcript
-submit validates the frozen parent plan without reading the native prefix.
+outside those limits starts from the transcript.
 
 **R4 (planned) — Creation and recovery.** Use a caller command ID, canonical payload
 hash, reserved child identity and durable launch phase before allocating. Exact replay
@@ -86,7 +86,12 @@ the returned identity before publication. After a lost reply, reconcile by posit
 provider evidence where supported. Otherwise show uncertain allocation, prohibit automatic
 reallocation or deletion, allow operator dismissal of the unresolved attempt with an
 orphan warning and retain the deduplication outcome. A new attempt needs a new explicit
-decision. Retry only proven unsent work on the same published child. Never couple the
+decision. When a native attempt provably left no provider session and wrote no journal,
+return the same reservation to its unallocated phase and launch it once from the transcript
+under the same command, child ID and first input. A parameter or method refusal of the fork
+call is such proof, as is a failure before provider contact or a disposed child whose replay
+ended at the wrong point. Otherwise keep the attempt's own outcome.
+Retry only proven unsent work on the same published child. Never couple the
 parent's lifecycle to a failed child. No DB transaction spans an RPC or file write.
 Extend the offline indexer's pending-fork exclusion to unpublished and dismissed child
 directories. Register the reservation before writing files. Keep the exclusion until
@@ -94,7 +99,7 @@ publication or proven cleanup. Follow TS-02.R55 for bounded command records, ret
 unpublished attempt outcomes under the originating parent through archive and reload.
 Never reuse reserved identities or infer publication from an on-disk journal.
 An explicit pre-reservation refusal restores the editable input and refreshes the
-route choices. A missing lookup alone leaves the saved command available for exact replay.
+plan. A missing lookup alone leaves the saved command available for exact replay.
 
 **R5 (planned) — One context position.** Store follow preference, monotonically versioned
 link, parent history revision, examined sequence, disclosed omissions and destination
@@ -107,7 +112,7 @@ the point. Re-enable does not dispatch. Distinguish stale evidence from an empty
 Before offering or accepting transcript start, publishing or reading evidence, require the
 journal's last physical record to reach the indexed last sequence. Compare the unfolded
 record and read only the tail. A missing or shorter journal is unavailable evidence, never
-an empty or unchanged parent, and precludes Status reuse until it is restored.
+an empty or unchanged parent.
 
 **R6 (planned) — Bounded input.** Use the shared transcript reader and authorized history
 references. Stream a bounded recent window (initially 200 relevant events and 32 KiB of
@@ -145,7 +150,7 @@ the next range claim. An intervening off transition may settle a previously clai
 but cannot turn following back on. Promotion, divergence and replacement fence stale writes.
 
 **R9 (planned) — History changes.** Ordinary parent lifecycle changes keep the durable
-binding. A revision invalidating delivered evidence suspends following, invalidates reuse
+binding. A revision invalidating delivered evidence suspends following
 and requires explicit acceptance of a fresh bounded active view or continued operation
 with following off. Preserve a visible warning about earlier inherited content. After
 child rewind, history replacement or native continuity loss, invalidate unsupported
@@ -155,52 +160,34 @@ stale generation, id reuse, failed read or empty replacement provider session as
 Show the reset and any pending preparation on both clients. Show rebuilt coverage
 after a matching successful settlement.
 
-**R10 (planned) — Status.** Use a typed, standalone child prompt with a fixed request for
-current activity, reason, need for intervention and evidence when useful. Ask only for
-an answer. The agent retains ordinary permissions. Preserve input and confirmation controls
-for any actual tool action. Tag the request and its matching completed output in the
-child timeline, keeping streamed and interrupted output distinct. Reuse by reference to
-a complete successful active answer for that child, bound to parent incarnation, active
-revision, eligible content tail, operating state including waits, execution identity and
-coverage gaps. Compare a fresh validated snapshot on click, including after restart and
-queue delay. Never use time alone. A hit reveals the existing answer without prompt,
-wake, context mutation or duplicated history. Unknown freshness precludes reuse. Invalidate
-on lost answer, revision, changed authority, divergence or promotion. Ordinary questions
-do not displace a still-valid answer. No separate history-since-report cursor.
-
-On a miss, use the normal input receipt and turn gate. A busy agent holds one cancellable
-Status request subject to queue limits. Concurrent checks share that outstanding request
-and recheck freshness at execution. Keep its kind through wake, queue and recovery.
-Never convert it to Steer, editable queued text or supplemental assignment input.
-Leave unrelated inline mail pending and eligible for its own activation. Only matching,
-unmodified completed output qualifies for reuse. Before the write claim, cancel pending
-Status on promotion or follow-off. Divergence requires a fresh decision. A claimed check
-may finish with its captured timestamp but cannot reinstate invalidated reuse.
-Expose cancellation after the link change, including after reload and on the
-promoted agent's own conversation. Show a completed claimed check as history.
+**R10 — Status.** Retired 2026-12-31 with FS-25.R19 and R20. Migration 118 removes typed Status
+requests, their results and reuse state. Unsent Status requests are dismissed. Links, coverage,
+following and ordinary queued input are kept. Past Status prompts and answers stay in the
+conversation as ordinary messages.
 
 ## 3. Interfaces and data shapes
 
 **R11 (planned) — Transport.** Extend the guarded session API family for desktop and
 paired phone with additive, operator-authorized operations. Provide paged linked children
-and creation preflight under the parent, create with selected route and first input,
-set follow explicitly, accept revised history, request Status, promote and reconcile a
+and creation preflight under the parent, create with a first input,
+set follow explicitly, accept revised history, promote and reconcile a
 command outcome. Mutations carry expected identities, command ID and applicable link
 version. Replay the recorded decision before checking stale versions. Check caller scope
 and project on every read and mutation. Use ordinary typed conflicts, reason and next
 action. Expose identity, relationship or historical origin, mode, version, coverage,
-gaps, pending state, last reliable time, newer activity and answer reference as applicable.
+gaps, pending state, last reliable time and newer activity as applicable.
 Keep native handles server-side. Reuse session reads, live invalidations, reconnect hydration
 and authorized discovery. Preserve old clients and default standalone behavior. No new
 peer authority or provider protocol. Bound private traces to IDs, phase and safe reason.
 
 Parent-scoped reads and creation use `/api/sessions/{id}/side-chats`, with
-`/preflight` and `/commands/{command}` for route selection and replay.
-Preflight returns `plan_id` for transcript start and `native_plan_id` when a native
-cut is available. Creation sends the selected route's token as `plan_id`.
+`/preflight` and `/commands/{command}` for the plan and replay.
+Preflight returns `plan_id`, the inherited configuration, `available` and a `reason` when
+creation would be refused. Creation sends `command_id`, `plan_id` and one first input. A body
+with any other field, such as an older client's `route`, is refused before reservation.
 The same POST command can continue adoption of a retained annotation after
-publication. A creation selects exactly one first input: a message, the Status
-shortcut, or a normalized annotation batch. Child-scoped link operations use
+publication. A creation carries exactly one first input: a message or a normalized
+annotation batch. Child-scoped link operations use
 `/api/sessions/{id}/side-chat`. Session state includes optional `side_chat`
 relationship data for both current and promoted agents.
 
@@ -209,7 +196,7 @@ receipt with the selected linked target or R4 creation binding, source-recording
 and batch identity. Preserve source anchors and required instructions. Preflight FS-13.R7–R9
 mail limits before launch. Require an exact running chat target at mail commit. Use
 reserved-user mail and CommitAnnotationMail with the existing activation and retention
-rules. Neither these batches nor Status can follow an assignment to another recipient.
+rules. These batches never follow an assignment to another recipient.
 One source append at most when opted in, none by default. Deduplicate after
 an append, lost response or recipient creation. Revalidate linkage before acceptance.
 A previously accepted input stays with its exact recipient across promotion. Refuse
@@ -233,8 +220,9 @@ must define how it handles links, coverage and promoted origins before allowing 
 counts and attention. Keep ordinary individual search, history and authorized agent rows.
 Reuse chat views, draft keys, message controls, permissions and event subscriptions per
 session identity. Carry recipient identity through navigation, notification and action
-responses. Render the approved Follow Parent switch, Status result, accessible split
-view and phone Back flow per FS-25. Reopening performs only reads. Retain the last
+responses. Render the approved panel, Follow Parent row, accessible split
+and phone Back flow per FS-25. The panel shares the chat card's row through the workspace
+divider (TS-08.R128) and keeps the requested width apart from the width that fits. Reopening performs only reads. Retain the last
 selection by parent and validate it on hydration. Render unavailable and partial states.
 
 ## 4. Invariants
@@ -246,8 +234,8 @@ hooks, capabilities and generation-scoped teardown. No terminal stream or new dr
 ## 5. Deviations & open decisions
 
 Planned throughout. Signed-in provider behavior and paired-device acceptance remain
-implementation gates. A provider without verified native continuity gets only the
-explicit transcript route where normal persistent New is available.
+implementation gates. A provider without verified native continuity always starts from the
+transcript where normal persistent New is available.
 
 ## 6. Traceability
 

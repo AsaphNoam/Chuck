@@ -76,8 +76,8 @@ func (c *ChatRuntime) openFork(ctx context.Context, as *agentState, spec LaunchS
 	as.mu.Unlock()
 	if err != nil {
 		var refusal *rpcError
-		if spec.SideChat != nil && spec.Fork.CursorID != "" && errors.As(err, &refusal) && refusal.Code == -32602 {
-			reason := "The provider refused this completed-turn cursor. Choose Start from transcript to continue."
+		if spec.SideChat != nil && errors.As(err, &refusal) && (refusal.Code == -32602 || refusal.Code == -32601) {
+			reason := "The provider refused to fork this conversation."
 			if recordErr := spec.SideChat.RecordRefusal(reason); recordErr != nil {
 				return "", nil, recordErr
 			}

@@ -252,8 +252,6 @@ export interface TranscriptEvent {
   message_id?: string;
   request_id?: string;
   echo_after_seq?: number;
-  status_request_id?: string;
-  status_check?: boolean;
   text?: string;
   delta?: string;
   // A permission request folds its decision; a question_request folds its outcome.

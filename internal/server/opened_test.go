@@ -69,7 +69,6 @@ func TestLastUserMessage(t *testing.T) {
 		"prompt":         {runtime.EvUserPrompt, `{"text":" Fix\n  this "}`, "", "Fix this"},
 		"bounded":        {runtime.EvUserPrompt, `{"text":"` + long + `"}`, "", long[:240*len("é")]},
 		"unsettled":      {runtime.EvUserPrompt, `{"text":"x","steer_pending":true}`, "", ""},
-		"status request": {runtime.EvUserPrompt, `{"text":"x","status_check":true}`, "", ""},
 		"answer":         {runtime.EvUserPrompt, `{"text":"x","question_id":"q"}`, "", ""},
 		"child activity": {runtime.EvUserPrompt, `{"text":"x"}`, "act", ""},
 		"steer accepted": {runtime.EvSteerResolution, `{"outcome":"accepted","prompt":{"text":"Also this"}}`, "", "Also this"},

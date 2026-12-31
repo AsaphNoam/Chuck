@@ -272,7 +272,7 @@
 
 /* Every card in a group is one height (FS-12.R78). A card made taller by a chat
    pane, linked chats or a notice keeps that height to itself. */
-.card-grid:not(:has(.agent-card:is([data-variant="expanded"], :has(.side-chat-child-list, .quota-banner)))) {
+.card-grid:not(:has(.agent-card:is([data-variant="expanded"], :has(.quota-banner)))) {
   align-items: stretch;
   grid-auto-rows: 1fr;
 }
@@ -616,7 +616,25 @@
 }
 
 .side-chat-card-link {
+  align-items: center;
+  border-radius: var(--ad-radius-small);
+  color: inherit;
+  display: inline-flex;
+  font-weight: 600;
+  gap: var(--ad-space-1);
+  margin: calc(-1 * var(--ad-space-1)) calc(-1 * var(--ad-space-2)) calc(-1 * var(--ad-space-1)) 0;
+  padding: var(--ad-space-1) var(--ad-space-2);
+  text-decoration: none;
   white-space: nowrap;
+}
+
+.side-chat-card-link:hover {
+  background: var(--ad-surface-subtle);
+  color: var(--ad-text-primary);
+}
+
+.side-chat-card-link[data-attention] {
+  color: oklch(from var(--ad-state-waiting) min(l, var(--ad-card-label-lightness)) c h);
 }
 
 .mail-badge {

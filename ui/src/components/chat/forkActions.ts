@@ -134,7 +134,6 @@ export type MessageActions = { copy: string; fork: ForkAction | null; edit: Edit
  * gets Edit (FS-01.R61).
  */
 export function messageActionsFor(events: TranscriptEvent[], event: TranscriptEvent, clone?: ForkAffordance, agent?: EditAgent): MessageActions | null {
-  if (event.status_check) return null;
   const k = kind(event);
   if (!isRoot(event) || typeof event.seq !== "number" || (k !== "user_text" && k !== "assistant_text")) return null;
   return {

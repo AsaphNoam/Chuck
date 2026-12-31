@@ -35,12 +35,13 @@ function alreadyDelivered(agentId: string, text: string, beforeSeq: number, requ
 
 const OFFLINE_REASON = "Reconnecting to Chuck — sending resumes when the connection returns.";
 
-export function Composer({ agentId, busy, running = true, steerable = false, variant, attachmentCapabilities }: {
+export function Composer({ agentId, busy, running = true, steerable = false, variant, placeholder, attachmentCapabilities }: {
   agentId: string;
   busy: boolean;
   running?: boolean;
   steerable?: boolean;
   variant?: "dashboard";
+  placeholder?: string;
   attachmentCapabilities?: AttachmentCapabilities;
 }) {
   const [text, setText] = useState(() => getChatDraft(agentId));
@@ -243,7 +244,7 @@ export function Composer({ agentId, busy, running = true, steerable = false, var
         <AutoGrowTextarea
           ref={textareaRef}
           maxHeight={variant === "dashboard" ? "10rem" : "min(20vh, 10rem)"}
-          placeholder={variant ? undefined : "Add direction to this session…"}
+          placeholder={placeholder ?? (variant ? undefined : "Add direction to this session…")}
           value={text}
           {...editing.input}
           onKeyUp={(event) => {

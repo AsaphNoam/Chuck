@@ -710,8 +710,8 @@ Requirements are user-observable.
 - **R78 — Agent cards share one height and carry their status color.** The R65 card keeps its
   leading edge, order and type. Every card has the same slots: a one-line state row, the name row, the
   runtime and context rows, a fixed two-line work area (FS-02.R91), and a footer pinned to the bottom
-  with the role, terminal driver, indicators and the **Side Chat** link. Cards in a group therefore
-  share one height; an expanded card, a linked Side Chat list or a quota notice may be taller without
+  with the role, terminal driver, indicators and the side chat link (FS-25.R2). Cards in a group therefore
+  share one height; an expanded card or a quota notice may be taller without
   stretching other rows.
   A card that needs a person, is busy, has a new reply or failed has a light tint and a slightly
   stronger border in its status color. The tint keeps only the hue of the appearance's status color

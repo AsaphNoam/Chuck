@@ -59,7 +59,9 @@ Follow the selected skill. Archives are not live queues.
 
 ## Active change
 
-- [Side Chat and parent status](../ready-changes/side-chat.md) — FS-25 and TS-17
+- [Side Chat](../ready-changes/side-chat.md) — FS-25 and TS-17. The Status action described here
+  was removed by SIDE-CHAT-REDESIGN in the [review queue](#review-queue).
+  The original work was
   reviewed through `7674fd65` and repaired in `1a34ed9a`. See [Review findings](#review-findings).
   The four checkpoints cover
   identity reservations, persistent launch and input recovery, shared parent coverage
@@ -756,6 +758,20 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   only when next focused. Checks: both Go variants, all UI tests, styles, types, spec checks, build,
   and a real-server Chromium journey (`group-order/live.sh` in project resources). The phone order is
   covered by a component test, not a paired phone.
+- **SIDE-CHAT-REDESIGN** — the side chat has a header button with a count, a full-height panel with a
+  switcher and actions menu, a start screen and a quiet project-card link (operator approved the
+  mockup on 2026-12-31). The Status action and the starting-context choice are gone: the server forks
+  natively when it can and otherwise starts from the transcript. FS-25.R2–R4/R11/R12/R16/R18–R20,
+  TS-17.R2–R5/R10–R14, FS-12.R78, migration 118. Look closely at migration 118 on a database with
+  unsent Status requests, at `RestartSideChatAllocation`, which relaunches the same reserved child only
+  after a proven refusal, and at a saved start from an older client, whose `route` field is refused and
+  returns the draft. The project card no longer lists its side chats. A side chat is now named after its
+  first message. Checks: both Go variants, focused race runs, all UI tests, styles, types, spec checks,
+  build, and a Chromium journey (`side-chat/live.sh` in project resources) in four appearances at
+  1440 px, at 1100 px and in the phone bundle. The journey's fake provider only reached the transcript
+  start; Go tests cover the native start and the fallback. `TestAntigravityModelCallIsBounded` missed
+  its one-second startup limit while suites ran in parallel and passed in both variants when the
+  package ran alone. No live provider or paired phone was used.
 
 Outstanding acceptance and human decisions are tracked in [ACCEPTANCE-GATES.md](ACCEPTANCE-GATES.md) and
 [Blocked on human](#blocked-on-human).

@@ -490,9 +490,6 @@ func New(cfgStore *config.Store, stateStore *state.Store, registry *runtime.Regi
 				s.handleQuestionEvent(ev)
 			}
 			if ev.Type == runtime.EvTurnEnd {
-				if ev.StatusRequestID != "" {
-					s.finishSideChatStatus(ev)
-				}
 				outcome, _, _ := runtime.DecodeTurnEnd(ev)
 				if outcome == runtime.TurnQuotaBlocked {
 					return // its exact owner was preserved by quotaTurns
