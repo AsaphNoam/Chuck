@@ -730,17 +730,6 @@ These other changes are implemented and reviewed. Each waits on the acceptance n
   refusal and retry into chat with fake ACP. Screenshots are in project resources
   under `project-new-agent/`. See the commit message for suite results.
 
-- **AGENT-CARDS** — project-page cards share one height, carry a tint for their status and show the
-  current work instead of the agent's last output; the header counts filter the grid (operator chose
-  mockup round 5 on 2026-12-30). FS-02.R91–R93/A73–A75, FS-12.R78/A47, TS-02.R74 (migration 117),
-  TS-03.R101, TS-08.R201, TS-13.R36. Look closely at New reply (chat only, cleared by
-  `POST /api/sessions/{id}/opened` from any device, compared by reply time), at `publishTaskUpdate`,
-  which now republishes the agent on every task update, and at the question text carried in the
-  status detail. A quota wait that ends by itself no longer shows the notice on the card. The group
-  heading keeps its older counts, where "waiting" means needing a person. Checks: both Go variants,
-  focused race runs, all UI tests, styles, types, spec checks, build, and a real-server Chromium
-  journey in four appearances at 1024 and 1440 px (heights, overflow, contrast at least 4.5:1).
-  The journey is `agent-cards/live.sh` in project resources. No live provider session was used.
 - **GROUP-ORDER** — a project's named groups can be reordered by drag, arrow keys or the header menu
   (operator approved the mockup on 2026-12-30). FS-02.R94/A76, TS-02.R27, TS-03.R98/R102,
   TS-08.R202. The order is a `group_order` list on the project file, not in `layout.json`, so the
@@ -1777,6 +1766,35 @@ was checked in an isolated FilesTab mount with stubbed data. Full suites and emb
   same “Shared folder” label to plan.md and Shared folder/plan.md. The collision test checks
   only map size. Distinguish root from a literal folder of that name and assert distinct visible
   locations in search.
+
+### AGENT-CARDS — `d6853615` reviewed at `31720611` — open — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
+
+Route the whole unit to /fix. Independent visual verdict **PASS** for the inspected states.
+At 1024px with four columns the bold question fit below its task and the footers aligned
+with empty cards. Boring Night kept the hollow waiting dot distinct from tinted statuses.
+Chromium used the release UI with stubbed API and SSE in four appearances at 1024 and 1440px
+with three and four columns. Keyboard filtering showed both busy agents. All 32 focused UI
+tests and focused Go checks passed. Combined verification owns embed and full suites.
+
+- **Must fix** **AGENT-CARDS-1** (FS-02.R92/A74, TS-08.R201, INV §1/§17).
+  `AgentScreen.tsx:281` and `ChatPanel.tsx:267` report opened whenever the document is
+  visible, even while phone Files or Manage or desktop Think Tank replaces the conversation.
+  A completed reply then loses its marker on every device without the chat being shown.
+  Gate the hook on the displayed chat. Exercise the actual tabs with an incoming reply and
+  assert no POST until switching back. The hook test varies only document visibility.
+- **Must fix** **AGENT-CARDS-2** (FS-02.R61/R93, INV §2/§17).
+  `CardGrid.tsx:234–242,435–437` derives automatic expansion from entire matching groups
+  while rendering only matching roots. In Chromium, filter two busy peers to Busy, then
+  move a2 to waiting_input. Only a1 remained visible but layout saved `expanded: ["a2"]`
+  and Collapse all appeared. This can evict a visible pane at the four-pane cap.
+  Derive eligibility from the same rendered roots and test that transition at capacity.
+- **Must fix** **AGENT-CARDS-3** (FS-02.R91, TS-03.R101, INV §8/§11).
+  `internal/server/message_recency.go:lastUserMessage` lost its Status exclusion at
+  `31720611` along with the negative test. After upgrade, a retained `user_text` with
+  `status_check: true` following a person's message replaces the work preview with the
+  generated report request when the side chat is promoted. Keep past messages readable
+  per TS-17.R10 and exclude that legacy field in card projection. Replay both events
+  and assert the person's text survives.
 
 ### ARCH-POST033 — v0.34.0 combined review at `41cb5030` — closed — **Fix model:** medium — Codex Sol 6.1/6.2 or Claude Opus 5.5.
 
