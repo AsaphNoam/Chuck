@@ -270,10 +270,11 @@ func (s *Server) claimSideChatParent(ctx context.Context, id string, native bool
 }
 
 type sideChatCreateRequest struct {
-	CommandID  string          `json:"command_id"`
-	PlanID     string          `json:"plan_id"`
-	Message    string          `json:"message,omitempty"`
-	Annotation json.RawMessage `json:"annotation,omitempty"`
+	CommandID   string          `json:"command_id"`
+	PlanID      string          `json:"plan_id"`
+	Message     string          `json:"message,omitempty"`
+	Annotation  json.RawMessage `json:"annotation,omitempty"`
+	LegacyRoute json.RawMessage `json:"route,omitempty"`
 }
 
 type sideChatCreationResponse struct {
@@ -331,6 +332,18 @@ func (s *Server) handleSideChatCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, hash := r.PathValue("id"), sideChatHash([]string{req.PlanID, kind, input})
+	if len(req.LegacyRoute) != 0 {
+		var route string
+		if json.Unmarshal(req.LegacyRoute, &route) == nil && (route == "transcript" || route == "native_fork") {
+			// Older drafts include the route in the durable command identity.
+			// An exact replay can adopt the original outcome but cannot allocate.
+			if s.replaySideChatCreation(w, r.Context(), id, req.CommandID, sideChatHash([]string{req.PlanID, route, kind, input})) {
+				return
+			}
+		}
+		writeSideChatCreationRefusal(w, runtime.CodeValidation, "Invalid Side Chat creation request.")
+		return
+	}
 	if s.replaySideChatCreation(w, r.Context(), id, req.CommandID, hash) {
 		return
 	}

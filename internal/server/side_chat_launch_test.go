@@ -134,6 +134,80 @@ func readSideChatTestPlan(t *testing.T, base string) sideChatPlan {
 	return plan
 }
 
+func TestSideChatLegacyRouteReplayCannotAllocate(t *testing.T) {
+	srv, ts, parent := cloneServer(t, nil)
+	t.Setenv("FAKEACP_SESSION_ID", "legacy-replay-child")
+	base := ts.URL + "/api/sessions/" + parent + "/side-chats"
+	plan := readSideChatTestPlan(t, base)
+	req := sideChatCreateRequest{CommandID: "upgrade-command", PlanID: plan.ID, Message: "retained question"}
+	res, raw := post(t, base, req)
+	var created sideChatCreationResponse
+	if json.Unmarshal(raw, &created) != nil || res.StatusCode != http.StatusOK || created.Phase != "published" {
+		t.Fatalf("create = %d %s", res.StatusCode, raw)
+	}
+	waitTurnReleased(t, srv, created.ChildAgentID)
+	input, _ := json.Marshal(runtime.Message{Text: req.Message, RequestID: req.CommandID})
+	oldHash := sideChatHash([]string{plan.ID, "transcript", "prompt", string(input)})
+	if _, err := srv.stateStore.DB().Exec(`UPDATE side_chat_creations SET payload_hash=? WHERE parent_agent_id=? AND command_id=?`, oldHash, parent, req.CommandID); err != nil {
+		t.Fatal(err)
+	}
+	req.LegacyRoute = json.RawMessage(`"transcript"`)
+	for range 2 {
+		res, raw = post(t, base, req)
+		var replay sideChatCreationResponse
+		if json.Unmarshal(raw, &replay) != nil || res.StatusCode != http.StatusOK || replay.ChildAgentID != created.ChildAgentID {
+			t.Fatalf("legacy replay = %d %s", res.StatusCode, raw)
+		}
+	}
+	count := 0
+	for _, event := range readEvents(t, srv, created.ChildAgentID) {
+		if event.Type == runtime.EvUserPrompt {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("replay delivered %d prompts", count)
+	}
+	req.CommandID = "new-legacy-command"
+	res, raw = post(t, base, req)
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		t.Fatalf("new legacy start = %d %s", res.StatusCode, raw)
+	}
+	if _, err := srv.stateStore.ReadSideChatCreation(parent, req.CommandID); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("legacy start allocated: %v", err)
+	}
+}
+
+func TestSideChatLegacyAnnotationReplayAdoptsPublishedChild(t *testing.T) {
+	srv := testServer(t, false)
+	parent, child := seedLinkedAnnotationPair(t, srv)
+	const command = "upgrade-annotations"
+	plan := strings.Repeat("a", 64)
+	annotation := json.RawMessage(`{"annotations":[{"anchor_kind":"file","path":"main.go","excerpt":"package main","instruction":"Check the package"}],"omit_source_record":false}`)
+	input, ae := prepareSideChatCreationAnnotation(annotation, command)
+	if ae != nil {
+		t.Fatal(ae)
+	}
+	hash := sideChatHash([]string{plan, "transcript", "annotation", input})
+	if _, err := srv.stateStore.DB().Exec(`INSERT INTO side_chat_creations
+ (parent_agent_id,command_id,child_agent_id,payload_hash,created_at,input_kind,input_json,phase,published)
+ VALUES (?,?,?,?,?,'annotation',?,'published',1)`, parent.AgentID, command, child.AgentID, hash, "2026-12-31T00:00:00Z", input); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := json.Marshal(map[string]any{"command_id": command, "plan_id": plan, "route": "transcript", "annotation": annotation})
+	for range 2 {
+		out := sideChatAction(t, srv, "/api/sessions/"+parent.AgentID+"/side-chats", string(body), http.StatusOK)
+		var result sideChatCreationResponse
+		if json.Unmarshal(out.Body.Bytes(), &result) != nil || result.ChildAgentID != child.AgentID || result.InputPending {
+			t.Fatalf("adoption = %s", out.Body.String())
+		}
+	}
+	mail, err := srv.stateStore.ListMessages(child.AgentID, false, 10)
+	if err != nil || len(mail) != 1 || !strings.Contains(mail[0].Body, "Check the package") {
+		t.Fatalf("mail = %+v, %v", mail, err)
+	}
+}
+
 func TestSideChatStopInterruptsNativePlanning(t *testing.T) {
 	srv, ts, parent := cloneServer(t, map[string]string{"FAKEACP_CAPS": "1"})
 	base := ts.URL + "/api/sessions/" + parent + "/side-chats"

@@ -75,8 +75,11 @@ outside those limits starts from the transcript.
 
 **R4 (planned) — Creation and recovery.** Use a caller command ID, canonical payload
 hash, reserved child identity and durable launch phase before allocating. Exact replay
-returns the same child and outcome, mismatches conflict. Persist accepted first input
-under one recoverable owner before acknowledging it. Transfer to the ordinary prompt or
+returns the same child and outcome, mismatches conflict.
+For retained pre-redesign commands, accept the former route-bearing payload only when
+its exact route-inclusive hash matches an existing durable command. Replay may adopt
+pending annotation delivery, but a route-bearing request cannot allocate a new child.
+Persist accepted first input under one recoverable owner before acknowledging it. Transfer to the ordinary prompt or
 annotation receipt by matching ID, atomically in SQLite or via acknowledged adoption.
 Keep provisional children out of published session views, routing, auto-wake and dispatch
 until session, link, group, workspace and first-input ownership agree. Use the existing
