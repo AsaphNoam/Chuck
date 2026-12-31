@@ -32,8 +32,12 @@ TS18048 in the repaired controls; the explicit presence guard fixed it. `make di
 VERSION=0.35.0` passed, rebuilding embedded assets and the FTS5 binary at `a10f9088`.
 Final spec checks, diff checks, both focused agentknowledge variants and all 16
 architecture-checker tests passed. These checker tests are not architectural acceptance.
-Full Go suites are still in progress. Environment: CHUCK_RUNTIME_ROOT unset,
-GOCACHE=/private/tmp/chuck-sent-cache, GOFLAGS=-p=1. Logs: `/private/tmp/release-v035/`.
+`make test` passed both full Go variants (plain server 544.308s; FTS5 server
+456.839s). A redundant earlier run was stopped after its plain pass; the final run
+completed successfully. The committed candidate `d0a5303a` rebuilt with clean embed.
+The local receipt gate rejected the missing v0.34.0-next.json; this is explicitly
+waived for v0.35.0 and is not a pass. Environment: CHUCK_RUNTIME_ROOT unset,
+GOCACHE=/private/tmp/chuck-sent-cache, GOFLAGS=-p=1. Logs are retained in shared project resources under `release-v0.35.0/`.
 Initial spec validation rejected a malformed closed GROUP-ORDER heading; corrected
 before Go suites. Embed waited for the UI verification lock; this was not a build pass.
 Hosted publication, assets, checksum, manifest and installation are pending.

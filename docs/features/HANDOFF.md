@@ -62,4 +62,7 @@ WSL2, other signed-in provider and native/device checks remain owed as listed in
 
 ## Release record
 
-Publication pending. See the release evidence linked above for actual check state.
+Both full Go variants, all 2,114 UI tests, final specs, diff checks, focused knowledge
+checks and make dist VERSION=0.35.0 passed. Candidate d0a5303a rebuilt with clean embed.
+The missing architecture receipt gate is waived, not passed. Publication pending;
+see release evidence above. Logs are retained in shared resources `release-v0.35.0/`.
