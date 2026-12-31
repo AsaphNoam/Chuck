@@ -2,14 +2,81 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/AsaphNoam/Chuck/internal/config"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
+
+func TestGroupOrderRenameWriteRecovery(t *testing.T) {
+	for _, failAt := range []int{1, 2} {
+		t.Run(fmt.Sprint(failAt), func(t *testing.T) {
+			srv := testServer(t, true)
+			agents := seedRenameAgents(t, srv)
+			if err := srv.configStore.WriteProject("my-app", config.Project{Title: "App", Cwd: t.TempDir(), GroupOrder: []string{"auth", "billing"}}); err != nil {
+				t.Fatal(err)
+			}
+			writes := 0
+			srv.writeProject = func(id string, p config.Project) error {
+				writes++
+				if writes == failAt {
+					return errors.New("injected write failure")
+				}
+				return srv.configStore.WriteProject(id, p)
+			}
+			rec := renameGroupRequest(t, srv, `{"group":"auth","to":"new"}`)
+			wantStatus, wantGroup := 200, "new"
+			wantOrder := []string{"new", "billing"}
+			if failAt == 1 {
+				wantStatus, wantGroup = 500, "auth"
+				wantOrder = []string{"auth", "billing"}
+			}
+			if rec.Code != wantStatus {
+				t.Fatalf("status %d: %s", rec.Code, rec.Body)
+			}
+			if got := groupsOf(t, srv, agents)["a_one"]; got != wantGroup {
+				t.Fatalf("membership %q", got)
+			}
+			// Reopen SQLite as on restart; GET must recover from the durable file.
+			reopened, err := state.Open(srv.configStore.Home())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer reopened.Close()
+			original := srv.stateStore
+			srv.stateStore = reopened
+			defer func() { srv.stateStore = original }()
+			var projects map[string]struct {
+				GroupOrder []string `json:"group_order"`
+			}
+			if err := json.Unmarshal(doGET(t, srv.routes(), "/api/projects").Body.Bytes(), &projects); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(projects["my-app"].GroupOrder, wantOrder) {
+				t.Fatalf("order: %+v", projects)
+			}
+			if failAt == 2 {
+				body := `{"title":"Edited","cwd":` + strconv.Quote(t.TempDir()) + `}`
+				rec := httptest.NewRecorder()
+				srv.routes().ServeHTTP(rec, newLocalRequest(http.MethodPut, "/api/projects/my-app", strings.NewReader(body)))
+				if rec.Code != 200 {
+					t.Fatalf("settings: %d %s", rec.Code, rec.Body)
+				}
+				project, err := srv.configStore.ReadProject("my-app")
+				if err != nil || !reflect.DeepEqual(project.GroupOrder, wantOrder) {
+					t.Fatalf("settings lost recovered order: %+v %v", project, err)
+				}
+			}
+		})
+	}
+}
 
 // FS-02.A76 / TS-03.R102: the order is replaced whole, survives a settings
 // edit and a rename, and refuses bad input without changing anything.
@@ -59,6 +126,20 @@ func TestProjectGroupOrder(t *testing.T) {
 	order("ui", "money", "auth")
 	send(http.MethodPost, "/api/projects/my-app/groups/rename", `{"group":"money","to":"auth"}`, http.StatusOK)
 	order("ui", "auth")
+	// An existing destination absent from the saved list remains unplaced.
+	send(http.MethodPut, path, `{"groups":["auth","ui"]}`, http.StatusOK)
+	send(http.MethodPost, "/api/projects/my-app/groups/rename", `{"group":"auth","to":"fresh"}`, http.StatusOK)
+	order("fresh", "ui")
+	destination, err := srv.stateStore.ReadAgent("a_other_group")
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination.Group = "money"
+	if err := srv.stateStore.WriteAgent(destination); err != nil {
+		t.Fatal(err)
+	}
+	send(http.MethodPost, "/api/projects/my-app/groups/rename", `{"group":"fresh","to":"money"}`, http.StatusOK)
+	order("ui")
 
 	send(http.MethodPut, path, `{"groups":[]}`, http.StatusOK)
 	order()

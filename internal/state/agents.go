@@ -378,7 +378,7 @@ var ErrGroupMembersChanged = errors.New("state: group membership changed")
 // are exactly ids, so a concurrent rename or a member joining or leaving after
 // selection changes nothing and returns ErrGroupMembersChanged (TS-03.R98).
 // ids must be sorted.
-func (s *Store) RenameProjectGroup(project, group string, ids []string, to string) error {
+func (s *Store) RenameProjectGroup(project, group string, ids []string, to string, stageOrder func(destinationExists bool) (string, error)) error {
 	if len(ids) == 0 {
 		return ErrGroupMembersChanged
 	}
@@ -392,14 +392,18 @@ func (s *Store) RenameProjectGroup(project, group string, ids []string, to strin
 		return fmt.Errorf("state: read group members: %w", err)
 	}
 	var current []string
+	destinationExists := false
 	for rows.Next() {
 		var id, grp string
 		if err := rows.Scan(&id, &grp); err != nil {
 			rows.Close()
 			return fmt.Errorf("state: scan group member: %w", err)
 		}
-		if strings.TrimSpace(grp) == group {
+		switch strings.TrimSpace(grp) {
+		case group:
 			current = append(current, id)
+		case to:
+			destinationExists = true
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -418,10 +422,27 @@ func (s *Store) RenameProjectGroup(project, group string, ids []string, to strin
 			return err
 		}
 	}
+	token, err := stageOrder(destinationExists)
+	if err != nil {
+		return err
+	}
+	if token != "" {
+		if _, err := tx.Exec(`INSERT INTO project_group_rename_receipts(project, token) VALUES (?, ?)
+ON CONFLICT(project) DO UPDATE SET token = excluded.token`, project, token); err != nil {
+			return fmt.Errorf("state: record group order rename: %w", err)
+		}
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("state: commit group update: %w", err)
 	}
 	return nil
+}
+
+// CommittedGroupOrder reports whether membership and the staged order committed.
+func (s *Store) CommittedGroupOrder(project, token string) (bool, error) {
+	var committed bool
+	err := s.db.QueryRow(`SELECT EXISTS (SELECT 1 FROM project_group_rename_receipts WHERE project = ? AND token = ?)`, project, token).Scan(&committed)
+	return committed, err
 }
 
 // RestoreAgentArchiveStates compensates a failed cross-store project archive

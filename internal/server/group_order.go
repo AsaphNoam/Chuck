@@ -1,6 +1,7 @@
 package server
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"io"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/AsaphNoam/Chuck/internal/config"
 	"github.com/AsaphNoam/Chuck/internal/runtime"
+	"github.com/AsaphNoam/Chuck/internal/state"
 )
 
 // handlePutProjectGroupOrder replaces a project's group order; an empty list
@@ -64,34 +66,69 @@ func (s *Server) saveGroupOrder(project string, order []string) *runtime.APIErro
 		return apiError(runtime.CodeConflict, "project is archived")
 	}
 	proj.GroupOrder = order
+	proj.PendingGroupOrder = nil
 	if err := s.configStore.WriteProject(project, proj); err != nil {
 		return apiError(runtime.CodeInternal, err.Error())
 	}
 	return nil
 }
 
-// renameInGroupOrder keeps a renamed group's place; merging into a placed
-// group keeps that group's place instead. An unplaced group stays unplaced.
-func (s *Server) renameInGroupOrder(project, group, to string) error {
+// resolveGroupOrder folds the staged order into the project only if the
+// membership transaction committed. Callers hold configMu across the read.
+func (s *Server) resolveGroupOrder(project string, proj *config.Project) error {
+	if pending := proj.PendingGroupOrder; pending != nil {
+		committed, err := s.stateStore.CommittedGroupOrder(project, pending.Token)
+		if err != nil {
+			return err
+		}
+		if committed {
+			proj.GroupOrder = pending.Order
+		}
+		proj.PendingGroupOrder = nil
+	}
+	return nil
+}
+
+func (s *Server) renameProjectGroup(project, group string, ids []string, to string) error {
 	s.configMu.Lock()
 	defer s.configMu.Unlock()
 	proj, err := s.configStore.ReadProject(project)
-	if errors.Is(err, config.ErrNotFound) {
-		return nil
+	if err != nil && !errors.Is(err, config.ErrNotFound) {
+		return err
 	}
-	if err != nil {
+	if proj.Archived {
+		return state.ErrGroupMembersChanged
+	}
+	if err := s.resolveGroupOrder(project, &proj); err != nil {
 		return err
 	}
 	at := slices.Index(proj.GroupOrder, group)
-	if at < 0 {
-		return nil
+	stage := func(destinationExists bool) (string, error) {
+		if at < 0 {
+			return "", nil
+		}
+		order := slices.Clone(proj.GroupOrder)
+		if destinationExists || slices.Contains(order, to) {
+			order = slices.Delete(order, at, at+1)
+		} else {
+			order[at] = to
+		}
+		pending := &config.PendingGroupOrder{Token: rand.Text(), Order: order}
+		proj.PendingGroupOrder = pending
+		return pending.Token, s.writeProject(project, proj)
 	}
-	if slices.Contains(proj.GroupOrder, to) {
-		proj.GroupOrder = slices.Delete(proj.GroupOrder, at, at+1)
-	} else {
-		proj.GroupOrder[at] = to
+	if err := s.stateStore.RenameProjectGroup(project, group, ids, to, stage); err != nil {
+		return err
 	}
-	return s.configStore.WriteProject(project, proj)
+	if pending := proj.PendingGroupOrder; pending != nil {
+		proj.GroupOrder = pending.Order
+		proj.PendingGroupOrder = nil
+		if err := s.writeProject(project, proj); err != nil {
+			// Readers and later writers resolve the durable staged order.
+			s.log.Warn("group order finalization deferred", "project", project, "err", err)
+		}
+	}
+	return nil
 }
 
 // touchProject republishes one active member: connected phones reread project

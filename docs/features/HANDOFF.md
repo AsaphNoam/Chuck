@@ -1704,6 +1704,14 @@ retains host integration, live Codex and paired-phone verification for implement
 
 Route the whole unit to /fix. FS-02.R94/A76 governs all four Must fix findings.
 
+Repair checkpoint on `release/v035-codex`: lost-pointer cancellation and shared project-reader
+focus refresh are implemented. Rename stages the order before the SQLite membership commit,
+records its token atomically, and resolves committed staging on project reads and settings edits.
+Focused plain Go server/state checks, three UI regressions and spec checks passed. FTS5 race
+verification is running; combined release verification owns embed/full suites. Independent check
+`tk_541004a26b844127` (fresh Codex gpt-6.3-astra, medium, Fast off), including rendered judgment,
+is queued. Findings stay open pending that check.
+
 - **Must fix** — GROUP-ORDER-1 (INV §4, §13). In `useGroupReorder.ts`, a missed pointerup leaves
   the drag listeners and scroll loop active. In Chrome, drag Beta, release in another page and
   return a mouse move with buttons=0. The grid stayed folded and the held heading followed the

@@ -45,7 +45,14 @@ type Project struct {
 	FollowUpToken string `json:"follow_up_token,omitempty"`
 	// GroupOrder is the person's order for the project's named groups; empty
 	// means alphabetical (FS-02.R94). Only the group routes change it.
-	GroupOrder []string `json:"group_order,omitempty"`
+	GroupOrder        []string           `json:"group_order,omitempty"`
+	PendingGroupOrder *PendingGroupOrder `json:"pending_group_order,omitempty"`
+}
+
+// PendingGroupOrder is effective once the state transaction records its token.
+type PendingGroupOrder struct {
+	Token string   `json:"token"`
+	Order []string `json:"order"`
 }
 
 // ---- Backend config: backends.json (PRD §3.4), version 2 ----

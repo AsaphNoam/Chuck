@@ -475,9 +475,14 @@ func (s *Server) handlePutProject(w http.ResponseWriter, r *http.Request) {
 	}
 	// Archive/restore is a lifecycle transition with stop/compensation semantics;
 	// ordinary project edits must not bypass it.
+	if err := s.resolveGroupOrder(id, &existing); err != nil {
+		writeAPIError(w, apiError("internal", "internal error"))
+		return
+	}
 	proj.Archived = existing.Archived
 	proj.FollowUpToken = existing.FollowUpToken
 	proj.GroupOrder = existing.GroupOrder
+	proj.PendingGroupOrder = existing.PendingGroupOrder
 	write := func() error { return s.configStore.WriteProject(id, proj) }
 	if !configsource.SameAntigravityProjectScope(existing, proj) {
 		save := write

@@ -1923,7 +1923,11 @@ members of `group`; if they differ from the selected set (a concurrent rename or
 or leaving), return `conflict` and change none. A failed commit changes none. Then publish each
 member's `state_update`. Returns `200 {project, group, to, agent_ids}`. Phone access is denied.
 Retained collapse preferences are not migrated. A label in the project's saved group order (R102) is
-replaced in place, or removed when `to` is already there.
+replaced in place for a fresh destination, or removed when `to` already has active project members,
+including a destination absent from the saved list. Membership and order use a durable staged
+order with a token committed in the membership transaction. A staging write failure aborts
+membership; after commit, readers recover the staged order even if finalizing the project file
+fails. Ordinary project edits retain or resolve that recovery state.
 
 **R102 — Group order.** For FS-02.R94, every project response carries `group_order`, a list of group
 labels, empty when alphabetical. `PUT /api/projects/{project}/groups/order` accepts exactly one JSON

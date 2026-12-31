@@ -149,6 +149,13 @@ export async function pickDirectory(): Promise<string | null> {
 // ---- Projects ----
 
 export function useProjects() {
+  const qc = useQueryClient();
+  useEffect(() => {
+    // Two visible windows can exchange focus without a visibility change.
+    const reread = () => { void qc.refetchQueries({ queryKey: QUERY_KEYS.projects, type: "active" }, { cancelRefetch: false }); };
+    window.addEventListener("focus", reread);
+    return () => window.removeEventListener("focus", reread);
+  }, [qc]);
   return useQuery({
     queryKey: QUERY_KEYS.projects,
     queryFn: () => json<Record<string, Omit<ProjectResponse, "project">>>("/api/projects"),
@@ -209,12 +216,6 @@ export function useSaveGroupOrder(project: string | undefined, saved: string[]) 
   });
   const settled = draft !== null && !isPending && draft.join("\0") === saved.join("\0");
   useEffect(() => { if (settled) setDraft(null); }, [settled]);
-  // Query's own focus refetch waits for a hidden window; two visible ones need this.
-  useEffect(() => {
-    const reread = () => { void qc.invalidateQueries({ queryKey: QUERY_KEYS.projects }); };
-    window.addEventListener("focus", reread);
-    return () => window.removeEventListener("focus", reread);
-  }, [qc]);
   return { order: draft ?? saved, save: (groups: string[]) => { setDraft(groups); mutate(groups); } };
 }
 

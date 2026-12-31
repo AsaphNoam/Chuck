@@ -490,16 +490,12 @@ func (s *Server) handleProjectGroupRename(w http.ResponseWriter, r *http.Request
 	}
 	// The transaction rechecks the complete source set, so a concurrent rename
 	// or a member joining after selection is a conflict, not a split.
-	if err := s.stateStore.RenameProjectGroup(project, group, ids, to); errors.Is(err, state.ErrGroupMembersChanged) {
+	if err := s.renameProjectGroup(project, group, ids, to); errors.Is(err, state.ErrGroupMembersChanged) {
 		conflict()
 		return
 	} else if err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
-	}
-	// Before the members publish, so whoever rereads the project sees the place kept.
-	if err := s.renameInGroupOrder(project, group, to); err != nil {
-		s.log.Warn("group rename kept no place in the group order", "project", project, "err", err)
 	}
 	for _, id := range allIDs {
 		if _, err := s.stateMgr.Touch(id); err != nil {

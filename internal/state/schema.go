@@ -1572,6 +1572,13 @@ CREATE TABLE agent_replies (
 		version: 118,
 		sql:     sideChatStatusRemovalSchema,
 	},
+	{
+		version: 119,
+		sql: `CREATE TABLE project_group_rename_receipts (
+  project TEXT PRIMARY KEY NOT NULL,
+  token TEXT NOT NULL
+);`,
+	},
 }
 
 func migrateTaskCommitment(tx *sql.Tx) error {

@@ -102,13 +102,17 @@ export function useGroupReorder(project: string | undefined, saved: string[]) {
       });
       frame = requestAnimationFrame(scroll);
     };
-    const finish = (commit: boolean) => {
+    const cleanup = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("blur", onBlur);
       window.removeEventListener("keydown", onKey, true);
       cancelAnimationFrame(frame);
       cancel.current = null;
+    };
+    const finish = (commit: boolean) => {
+      cleanup();
       if (!frame) return;
       slide(() => {
         flushSync(() => { if (commit && !same(keys, initial)) save(keys); setPreview(null); setHeld(null); });
@@ -120,6 +124,10 @@ export function useGroupReorder(project: string | undefined, saved: string[]) {
     };
     const onMove = (next: PointerEvent) => {
       if (next.pointerId !== pointer) return;
+      if (next.pointerType === "mouse" && !(next.buttons & 1)) {
+        finish(false);
+        return;
+      }
       y = next.clientY;
       if (!frame && Math.abs(y - startY) < 4) return;
       if (!frame) begin();
@@ -127,6 +135,7 @@ export function useGroupReorder(project: string | undefined, saved: string[]) {
     };
     const onUp = (next: PointerEvent) => { if (next.pointerId === pointer) finish(true); };
     const onCancel = (next: PointerEvent) => { if (next.pointerId === pointer) finish(false); };
+    const onBlur = () => finish(false);
     const onKey = (next: globalThis.KeyboardEvent) => {
       if (next.key !== "Escape") return;
       next.preventDefault();
@@ -136,14 +145,9 @@ export function useGroupReorder(project: string | undefined, saved: string[]) {
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
     window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("blur", onBlur);
     window.addEventListener("keydown", onKey, true);
-    cancel.current = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      window.removeEventListener("pointercancel", onCancel);
-      window.removeEventListener("keydown", onKey, true);
-      cancelAnimationFrame(frame);
-    };
+    cancel.current = cleanup;
   };
 
   const gripProps = (key: string) => ({

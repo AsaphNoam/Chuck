@@ -131,7 +131,17 @@ func (s *Server) handleRoles(w http.ResponseWriter, _ *http.Request) {
 // handleProjects returns the project map, each value enriched with the
 // server-computed read-only resource_dir path (TS-03.R12).
 func (s *Server) handleProjects(w http.ResponseWriter, r *http.Request) {
+	s.configMu.Lock()
 	projects, err := s.configStore.ListProjects()
+	if err == nil {
+		for id, p := range projects {
+			if err = s.resolveGroupOrder(id, &p); err != nil {
+				break
+			}
+			projects[id] = p
+		}
+	}
+	s.configMu.Unlock()
 	if err != nil {
 		s.log.Error("projects: list", "err", err)
 		writeAPIError(w, apiError("internal", "internal error"))
