@@ -1707,8 +1707,8 @@ Route the whole unit to /fix. FS-02.R94/A76 governs all four Must fix findings.
 Repair checkpoint on `release/v035-codex`: lost-pointer cancellation and shared project-reader
 focus refresh are implemented. Rename stages the order before the SQLite membership commit,
 records its token atomically, and resolves committed staging on project reads and settings edits.
-Focused plain Go server/state checks, three UI regressions and spec checks passed. FTS5 race
-verification is running; combined release verification owns embed/full suites. Independent check
+Repair is committed in `27a06f2f`. Focused plain Go server/state checks, three UI regressions,
+spec checks and focused FTS5 race checks passed; combined release verification owns embed/full suites. Independent check
 `tk_541004a26b844127` (fresh Codex gpt-6.3-astra, medium, Fast off), including rendered judgment,
 is queued. Findings stay open pending that check.
 
