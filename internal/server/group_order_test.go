@@ -16,7 +16,7 @@ import (
 )
 
 func TestGroupOrderRenameWriteRecovery(t *testing.T) {
-	for _, failAt := range []int{1, 2} {
+	for _, failAt := range []int{1, 2, 3} {
 		t.Run(fmt.Sprint(failAt), func(t *testing.T) {
 			srv := testServer(t, true)
 			agents := seedRenameAgents(t, srv)
@@ -26,6 +26,12 @@ func TestGroupOrderRenameWriteRecovery(t *testing.T) {
 			writes := 0
 			srv.writeProject = func(id string, p config.Project) error {
 				writes++
+				if failAt == 3 && writes == 1 {
+					if err := srv.configStore.WriteProject(id, p); err != nil {
+						return err
+					}
+					return errors.New("staged file durable but transaction aborted")
+				}
 				if writes == failAt {
 					return errors.New("injected write failure")
 				}
@@ -34,7 +40,7 @@ func TestGroupOrderRenameWriteRecovery(t *testing.T) {
 			rec := renameGroupRequest(t, srv, `{"group":"auth","to":"new"}`)
 			wantStatus, wantGroup := 200, "new"
 			wantOrder := []string{"new", "billing"}
-			if failAt == 1 {
+			if failAt != 2 {
 				wantStatus, wantGroup = 500, "auth"
 				wantOrder = []string{"auth", "billing"}
 			}
@@ -63,6 +69,16 @@ func TestGroupOrderRenameWriteRecovery(t *testing.T) {
 				t.Fatalf("order: %+v", projects)
 			}
 			if failAt == 2 {
+				for _, action := range []string{"archive", "restore"} {
+					rec := httptest.NewRecorder()
+					srv.routes().ServeHTTP(rec, newLocalRequest(http.MethodPost, "/api/projects/my-app/"+action, strings.NewReader(`{}`)))
+					if rec.Code != 200 {
+						t.Fatalf("%s: %d %s", action, rec.Code, rec.Body)
+					}
+					if !strings.Contains(rec.Body.String(), `"group_order":["new","billing"]`) {
+						t.Fatalf("%s lost order: %s", action, rec.Body)
+					}
+				}
 				body := `{"title":"Edited","cwd":` + strconv.Quote(t.TempDir()) + `}`
 				rec := httptest.NewRecorder()
 				srv.routes().ServeHTTP(rec, newLocalRequest(http.MethodPut, "/api/projects/my-app", strings.NewReader(body)))
@@ -75,6 +91,27 @@ func TestGroupOrderRenameWriteRecovery(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestGroupOrderStaleDestination(t *testing.T) {
+	for _, order := range [][]string{{"auth", "billing", "gone"}, {"gone", "auth", "billing"}, {"gone", "billing"}} {
+		srv := testServer(t, true)
+		seedRenameAgents(t, srv)
+		if err := srv.configStore.WriteProject("my-app", config.Project{Title: "App", Cwd: t.TempDir(), GroupOrder: order}); err != nil {
+			t.Fatal(err)
+		}
+		if rec := renameGroupRequest(t, srv, `{"group":"auth","to":"gone"}`); rec.Code != 200 {
+			t.Fatal(rec.Body)
+		}
+		p, err := srv.configStore.ReadProject("my-app")
+		want := []string{"gone", "billing"}
+		if len(order) == 2 {
+			want = []string{"billing"}
+		}
+		if err != nil || !reflect.DeepEqual(p.GroupOrder, want) {
+			t.Fatalf("%v -> %v, want %v (%v)", order, p.GroupOrder, want, err)
+		}
 	}
 }
 

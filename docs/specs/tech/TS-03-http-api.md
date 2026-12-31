@@ -1924,7 +1924,9 @@ or leaving), return `conflict` and change none. A failed commit changes none. Th
 member's `state_update`. Returns `200 {project, group, to, agent_ids}`. Phone access is denied.
 Retained collapse preferences are not migrated. A label in the project's saved group order (R102) is
 replaced in place for a fresh destination, or removed when `to` already has active project members,
-including a destination absent from the saved list. Membership and order use a durable staged
+including a destination absent from the saved list. A stale saved destination with no active
+members is removed first; a fresh rename keeps the source's place, or remains unplaced when
+the source was unplaced. Membership and order use a durable staged
 order with a token committed in the membership transaction. A staging write failure aborts
 membership; after commit, readers recover the staged order even if finalizing the project file
 fails. Ordinary project edits retain or resolve that recovery state.

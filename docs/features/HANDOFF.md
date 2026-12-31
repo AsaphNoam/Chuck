@@ -1709,8 +1709,10 @@ focus refresh are implemented. Rename stages the order before the SQLite members
 records its token atomically, and resolves committed staging on project reads and settings edits.
 Repair is committed in `27a06f2f`. Focused plain Go server/state checks, three UI regressions,
 spec checks and focused FTS5 race checks passed; combined release verification owns embed/full suites. Independent check
-`tk_541004a26b844127` (fresh Codex gpt-6.3-astra, medium, Fast off), including rendered judgment,
-is queued. Findings stay open pending that check.
+`tk_541004a26b844127` (fresh Codex gpt-6.3-astra, medium, Fast off) passed rendered drag
+verification, but found stale saved destinations, archive/restore recovery and overlapping focus
+reads. Follow-up repairs and distinguishing regressions are implemented; bounded residual
+confirmation is queued as `tk_b3d736b2aaf91f9f`. Findings stay open pending confirmation.
 
 - **Must fix** — GROUP-ORDER-1 (INV §4, §13). In `useGroupReorder.ts`, a missed pointerup leaves
   the drag listeners and scroll loop active. In Chrome, drag Beta, release in another page and

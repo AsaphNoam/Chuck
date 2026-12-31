@@ -156,7 +156,7 @@ func (s *Server) handleArchiveProjectAction(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	defer s.execution.EndProjectArchive(id)
-	project, err := s.configStore.ReadProject(id)
+	project, err := s.readArchiveProject(id)
 	if errors.Is(err, config.ErrNotFound) {
 		writeAPIError(w, apiError(runtime.CodeNotFound, "no such project: "+id))
 		return
@@ -222,8 +222,7 @@ func (s *Server) handleArchiveProjectAction(w http.ResponseWriter, r *http.Reque
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
-	project.Archived = true
-	if err := s.commitAntigravityProjectScope(id, func() error { return s.writeProject(id, project) }); err != nil {
+	if err := s.commitAntigravityProjectScope(id, func() error { var err error; project, err = s.writeArchiveProject(id, true); return err }); err != nil {
 		if restoreErr := s.restoreAgentArchiveStates(priorArchived); restoreErr != nil {
 			for _, agentID := range ids {
 				_, _ = s.stateMgr.Touch(agentID)
@@ -274,7 +273,12 @@ func (s *Server) handleRestoreProjectAction(w http.ResponseWriter, r *http.Reque
 		writeAPIError(w, apiError(runtime.CodeValidation, "invalid project"))
 		return
 	}
-	project, err := s.configStore.ReadProject(id)
+	if ae := s.execution.BeginProjectArchive(r.Context(), id); ae != nil {
+		writeAPIError(w, ae)
+		return
+	}
+	defer s.execution.EndProjectArchive(id)
+	project, err := s.readArchiveProject(id)
 	if errors.Is(err, config.ErrNotFound) {
 		writeAPIError(w, apiError(runtime.CodeNotFound, "no such project: "+id))
 		return
@@ -283,17 +287,35 @@ func (s *Server) handleRestoreProjectAction(w http.ResponseWriter, r *http.Reque
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
-	if ae := s.execution.BeginProjectArchive(r.Context(), id); ae != nil {
-		writeAPIError(w, ae)
-		return
-	}
-	defer s.execution.EndProjectArchive(id)
-	project.Archived = false
-	if err := s.commitAntigravityProjectScope(id, func() error { return s.writeProject(id, project) }); err != nil {
+	if err := s.commitAntigravityProjectScope(id, func() error { var err error; project, err = s.writeArchiveProject(id, false); return err }); err != nil {
 		writeAPIError(w, apiError(runtime.CodeInternal, err.Error()))
 		return
 	}
 	writeJSON(w, http.StatusOK, s.toProjectResponse(id, project, nil))
+}
+
+func (s *Server) readArchiveProject(id string) (config.Project, error) {
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	p, err := s.configStore.ReadProject(id)
+	if err == nil {
+		err = s.resolveGroupOrder(id, &p)
+	}
+	return p, err
+}
+
+func (s *Server) writeArchiveProject(id string, archived bool) (config.Project, error) {
+	s.configMu.Lock()
+	defer s.configMu.Unlock()
+	p, err := s.configStore.ReadProject(id)
+	if err == nil {
+		err = s.resolveGroupOrder(id, &p)
+	}
+	if err != nil {
+		return p, err
+	}
+	p.Archived = archived
+	return p, s.writeProject(id, p)
 }
 
 type archiveProjectActionResponse struct {

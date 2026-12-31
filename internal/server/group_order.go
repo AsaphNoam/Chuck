@@ -102,13 +102,18 @@ func (s *Server) renameProjectGroup(project, group string, ids []string, to stri
 	if err := s.resolveGroupOrder(project, &proj); err != nil {
 		return err
 	}
-	at := slices.Index(proj.GroupOrder, group)
 	stage := func(destinationExists bool) (string, error) {
-		if at < 0 {
+		order := slices.Clone(proj.GroupOrder)
+		if !destinationExists {
+			order = slices.DeleteFunc(order, func(label string) bool { return label == to })
+		}
+		at := slices.Index(order, group)
+		if at < 0 && slices.Equal(order, proj.GroupOrder) {
 			return "", nil
 		}
-		order := slices.Clone(proj.GroupOrder)
-		if destinationExists || slices.Contains(order, to) {
+		if at < 0 {
+			// An unplaced source remains unplaced after removing a stale target.
+		} else if destinationExists {
 			order = slices.Delete(order, at, at+1)
 		} else {
 			order[at] = to

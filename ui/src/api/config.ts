@@ -152,7 +152,10 @@ export function useProjects() {
   const qc = useQueryClient();
   useEffect(() => {
     // Two visible windows can exchange focus without a visibility change.
-    const reread = () => { void qc.refetchQueries({ queryKey: QUERY_KEYS.projects, type: "active" }, { cancelRefetch: false }); };
+    const reread = () => {
+      void qc.cancelQueries({ queryKey: QUERY_KEYS.projects }).then(() =>
+        qc.refetchQueries({ queryKey: QUERY_KEYS.projects, type: "active" }));
+    };
     window.addEventListener("focus", reread);
     return () => window.removeEventListener("focus", reread);
   }, [qc]);
